@@ -450,7 +450,10 @@ async function launch(base: Pick<Run, "id" | "agent" | "where">, project: string
       // The instructions and the message go in through the input, not the command line: on Windows a
       // command line stops at about 8,000 letters, and the instructions with skills are twice that.
       agyInput = JSON.stringify({ event: "user", message: { role: "user", content: whole } }) + "\n";
-      args = ["--print=", "--input-format", "stream-json", "--output-format", "stream-json"];
+      // A run with no one watching cannot ask for permission, so on a fresh Antigravity every Duet tool
+      // was refused (#455). Allow Duet's tools, and only those, for this run; nothing is saved.
+      const allow = JSON.stringify({ permissions: { allow: ["mcp(duet/*)"] } });
+      args = ["--print=", "--input-format", "stream-json", "--output-format", "stream-json", "--settings", allow];
       if (getChat().models.agy) args.push("--model", getChat().models.agy as string);
       // The Antigravity model names already carry their level, e.g. "(High)", so no --effort here.
       if (session) args.push("--conversation", session);
