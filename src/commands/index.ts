@@ -230,12 +230,14 @@ const moveElements: CommandDef<MoveArgs> = {
 };
 
 // ---- align_elements ----
-/** Line things up with each other, space them evenly, or tidy them into rows. */
+/** Line things up with each other or with their frame, space them evenly, or tidy them into rows. */
 export type AlignHow = "left" | "centre" | "right" | "top" | "middle" | "bottom" | "space-across" | "space-down" | "tidy";
 
 export interface AlignArgs {
   ids: string[];
   how: AlignHow;
+  /** what the edges line up to: each other (left out), or each thing on its own to the frame that holds it. One thing always uses its frame. */
+  to?: "each" | "frame";
 }
 
 const alignElements: CommandDef<AlignArgs> = {
@@ -250,13 +252,15 @@ const alignElements: CommandDef<AlignArgs> = {
     const put = (id: string, dx: number, dy: number) => {
       if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001) move.set(id, { dx: round(dx), dy: round(dy) });
     };
-    // one thing lines up with the frame that holds it; several line up with each other
-    let area = { x: Math.min(...list.map((b) => b.x)), y: Math.min(...list.map((b) => b.y)), right: Math.max(...list.map((b) => b.x + b.width)), bottom: Math.max(...list.map((b) => b.y + b.height)) };
-    const parent = list.length === 1 ? doc.elements[doc.elements[list[0].id].parentId ?? ""] : undefined;
-    if (parent) {
+    const shared = { x: Math.min(...list.map((b) => b.x)), y: Math.min(...list.map((b) => b.y)), right: Math.max(...list.map((b) => b.x + b.width)), bottom: Math.max(...list.map((b) => b.y + b.height)) };
+    const toFrame = a.to === "frame" || list.length === 1;
+    // what a thing's edges line up to: its own frame, or the box around everything picked
+    const areaOf = (id: string) => {
+      const parent = toFrame ? doc.elements[doc.elements[id].parentId ?? ""] : undefined;
+      if (!parent) return shared;
       const r = worldRect(doc, parent.id);
-      area = { x: r.x, y: r.y, right: r.x + r.width, bottom: r.y + r.height };
-    }
+      return { x: r.x, y: r.y, right: r.x + r.width, bottom: r.y + r.height };
+    };
     const evenly = (axis: "x" | "y") => {
       if (list.length < 3) return;
       const size = axis === "x" ? "width" : "height";
@@ -271,12 +275,12 @@ const alignElements: CommandDef<AlignArgs> = {
         at += b[size] + gap;
       }
     };
-    if (a.how === "left") for (const b of list) put(b.id, area.x - b.x, 0);
-    else if (a.how === "right") for (const b of list) put(b.id, area.right - (b.x + b.width), 0);
-    else if (a.how === "centre") for (const b of list) put(b.id, (area.x + area.right) / 2 - (b.x + b.width / 2), 0);
-    else if (a.how === "top") for (const b of list) put(b.id, 0, area.y - b.y);
-    else if (a.how === "bottom") for (const b of list) put(b.id, 0, area.bottom - (b.y + b.height));
-    else if (a.how === "middle") for (const b of list) put(b.id, 0, (area.y + area.bottom) / 2 - (b.y + b.height / 2));
+    if (a.how === "left") for (const b of list) put(b.id, areaOf(b.id).x - b.x, 0);
+    else if (a.how === "right") for (const b of list) put(b.id, areaOf(b.id).right - (b.x + b.width), 0);
+    else if (a.how === "centre") for (const b of list) put(b.id, (areaOf(b.id).x + areaOf(b.id).right) / 2 - (b.x + b.width / 2), 0);
+    else if (a.how === "top") for (const b of list) put(b.id, 0, areaOf(b.id).y - b.y);
+    else if (a.how === "bottom") for (const b of list) put(b.id, 0, areaOf(b.id).bottom - (b.y + b.height));
+    else if (a.how === "middle") for (const b of list) put(b.id, 0, (areaOf(b.id).y + areaOf(b.id).bottom) / 2 - (b.y + b.height / 2));
     else if (a.how === "space-across") evenly("x");
     else if (a.how === "space-down") evenly("y");
     else if (a.how === "tidy" && list.length > 1) {
@@ -298,9 +302,9 @@ const alignElements: CommandDef<AlignArgs> = {
       }
       const positive = gaps.filter((g) => g > 0);
       const gap = positive.length ? Math.round(positive.reduce((n, g) => n + g, 0) / positive.length) : 16;
-      let y = area.y;
+      let y = shared.y;
       for (const row of rows) {
-        let x = area.x;
+        let x = shared.x;
         const top = Math.min(...row.map((r) => r.y));
         for (const b of row) {
           put(b.id, x - b.x, y - b.y);

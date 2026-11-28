@@ -11,7 +11,7 @@ import { canTurn } from "../document/geometry";
 import { defaultLayout } from "../document/layout";
 import { newId } from "../commands";
 import { captionMates, isCaption } from "../document/captions";
-import type { AlignHow } from "../commands";
+import type { AlignArgs, AlignHow } from "../commands";
 import { useLayout, setLayout, getLayout } from "./layout";
 import type { RightTab } from "./layout";
 import { KEY_GROUPS, entranceOf, sceneOf, spanOf } from "../document/time";
@@ -520,8 +520,15 @@ const ALIGNS: { how: AlignHow; label: string; need: number; icon: React.ReactNod
   { how: "tidy", label: "Tidy up into neat rows, two or more", need: 2, icon: <><rect x="2.5" y="2.5" width="5" height="5" /><rect x="9" y="2.5" width="4.5" height="5" /><rect x="2.5" y="9" width="5" height="4.5" /><rect x="9" y="9" width="4.5" height="4.5" /></> },
 ];
 
-/** Line things up with each other, space them evenly, or tidy them into rows. One thing lines up with the frame that holds it. */
-function AlignSection({ ids }: { ids: string[] }) {
+type AlignTo = NonNullable<AlignArgs["to"]>;
+/** The "Line up to" choice, kept while Duet is open. Edit has its own, because clips there follow one another in time. */
+const alignToChoice: Partial<Record<"edit" | "other", AlignTo>> = {};
+
+/** Line things up, space them evenly, or tidy them into rows. One thing lines up with the frame that holds it; several line up with each other or with that frame. */
+function AlignSection({ ids, video, edit }: { ids: string[]; video: boolean; edit: boolean }) {
+  const place = edit ? "edit" : "other";
+  const [, redraw] = useState(0);
+  const to: AlignTo = alignToChoice[place] ?? (edit ? "frame" : "each");
   return (
     <div className="sec">
       <h4>Line up</h4>
@@ -534,7 +541,7 @@ function AlignSection({ ids }: { ids: string[] }) {
             data-name={`align-${a.how}`}
             title={a.label}
             disabled={ids.length < a.need}
-            onClick={() => dispatch("align_elements", { ids, how: a.how })}
+            onClick={() => dispatch("align_elements", { ids, how: a.how, to })}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               {a.icon}
@@ -542,6 +549,20 @@ function AlignSection({ ids }: { ids: string[] }) {
           </button>
         ))}
       </div>
+      {ids.length > 1 && (
+        <>
+          <div className="gap" />
+          <div className="hint2">Line up to</div>
+          <Seg
+            value={to}
+            options={[["each", "Each other"], ["frame", video ? "Scene" : "Frame"]]}
+            onPick={(v) => {
+              alignToChoice[place] = v;
+              redraw((n) => n + 1);
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -1330,7 +1351,7 @@ export default function PropertiesPanel() {
       {brushSection}
       <div className="panel-title">{one ? one.name : `${els.length} selected`}</div>
 
-      {els.length > 0 && !els.every((e) => e.type === "frame" && !e.parentId) && <AlignSection ids={els.map((e) => e.id)} />}
+      {els.length > 0 && !els.every((e) => e.type === "frame" && !e.parentId) && <AlignSection ids={els.map((e) => e.id)} video={mode === "motion"} edit={mode === "motion" && !!sceneOf(doc, els[0].id)?.followsFootage} />}
 
       {mode === "motion" && one && scene && one.id === scene.id && <LengthSection el={one} />}
       {mode === "motion" && one && one.type === "frame" && !(one.duration > 0) && (

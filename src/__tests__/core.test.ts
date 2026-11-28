@@ -2940,6 +2940,18 @@ describe("line up, space evenly, tidy up", () => {
     expect(out.elements.r.x).toBe(125);
   });
 
+  it("lines each of several things up with its frame when asked", () => {
+    let d = runCommand(emptyDoc(), "create_element", { id: "f", type: "frame", x: 100, y: 100, width: 300, height: 200 });
+    d = runCommand(d, "create_element", { id: "r", type: "rect", x: 10, y: 0, width: 50, height: 50, parentId: "f" });
+    d = runCommand(d, "create_element", { id: "s", type: "rect", x: 80, y: 0, width: 20, height: 20, parentId: "f" });
+    // they already share a top, so lining up with each other moves nothing
+    expect(runCommand(d, "align_elements", { ids: ["r", "s"], how: "top" })).toBe(d);
+    const out = runCommand(d, "align_elements", { ids: ["r", "s"], how: "bottom", to: "frame" });
+    expect([out.elements.r.y, out.elements.s.y]).toEqual([150, 180]);
+    const centre = runCommand(d, "align_elements", { ids: ["r", "s"], how: "centre", to: "frame" });
+    expect([centre.elements.r.x, centre.elements.s.x]).toEqual([125, 140]);
+  });
+
   it("spaces three or more evenly and keeps the outer two where they are", () => {
     const out = runCommand(three(), "align_elements", { ids: ["a", "b", "c"], how: "space-across" });
     expect(at(out, "a")[0]).toBe(0);
