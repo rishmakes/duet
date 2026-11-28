@@ -26,6 +26,7 @@ import type { TimeTool } from "./layout";
 import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
+import { roomUnder } from "./timelineRoom";
 import { MAC } from "./shortcuts";
 import type { ExportTab } from "../video/exportPrefs";
 import { openBoard, pinnedOn } from "../document/boards";
@@ -726,9 +727,9 @@ export default function TimeStrip() {
   };
 
   /**
-   * In Edit: pulling across empty room draws a box and picks every clip it touches. Shift, Cmd or Ctrl
-   * keeps what was picked. A plain click still puts the playhead there, and on a gap between clips it
-   * picks the gap, so D closes it (#236).
+   * In Edit: pulling across empty room, in a track or below them, draws a box and picks every clip it
+   * touches. Shift, Cmd or Ctrl keeps what was picked. A plain click in a track still puts the playhead
+   * there, and on a gap between clips it picks the gap, so D closes it (#236).
    */
   const sweepClips = (e: React.PointerEvent, row?: DisplayRow) => {
     if (e.button !== 0) return;
@@ -754,11 +755,12 @@ export default function TimeStrip() {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       setSweepBox(null);
-      if (!moved) {
+      // a plain click moves the playhead only inside a track
+      if (!moved && row) {
         pause();
         const t = Math.max(0, (x0 - lane.left) / pps);
         seek(t);
-        const g = row && !keep.length ? gapAt(row, t) : null;
+        const g = !keep.length ? gapAt(row, t) : null;
         setGap(g);
         if (g) select([]);
       }
@@ -1728,13 +1730,13 @@ export default function TimeStrip() {
         style={{ height: growing ?? timeH, maxHeight: "none" }}
         // the playhead is cut off at the names, by how far this has scrolled, so it never depends on what is drawn over it (#327)
         onScroll={(e) => e.currentTarget.style.setProperty("--sl", `${e.currentTarget.scrollLeft}px`)}
-        // a click on empty room in the timeline lets go of what is picked
+        // a click on empty room in the timeline lets go of what is picked, and in Edit a box can be pulled from there
         onPointerDown={(e) => {
           if (e.button !== 0) return;
-          const t = e.target as HTMLElement;
-          // empty room: the space itself, a lane or row with nothing under the pointer, or beside + New track
-          const room = t === e.currentTarget || t.classList.contains("time-inner") || t.classList.contains("time-lane") || t.classList.contains("time-row") || (t.classList.contains("time-name") && !!t.closest(".track-add-row"));
-          if (!room || t.closest(".ruler")) return;
+          const room = roomUnder(e.target as HTMLElement, e.target === e.currentTarget);
+          if (!room) return;
+          // before letting go, so Shift or Cmd keeps what was picked
+          if (room === "outside" && look === "cut") sweepClips(e);
           if (getState().selection.length) select([]);
           if (getPickedTrack()?.frameId === frame.id) pickTrack(null);
         }}

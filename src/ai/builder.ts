@@ -51,7 +51,7 @@ How to check a change:
 9. For mockups in a file: dev_keep_test_design saves a test design as a new file; dev_open_project opens a file that already exists, in its own tab.
 
 A line reads: number, kind, "name", then its marks. The marks are the style names on it (sel is selected, on is switched on, folded is folded shut), its value if it is a box, and off if it cannot be pressed. Lines pushed in are inside the line above.
-4b. dev_drag drags across the canvas through points given in design coordinates, as a hand would with the current tool: paint with the brush, draw a box, move something.
+4b. dev_drag drags across the canvas through points given in design coordinates, as a hand would with the current tool: paint with the brush, draw a box, move something. dev_drag_box pulls a box across the timeline in Edit to pick clips.
 What these tools cannot do: drag a layer in a panel, or answer a window from the system such as Save.`;
 
 export const BUILDER_TOOLS: ToolDef[] = [
@@ -122,6 +122,20 @@ export const BUILDER_TOOLS: ToolDef[] = [
         noSnap: { ...bool, description: "True to turn snapping off (the magnet) for this drag, so it does not snap to edges." },
       },
       required: ["clip", "by"],
+    },
+  },
+  {
+    name: "dev_drag_box",
+    description:
+      "Builder tool. Pull a box across the timeline in Edit, the way a hand would, to pick clips. It starts at second from.at on the track from.track and lets go at to.at on to.track. A track called below means the empty room under the last track. keys are held (shift or cmd keeps what was picked). The answer says which clips are picked after it and where the playhead is.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        from: { type: "object", properties: { track: str, at: num }, required: ["track", "at"] },
+        to: { type: "object", properties: { track: str, at: num }, required: ["track", "at"] },
+        keys: held,
+      },
+      required: ["from", "to"],
     },
   },
   {
@@ -591,6 +605,48 @@ async function dragClip(a: Args): Promise<ToolResult> {
   return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}. During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.\nNow:\n${timelineNow()}` };
 }
 
+async function dragBox(a: Args): Promise<ToolResult> {
+  const state = getState();
+  const frame = state.clock.scene ? currentDoc(state).elements[state.clock.scene] : null;
+  const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-row]"));
+  const lane = rows[0]?.querySelector<HTMLElement>(".time-lane");
+  if (!frame?.duration || !lane) return fail("No video is open on the timeline. Open the video in Edit first.");
+  const point = (p: unknown) => {
+    const { track, at } = (p ?? {}) as { track?: unknown; at?: unknown };
+    const lr = lane.getBoundingClientRect();
+    const x = lr.left + (Math.max(0, Number(at) || 0) * lr.width) / frame.duration!;
+    if (String(track) === "below") {
+      const fill = document.querySelector(".time-row.time-fill")?.getBoundingClientRect();
+      return fill ? { x, y: fill.top + fill.height / 2 } : null;
+    }
+    const r = rows.find((row) => row.querySelector(".time-name")?.textContent?.trim().startsWith(String(track)))?.getBoundingClientRect();
+    return r ? { x, y: r.top + r.height / 2 } : null;
+  };
+  const p0 = point(a.from);
+  const p1 = point(a.to);
+  if (!p0 || !p1) return fail(`No such track. Use a track's name as the timeline shows it, or "below".`);
+  const spot = document.elementFromPoint(p0.x, p0.y);
+  if (!(spot instanceof HTMLElement) || !spot.closest(".time-lanes")) return fail("The start of the box is not in sight on the timeline. Make the timeline taller or scroll it.");
+  if (spot.closest("[data-clip-id]")) return fail("There is a clip where the box would start. A box starts on empty room.");
+  const base = { bubbles: true, cancelable: true, pointerId: 43, isPrimary: true, pointerType: "mouse", button: 0, ...heldKeys(a.keys) };
+  const at = (x: number, y: number, buttons: number) => ({ ...base, buttons, clientX: x, clientY: y });
+  spot.dispatchEvent(new PointerEvent("pointerdown", at(p0.x, p0.y, 1)));
+  for (let i = 1; i <= 8; i++) {
+    const x = p0.x + ((p1.x - p0.x) * i) / 8;
+    const y = p0.y + ((p1.y - p0.y) * i) / 8;
+    (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent("pointermove", at(x, y, 1)));
+    await new Promise((done) => setTimeout(done, 16));
+  }
+  await settle();
+  const drawn = !!document.querySelector(".time-sweep");
+  (document.elementFromPoint(p1.x, p1.y) ?? document.body).dispatchEvent(new PointerEvent("pointerup", at(p1.x, p1.y, 0)));
+  await settle();
+  const s = getState();
+  const doc = currentDoc(s);
+  const picked = s.selection.map((id) => doc.elements[id]).filter(Boolean).map((el) => `${el.name} at ${Math.round(spanOf(el, doc.elements[frame.id]).start * 100) / 100} s`);
+  return { text: `A box was ${drawn ? "drawn" : "NOT drawn"}. Picked after it (${picked.length}): ${picked.join(", ") || "nothing"}. Playhead at ${s.clock.t.toFixed(2)} s.` };
+}
+
 async function dropTransition(a: Args): Promise<ToolResult> {
   const kind = (Object.keys(CUT_MOVE_NAMES) as (keyof typeof CUT_MOVE_NAMES)[]).find((k) => CUT_MOVE_NAMES[k].toLowerCase() === String(a.transition ?? "").trim().toLowerCase());
   if (!kind) return fail(`No transition is called "${a.transition}". There are: ${Object.values(CUT_MOVE_NAMES).join(", ")}.`);
@@ -825,6 +881,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   if (name === "dev_drag") return drag(a);
   if (name === "dev_drag_clip") return dragClip(a);
   if (name === "dev_drop_footage") return dropFootage(a);
+  if (name === "dev_drag_box") return dragBox(a);
   if (name === "dev_drop_transition") return dropTransition(a);
   if (name === "dev_drag_export") return dragExport(a);
   if (name === "dev_drag_export_part") return dragExportPart(a);
