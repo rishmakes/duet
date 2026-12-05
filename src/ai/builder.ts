@@ -5,11 +5,11 @@ import { inTestDesign, keepTestDesign, leaveTestDesign, openProjectAt, startTest
 import { homeDir } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { currentDoc, getState, seenDoc } from "../state/store";
-import { clipPictureOf, clipState } from "../video/clips";
-import { soundState } from "../video/audioClock";
+import { clipPictureOf, clipsIn, clipState } from "../video/clips";
+import { clockNow, soundState } from "../video/audioClock";
 import { seek } from "../video/play";
 import { getLayout, setLayout } from "../ui/layout";
-import { spanOf } from "../document/time";
+import { fileTimeAt, spanOf } from "../document/time";
 import { trackRows } from "../document/tracks";
 import { CUT_MOVE_NAMES } from "../document/moves";
 import { defaultChoice, exportScene } from "../video/scene";
@@ -213,7 +213,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   {
     name: "dev_video",
-    description: "Builder tool. Stand in for the two system windows of the video screen. add: put a video file in the list by its full path. export: make the video at a full path. clear: empty the list. For a frame that plays: frame makes the video of the frame with id at a full path, and clock moves the clock to the second t and says what the canvas shows then.",
+    description: "Builder tool. Stand in for the two system windows of the video screen. add: put a video file in the list by its full path. export: make the video at a full path. clear: empty the list. For a frame that plays: frame makes the video of the frame with id at a full path, and clock moves the clock to the second t and says what the canvas shows then. sound says what is heard right now and, without moving anything, how far each clip's picture is from where it should be.",
     inputSchema: { type: "object", properties: { do: { type: "string", enum: ["add", "export", "clear", "frame", "clock", "sound"] }, path: str, id: str, t: { type: "number" } }, required: ["do"] },
   },
   {
@@ -228,6 +228,25 @@ export const BUILDER_TOOLS: ToolDef[] = [
     inputSchema: { type: "object", properties: { keep: { ...bool, description: "True to leave them in the list." } } },
   },
 ];
+
+/** How far each picture under the playhead is from where it should be, read without moving anything (#425). */
+function pictureGaps(): string {
+  const s = getState();
+  const doc = currentDoc(s);
+  const scene = s.clock.scene ? doc.elements[s.clock.scene] : null;
+  if (!scene) return "no frame that plays is open";
+  const heard = clockNow();
+  const t = heard ?? s.clock.t;
+  const lines = clipsIn(doc, scene.id).flatMap((id) => {
+    const el = doc.elements[id];
+    const { start, end } = spanOf(el, scene);
+    if (el.type !== "video" || t < start || t >= end) return [];
+    const v = clipPictureOf(el);
+    if (!v) return [`${el.name}: picture not ready`];
+    return [`${el.name}: picture ${Math.round((v.currentTime - fileTimeAt(el, start, t)) * 1000)} ms from the ${heard === null ? "playhead (old way)" : "audio clock"}`];
+  });
+  return `${s.clock.playing ? "playing" : "paused"} at ${t.toFixed(2)} s\n${lines.join("\n") || "no picture here"}`;
+}
 
 export const isBuilderTool = (name: string) => BUILDER_TOOLS.some((t) => t.name === name);
 
@@ -890,7 +909,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     const from = Math.max(0, s.timeline.length - (typeof a.last === "number" && a.last > 0 ? Math.floor(a.last) : 12));
     return { text: s.timeline.slice(from).map((e, i) => `${from + i + 1} ${e.actor === "ai" ? (e.by ?? "an AI") : "you"}: ${e.label}${from + i === s.cursor ? "  <- now" : ""}`).join("\n") };
   }
-  if (name === "dev_video" && a.do === "sound") return { text: soundState() };
+  if (name === "dev_video" && a.do === "sound") return { text: `${soundState()}\n${pictureGaps()}` };
   if (name === "dev_video" && a.do === "frame") {
     try {
       const began = Date.now();
