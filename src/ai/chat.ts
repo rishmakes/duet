@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { giveNames, tidyName } from "./names";
+import { freshSeed, giveNames, tidyName } from "./names";
 import type { Given } from "./names";
 
 export type Mode = "suggest" | "ask" | "auto";
@@ -130,6 +130,8 @@ export interface ChatState {
   thread: string | null;
   /** The names the AIs go by in the project on show, by tool: "Claude Code" goes by "Juniper". */
   names: Given;
+  /** What picks the project's order of names: its file, or a random one for work with no file yet. */
+  nameSeed: string;
 }
 
 /** A side conversation with one AI on a project. It runs by itself, beside the main chat and other tasks. */
@@ -228,6 +230,7 @@ let state: ChatState = {
   tasks: [],
   thread: null,
   names: {},
+  nameSeed: freshSeed(),
 };
 let nextId = 1;
 let nextPicture = 1;
@@ -253,8 +256,8 @@ export function useChat<T>(selector: (s: ChatState) => T): T {
 }
 
 /** What a conversation holds. The one on show lives in the chat state; the others are kept aside. */
-type Conversation = Pick<ChatState, "messages" | "earlier" | "pictures" | "sessionId" | "sessionUsed" | "sessionMessages" | "names">;
-const blank = (): Conversation => ({ messages: [], earlier: [], pictures: [], sessionId: null, sessionUsed: 0, sessionMessages: 0, names: {} });
+type Conversation = Pick<ChatState, "messages" | "earlier" | "pictures" | "sessionId" | "sessionUsed" | "sessionMessages" | "names" | "nameSeed">;
+const blank = (project: string): Conversation => ({ messages: [], earlier: [], pictures: [], sessionId: null, sessionUsed: 0, sessionMessages: 0, names: {}, nameSeed: project });
 
 /**
  * Change the conversation of one project, on show or not. An AI at work in a project that is not
@@ -262,14 +265,14 @@ const blank = (): Conversation => ({ messages: [], earlier: [], pictures: [], se
  */
 function inConversation(project: string | null | undefined, change: (c: Conversation) => Partial<Conversation>) {
   if (isTaskKey(project)) {
-    set({ tasks: state.tasks.map((t) => (t.key === project ? { ...t, ...change({ ...t, earlier: [], pictures: [], names: {} }) } : t)) });
+    set({ tasks: state.tasks.map((t) => (t.key === project ? { ...t, ...change({ ...t, earlier: [], pictures: [], names: {}, nameSeed: state.nameSeed }) } : t)) });
     return;
   }
   if (project === undefined || project === null || project === shownFor) {
     set(change(state));
     return;
   }
-  const c = kept.get(project) ?? blank();
+  const c = kept.get(project) ?? blank(project);
   kept.set(project, { ...c, ...change(c) });
 }
 
@@ -408,6 +411,7 @@ export function showConversationFor(project: string, fresh = false) {
       sessionUsed: state.sessionUsed,
       sessionMessages: state.sessionMessages,
       names: state.names,
+      nameSeed: state.nameSeed,
     });
   }
   const back = fresh ? undefined : kept.get(project);
@@ -421,6 +425,8 @@ export function showConversationFor(project: string, fresh = false) {
     sessionUsed: back?.sessionUsed ?? 0,
     sessionMessages: back?.sessionMessages ?? 0,
     names: back?.names ?? {},
+    // a project with a file picks its names by its file, so they are the same each time it opens
+    nameSeed: back?.nameSeed ?? (project || freshSeed()),
     running: state.busy !== null && state.busy === project,
     thread: null,
   });
@@ -452,7 +458,7 @@ export function restoreConversation(now: Omit<Msg, "id">[], earlier: Omit<Msg, "
 
 /** Give a name to each AI tool met in the project on show that has none yet. */
 export function nameAgents(tools: string[]) {
-  const names = giveNames(tools, state.names);
+  const names = giveNames(tools, state.names, state.nameSeed);
   if (names !== state.names) set({ names });
 }
 

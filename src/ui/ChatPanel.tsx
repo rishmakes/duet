@@ -123,6 +123,7 @@ function ChatBody({ docked = false, extra, onFold, full = false, foldable = fals
   const focusNames = focus.filter((id) => focusEls[id]).map((id) => focusEls[id].name);
   const timeline = useStore((s) => s.timeline);
   const given = useChat((s) => s.names);
+  const nameSeed = useChat((s) => s.nameSeed);
   // what was said, every change and every version, on one line
   const items = chatHistory(messages, timeline, !task);
   // a design with any history is not a blank start, even before anyone writes here
@@ -442,7 +443,7 @@ function ChatBody({ docked = false, extra, onFold, full = false, foldable = fals
   useEffect(() => {
     if (actedKey) nameAgents(actedKey.split("|"));
   }, [actedKey]);
-  const names = giveNames([...acted, toolName, ...members.map((m) => m.name), ...outsideAgents], given);
+  const names = giveNames([...acted, toolName, ...members.map((m) => m.name), ...outsideAgents], given, nameSeed);
   /** The name an AI goes by here: "Juniper". */
   const nm = (tool: string | undefined) => nameOf(tool, names) || "AI";
   const chatName = found === false ? toolName : nm(toolName);
