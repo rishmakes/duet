@@ -175,7 +175,7 @@ export function listedProjects(): Recent[] {
   const here = getState().project.file;
   const open = [...new Set([...(here ? [here] : []), ...getTabs(), ...parkedFiles()])]
     .filter((p) => !known.has(p) && /\.duet$/i.test(p))
-    .map((path) => ({ path, name: baseName(path), opened: Date.now() }));
+    .map((path) => ({ path, name: baseName(path), opened: Date.now(), thumb: offScreenThumbs.get(path) }));
   return [...open, ...recents];
 }
 
@@ -415,6 +415,9 @@ export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
   return renderPng(doc, id, Math.min(1, size / Math.max(el.width, el.height, 1)));
 }
 
+/** The newest picture of each project an AI works in off screen. */
+const offScreenThumbs = new Map<string, string>();
+
 /** One waiting picture per project, so an AI's work in a tab off screen does not put off the picture of the one on screen. */
 const previewTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Drawing the preview takes a moment on a big design, so it waits until you pause, never during a save. */
@@ -440,8 +443,15 @@ async function writePreview(path: string, doc: Doc, file?: string) {
     if (!b64) return;
     await invoke("write_binary_file", { path: join(path, "preview.png"), dataBase64: b64 });
     const key = file ?? getState().project.file ?? path;
-    const list = getRecents().map((r) => (r.path === key ? { ...r, thumb: `data:image/png;base64,${b64}` } : r));
+    const thumb = `data:image/png;base64,${b64}`;
+    const list = getRecents().map((r) => (r.path === key ? { ...r, thumb } : r));
     kept().setItem(RECENT_KEY, JSON.stringify(list));
+    if (file) {
+      // a project an AI works in off screen may not be on the list yet, so Home keeps its picture here
+      offScreenThumbs.set(file, thumb);
+      // and its file is packed again, so the picture is inside it even if no change comes after
+      await enqueue(() => (isParked(file) ? invoke("pack_project", { dir: path, file, fresh: false }) : Promise.resolve()));
+    }
     window.dispatchEvent(new Event("duet:recents"));
   } catch (e) {
     console.warn("Could not make a preview:", e);
