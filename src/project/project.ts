@@ -415,26 +415,31 @@ export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
   return renderPng(doc, id, Math.min(1, size / Math.max(el.width, el.height, 1)));
 }
 
-let previewTimer: ReturnType<typeof setTimeout> | undefined;
+/** One waiting picture per project, so an AI's work in a tab off screen does not put off the picture of the one on screen. */
+const previewTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Drawing the preview takes a moment on a big design, so it waits until you pause, never during a save. */
-function previewLater(path: string, doc: Doc) {
-  clearTimeout(previewTimer);
-  previewTimer = setTimeout(() => {
-    const draw = () => void writePreview(path, doc);
-    if (typeof requestIdleCallback === "function") requestIdleCallback(draw, { timeout: 4000 });
-    else draw();
-  }, 8000);
+function previewLater(path: string, doc: Doc, file?: string) {
+  clearTimeout(previewTimers.get(path));
+  previewTimers.set(
+    path,
+    setTimeout(() => {
+      previewTimers.delete(path);
+      const draw = () => void writePreview(path, doc, file);
+      if (typeof requestIdleCallback === "function") requestIdleCallback(draw, { timeout: 4000 });
+      else draw();
+    }, 8000),
+  );
 }
 
-/** A small picture of the first screen, kept with the project in the list of projects. */
-async function writePreview(path: string, doc: Doc) {
+/** A small picture of the first screen, kept with the project in the list of projects. `file` names a project off screen; the one on screen otherwise. */
+async function writePreview(path: string, doc: Doc, file?: string) {
   try {
     const began = performance.now();
     const b64 = await previewPng(doc);
     noteSlow("drawing the project's small picture", began);
     if (!b64) return;
     await invoke("write_binary_file", { path: join(path, "preview.png"), dataBase64: b64 });
-    const key = getState().project.file ?? path;
+    const key = file ?? getState().project.file ?? path;
     const list = getRecents().map((r) => (r.path === key ? { ...r, thumb: `data:image/png;base64,${b64}` } : r));
     kept().setItem(RECENT_KEY, JSON.stringify(list));
     window.dispatchEvent(new Event("duet:recents"));
@@ -722,6 +727,8 @@ function saveParked(file: string): Promise<void> {
       // a project made this session and never written yet is written now, not only once it is back on screen
       await invoke("pack_project", { dir: path, file, fresh: fresh.has(file) });
       fresh.delete(file);
+      // its card on Home shows the design as the AI makes it, not a blank, and the next save packs the picture in
+      previewLater(path, doc, file);
     } catch (e) {
       kept.lastSaved = previous;
       console.warn("A project waiting in its tab could not be saved:", e);

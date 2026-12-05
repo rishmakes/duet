@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { QUIET_MS, agoShort, aiSign, forgetActivity, lookAt, noteAiChange } from "./activity";
+import { QUIET_MS, agoShort, aiSign, forgetActivity, lookAt, noteAiChange, signWords } from "./activity";
+import { agentColour } from "./colours";
 
 describe("the sign on a file an AI works in (#461)", () => {
   const T = 1_000_000_000;
@@ -28,6 +29,11 @@ describe("the sign on a file an AI works in (#461)", () => {
     noteAiChange("/a/four.duet", "Codex (outside)", T);
     forgetActivity("/a/four.duet");
     expect(aiSign("/a/four.duet", T)).toBeNull();
+  });
+
+  it("carries the AI's own colour, the one the chat and history give it", () => {
+    noteAiChange("/a/five.duet", "Claude Code (outside)", T);
+    expect(signWords("/a/five.duet", T + 1000)?.colour).toBe(agentColour("Claude Code (outside)"));
   });
 
   it("says how long ago in short words", () => {

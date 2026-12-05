@@ -144,7 +144,7 @@ function ProjectRow({ r, on, open, compact, onOpen, onClose, onMenu, renaming, o
         )}
         {ai ? (
           <div className="chathome-when ai" data-name="chathome-ai-sign">
-            {ai.working && <DuetMark working />}
+            {ai.working && <DuetMark working colour={ai.colour} />}
             {ai.text}
           </div>
         ) : (

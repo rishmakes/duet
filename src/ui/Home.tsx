@@ -469,6 +469,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
                     setMenu({ x: e.clientX, y: e.clientY, r });
                   }}
                 >
+                  <AiEdge path={r.path} />
                   <div className="recent-thumb">
                     <OpenSign path={r.path} />
                     <button
@@ -509,11 +510,17 @@ function OpenSign({ path }: { path: string }) {
   if (ai)
     return (
       <span className={`recent-open recent-ai ${ai.working ? "" : "finished"}`} data-name="recent-ai-sign">
-        {ai.working && <DuetMark working />}
+        {ai.working && <DuetMark working colour={ai.colour} />}
         {ai.text}
       </span>
     );
   return isProjectOpen(path) ? <span className="recent-open">Open</span> : null;
+}
+
+/** A thin edge in the AI's colour round the card while it works in the file. It goes when the AI stops. */
+function AiEdge({ path }: { path: string }) {
+  const ai = useAiSign(path);
+  return ai?.working ? <span className="recent-ai-edge" style={{ boxShadow: `inset 0 0 0 1px ${ai.colour}` }} /> : null;
 }
 
 /** The picture of a recent project: the one kept on this computer, else the one saved inside its file. */

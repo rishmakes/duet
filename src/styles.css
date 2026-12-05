@@ -8612,6 +8612,18 @@ input.chathome-name.rename {
   color: var(--text);
   box-shadow: 0 0 0 1px var(--line);
 }
+/* an AI at work in the file: its colour takes the place of the card's edge */
+.recent-card:has(> .recent-ai-edge) {
+  position: relative;
+  border-color: transparent;
+}
+.recent-ai-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+}
 .recent-ai.finished {
   color: var(--muted);
 }

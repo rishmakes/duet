@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { onAiStep } from "../state/store";
 import { nameAgentsIn, namesIn } from "./chat";
 import { nameOf } from "./names";
+import { agentColour } from "./colours";
 
 /**
  * Which AI last changed each open file, and when, so Home and the projects list can say
@@ -70,12 +71,13 @@ export function agoShort(at: number, now = Date.now()): string {
   return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
 }
 
-/** The words of a file's sign, with the name the AI goes by in that file. Null when there is nothing to say. */
-export function signWords(file: string, now = Date.now()): { who: string; text: string; working: boolean } | null {
+/** The words of a file's sign, with the name the AI goes by in that file and its colour from the chat and history. Null when there is nothing to say. */
+export function signWords(file: string, now = Date.now()): { who: string; text: string; working: boolean; colour: string } | null {
   const sign = aiSign(file, now);
   if (!sign) return null;
   const who = nameOf(sign.by, namesIn(file)) || "AI";
-  return sign.working ? { who, text: `${who} working`, working: true } : { who, text: `${who} finished · ${agoShort(sign.at, now)}`, working: false };
+  const colour = agentColour(sign.by);
+  return sign.working ? { who, text: `${who} working`, working: true, colour } : { who, text: `${who} finished · ${agoShort(sign.at, now)}`, working: false, colour };
 }
 
 const subscribe = (l: () => void) => {
