@@ -471,6 +471,17 @@ export function nameAgents(tools: string[]) {
   if (names !== state.names) set({ names });
 }
 
+/** Give a name to each AI tool at work in a project, on show or not, so it keeps that name from its first change. */
+export function nameAgentsIn(project: string, tools: string[]) {
+  if (project === shownFor) return nameAgents(tools);
+  const c = kept.get(project) ?? blank(project);
+  const names = giveNames(tools, c.names, c.nameSeed);
+  if (names !== c.names || !kept.has(project)) kept.set(project, { ...c, names });
+}
+
+/** The names the AIs go by in a project, on show or not. */
+export const namesIn = (project: string): Given => (project === shownFor ? state.names : (kept.get(project)?.names ?? {}));
+
 /** The designer renames an AI in the project on show. An empty name, or one another AI has, is not taken. */
 export function renameAgent(tool: string, typed: string): boolean {
   const name = tidyName(typed);

@@ -12,6 +12,8 @@ import { agentColour } from "../ai/colours";
 import Icon from "./Icons";
 import { getLayout, setLayout, useLayout } from "./layout";
 import { askToFindProject, takeFindProject } from "./findProject";
+import { useAiSign } from "../ai/activity";
+import DuetMark from "./DuetMark";
 import { askFeedback } from "./Feedback";
 
 /** How long ago, in plain words. */
@@ -97,6 +99,7 @@ function CloseCross({ on, onClose }: { on: boolean; onClose: () => void }) {
 function ProjectRow({ r, on, open, compact, onOpen, onClose, onMenu, renaming, onRenamed }: { r: Recent; on: boolean; open: boolean; compact?: boolean; onOpen: () => void; onClose: () => void; onMenu: (x: number, y: number) => void; renaming: boolean; onRenamed: () => void }) {
   const own = usePreview(r.thumb ? "" : r.path);
   const src = r.thumb ?? own;
+  const ai = useAiSign(r.path);
   const [name, setName] = useState(r.name);
   useEffect(() => setName(r.name), [r.name, renaming]);
   const settled = useRef(false);
@@ -139,7 +142,14 @@ function ProjectRow({ r, on, open, compact, onOpen, onClose, onMenu, renaming, o
         ) : (
           <div className="chathome-name">{r.name}</div>
         )}
-        {(!compact || r.missing) && <div className="chathome-when">{r.missing ? "Cannot be found" : on ? "Open now" : open ? "Open" : ago(r.opened)}</div>}
+        {ai ? (
+          <div className="chathome-when ai" data-name="chathome-ai-sign">
+            {ai.working && <DuetMark working />}
+            {ai.text}
+          </div>
+        ) : (
+          (!compact || r.missing) && <div className="chathome-when">{r.missing ? "Cannot be found" : on ? "Open now" : open ? "Open" : ago(r.opened)}</div>
+        )}
       </div>
       {(on || open) && <CloseCross on={on} onClose={onClose} />}
     </div>

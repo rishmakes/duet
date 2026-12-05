@@ -13,6 +13,8 @@ import { clampDim, CREATE_TILES, editedAgo, firstTab, hideKind, HOME_KINDS, outl
 import { pickPhoto, placePhoto } from "../project/imageImport";
 import type { CreateTile, HomeTab, UsedSize } from "./homeLogic";
 import { resetPageFocus } from "./pageFocus";
+import { useAiSign } from "../ai/activity";
+import DuetMark from "./DuetMark";
 import { isProjectOpen, ProjectMenu, TrashView, usePreview } from "./ChatHome";
 
 interface HomeProps {
@@ -468,7 +470,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
                   }}
                 >
                   <div className="recent-thumb">
-                    {isProjectOpen(r.path) && <span className="recent-open">Open</span>}
+                    <OpenSign path={r.path} />
                     <button
                       type="button"
                       className="recent-more"
@@ -499,6 +501,19 @@ export default function Home({ onClose, fromProject }: HomeProps) {
       {menu && <ProjectMenu at={menu} onDone={() => setMenu(null)} />}
     </div>
   );
+}
+
+/** "Open" on an open project's card, or which AI is at work in it, or finished since you last looked. */
+function OpenSign({ path }: { path: string }) {
+  const ai = useAiSign(path);
+  if (ai)
+    return (
+      <span className={`recent-open recent-ai ${ai.working ? "" : "finished"}`} data-name="recent-ai-sign">
+        {ai.working && <DuetMark working />}
+        {ai.text}
+      </span>
+    );
+  return isProjectOpen(path) ? <span className="recent-open">Open</span> : null;
 }
 
 /** The picture of a recent project: the one kept on this computer, else the one saved inside its file. */

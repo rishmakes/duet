@@ -4931,6 +4931,34 @@ option {
   display: block;
   flex: none;
 }
+/* an AI at work: the rings meet, become one, split and join again */
+.duet-mark.working circle {
+  transform-box: view-box;
+  animation: duet-ring-you 2.4s ease-in-out infinite;
+}
+.duet-mark.working .duet-ring-ai {
+  animation-name: duet-ring-ai;
+}
+.duet-mark.working .duet-ring-link {
+  animation: duet-ring-link 2.4s ease-in-out infinite;
+}
+@keyframes duet-ring-you {
+  35%, 50% { transform: translateX(3.8px); }
+  75% { transform: translateX(-1.6px); }
+}
+@keyframes duet-ring-ai {
+  35%, 50% { transform: translateX(-3.8px); }
+  75% { transform: translateX(1.6px); }
+}
+@keyframes duet-ring-link {
+  15%, 85% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .duet-mark.working circle,
+  .duet-mark.working .duet-ring-link {
+    animation: none;
+  }
+}
 .hist-legend {
   display: flex;
   align-items: center;
@@ -8575,6 +8603,31 @@ input.chathome-name.rename {
 .section-label .home-trash.on {
   background: var(--panel-2);
   color: var(--text);
+}
+.recent-open.recent-ai {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.recent-ai.finished {
+  color: var(--muted);
+}
+.recent-ai .duet-mark {
+  width: 17px;
+  height: 12px;
+}
+.chathome-when.ai {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+}
+.chathome-when.ai .duet-mark {
+  width: 15px;
+  height: 11px;
 }
 .recent-open {
   position: absolute;

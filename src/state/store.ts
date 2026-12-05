@@ -279,6 +279,15 @@ function cleanSelection(sel: string[], doc: Doc, was?: Doc): string[] {
   return sel.filter((id) => doc.elements[id]);
 }
 
+/** Told each change an AI makes, in any open project, on screen or not. */
+const aiStepListeners = new Set<(file: string | null, by: string | undefined) => void>();
+export function onAiStep(l: (file: string | null, by: string | undefined) => void) {
+  aiStepListeners.add(l);
+  return () => {
+    aiStepListeners.delete(l);
+  };
+}
+
 function commit(doc: Doc, label: string, actor: Actor, by?: string, box: Box = liveBox) {
   const s = box.get();
   const base = s.timeline[s.cursor].doc;
@@ -301,6 +310,7 @@ function commit(doc: Doc, label: string, actor: Actor, by?: string, box: Box = l
     selection: cleanSelection(s.selection, doc, base),
     focus: cleanSelection(s.focus, doc, base),
   });
+  if (actor === "ai") aiStepListeners.forEach((l) => l(s.project.file, by));
 }
 
 // ---- commands ----

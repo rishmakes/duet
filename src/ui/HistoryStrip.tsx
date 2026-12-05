@@ -6,6 +6,7 @@ import { toolLabel } from "../ai/who";
 import { wordsBehind } from "../memory/steps";
 import { goTo, redo, undo, useStore } from "../state/store";
 import { childOf, directionOf } from "../state/directions";
+import DuetMark from "./DuetMark";
 import type { Actor } from "../commands";
 
 const STEP = 30;
@@ -27,18 +28,6 @@ function getX(i: number, len: number): number {
 }
 
 const timeText = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-/** Duet's mark: two rings, yours and the AI's, linked. Drawn here so it stays sharp and follows the light and dark look. */
-function DuetMark() {
-  return (
-    <svg className="duet-mark" width="22" height="16" viewBox="0 0 22 16" fill="none" strokeWidth="2.2" aria-hidden="true">
-      <circle cx="7" cy="8" r="6" stroke="var(--text)" />
-      <circle cx="14.6" cy="8" r="6" stroke="var(--accent)" />
-      {/* the first ring passes over the second at the bottom, so they link instead of lying on top of each other */}
-      <path d="M11.915 11.441A6 6 0 0 1 9.536 13.438" stroke="var(--text)" />
-    </svg>
-  );
-}
 
 export default function HistoryStrip({ dev }: { dev?: boolean }) {
   const timeline = useStore((s) => s.timeline);

@@ -8,6 +8,7 @@ import { emptyDoc } from "../document/types";
 import type { Doc } from "../document/types";
 import { DesignFileError, parseDoc, serializeDoc } from "../document/serialize";
 import { readyToLeave } from "../ai/agent";
+import { forgetActivity } from "../ai/activity";
 import { AGENTS, conversationProject, forgetSteps, forgetTasks, getChat, keepConversation, moveConversationTo, restoreConversation, restoreTasks, showConversationFor, subscribeChat } from "../ai/chat";
 import type { AgentId } from "../ai/chat";
 import { loadThread, saveThread } from "../memory/files";
@@ -301,6 +302,7 @@ export function addTab(path: string) {
 /** Take a project off the open ones. Returns the one to show next, if there is one. */
 export function closeTab(path: string): string | null {
   if (isParked(path)) void forgetParked(path);
+  forgetActivity(path);
   const list = getTabs();
   const at = list.indexOf(path);
   const rest = list.filter((p) => p !== path);

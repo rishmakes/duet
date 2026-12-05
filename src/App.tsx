@@ -50,6 +50,7 @@ import PropertiesPanel from "./ui/PropertiesPanel";
 import Toolbar from "./ui/Toolbar";
 import PageStrip from "./ui/PageStrip";
 import { currentDoc, getState, setFileView, useStore } from "./state/store";
+import { lookAt } from "./ai/activity";
 import "./styles.css";
 
 const STATUS: Record<string, string> = {
@@ -347,6 +348,8 @@ export default function App() {
   const chatUnder = dock.chatInPanel && !rightOff;
   // Kitchen, like Chat, is a whole page of its own: no tools or panels around it, only your projects on the left
   const cooking = dock.space === "kitchen";
+  // the file in front of the designer: an AI's "finished" sign on it goes once they have looked
+  useEffect(() => lookAt(homeOpen && !cooking ? null : project.file), [homeOpen, cooking, project.file]);
   // building a recipe full screen leaves only your projects and the top bar around it
   const chatFull = dock.chatFull;
   useEffect(() => installTilde(), []);
