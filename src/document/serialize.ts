@@ -3,7 +3,7 @@ import { isDerived, syncInstances } from "./components";
 import { relayout } from "./layout";
 import { keepTracks, oldTracks } from "./tracks";
 import { readWords } from "./words";
-import { CUT_MOVES, playsFile } from "./types";
+import { CUT_MOVES, playsFile, readView } from "./types";
 import type { Board, Comment, Doc, El, MediaItem } from "./types";
 
 /** Property order inside each element, so Git diffs stay small and stable. */
@@ -190,6 +190,7 @@ export function serializeDoc(doc: Doc): string {
   if (doc.guides && (doc.guides.x.length || doc.guides.y.length)) out.guides = { x: [...doc.guides.x].sort((a, b) => a - b), y: [...doc.guides.y].sort((a, b) => a - b) };
   if (doc.comments?.length) out.comments = doc.comments;
   if (doc.pages) out.pages = true;
+  if (doc.view) out.view = { space: doc.view.space, mode: doc.view.mode };
   if (doc.media?.length) out.media = doc.media;
   if (doc.words && Object.keys(doc.words).length) out.words = doc.words;
   if (doc.boards && doc.boards.length > 1) {
@@ -292,8 +293,9 @@ export function parseDoc(text: string): Doc {
     const saved = new Set((el.tracks ?? []).map((t) => t.id));
     if (oldTracks(el) || el.childIds.some((c) => elements[c] && !saved.has(elements[c].track ?? ""))) keepTracks({ version: 1, rootIds: [], elements }, el.id);
   }
+  const view = readView(r.view);
   // Media keeps all the footage: clips an older file only had on the timeline are listed in Media too (#378)
-  return keepFootage(relayout(syncInstances({ version: 1, rootIds: r.rootIds as string[], elements, ...(background ? { background } : {}), ...(styles ? { styles } : {}), ...(brand ? { brand } : {}), ...(system ? { system } : {}), ...(guides ? { guides } : {}), ...(comments.length ? { comments } : {}), ...(r.pages === true ? { pages: true as const } : {}), ...(media.length ? { media } : {}), ...(words ? { words } : {}), ...(boards ? { boards, board } : {}) })));
+  return keepFootage(relayout(syncInstances({ version: 1, rootIds: r.rootIds as string[], elements, ...(background ? { background } : {}), ...(styles ? { styles } : {}), ...(brand ? { brand } : {}), ...(system ? { system } : {}), ...(guides ? { guides } : {}), ...(comments.length ? { comments } : {}), ...(r.pages === true ? { pages: true as const } : {}), ...(view ? { view } : {}), ...(media.length ? { media } : {}), ...(words ? { words } : {}), ...(boards ? { boards, board } : {}) })));
 }
 
 /** A brand kit read from a file, keeping only what makes sense. */

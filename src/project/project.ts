@@ -3,7 +3,7 @@ import { adoptFonts, fontFilesIn } from "./fonts";
 import { renderPng } from "./exporter";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message, open, save, showDialogsInWindow } from "../ui/dialog";
-import { getLayout, keepMode } from "../ui/layout";
+import { getLayout, viewOf } from "../ui/layout";
 import { emptyDoc } from "../document/types";
 import type { Doc } from "../document/types";
 import { DesignFileError, parseDoc, serializeDoc } from "../document/serialize";
@@ -16,7 +16,7 @@ import { logError, noteSlow } from "../errorLog";
 import { isUntitledName, nameFromWork } from "./naming";
 import { lineTo } from "../state/directions";
 import { keepable, packThread, readThread } from "../memory/thread";
-import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkedState, setEntryVersion, setProject, subscribe, unpark } from "../state/store";
+import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
 import type { HistoryEntry } from "../state/store";
 
 const FILE = "design.json";
@@ -955,12 +955,13 @@ let homing: Promise<boolean> | null = null;
 let loadingHistory = false;
 
 async function saveTo(picked: string) {
+  // new work keeps where it was started, in its own file: a video from Home stays in Video (#451)
+  const { space, mode } = getLayout();
+  setFileView(viewOf(space, mode));
   const doc = committed();
   try {
     const work = await createProject(picked, doc, "Start of project");
     lastSaved = doc;
-    // new work stays in the space it was started in: a video from Home stays in Video
-    keepMode(work, getLayout().mode);
     setProject({ path: work, file: picked, name: baseName(picked), status: "saved", error: null });
     moveConversationTo(picked);
     if (untitledKey) dropUntitled(untitledKey);

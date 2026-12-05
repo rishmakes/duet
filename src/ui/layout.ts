@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Doc } from "../document/types";
+import type { Doc, FileView } from "../document/types";
 
 /** Where the panels and the chat sit. Kept per person, on this computer. */
 
@@ -250,7 +250,7 @@ export function rightTabOf(d: Dock, mode: Mode = d.mode): RightTab {
   return "properties";
 }
 
-/** Each project keeps the space it was left in: Design, Video or Photo. Kept on this computer. */
+/** Where older files were left, kept on this computer before files kept it themselves (#451). Only read now, never written. */
 const MODES = "duet:modes";
 export function modeOf(path: string): Mode | null {
   try {
@@ -262,27 +262,24 @@ export function modeOf(path: string): Mode | null {
     return null;
   }
 }
-/** The space a project opens in when this computer has no memory of it: Video only when it holds nothing but videos; designs, alone or beside a video, open in Design (#451). */
+/** Where a file that keeps no note opens, by what is in it: only videos open in Video, one photo alone opens in Photo, anything else in Design (#451). */
 export function spaceOf(doc: Doc): Mode {
-  const top = Object.values(doc.elements).filter((e) => e.type === "frame" && e.parentId === null);
-  return top.length > 0 && top.every((e) => e.type === "frame" && e.duration > 0) ? "motion" : "design";
+  const top = doc.rootIds.map((id) => doc.elements[id]).filter((e) => !!e);
+  if (top.length > 0 && top.every((e) => e.type === "frame" && e.duration > 0)) return "motion";
+  const only = top.length === 1 ? top[0] : null;
+  if (only?.type === "image") return "photo";
+  if (only?.type === "frame" && only.childIds.length === 1 && doc.elements[only.childIds[0]]?.type === "image") return "photo";
+  return "design";
 }
 
-/** Where a project opens: the space it was left in on this computer, else by what is in it. Never the space the last project was in (#451). */
-export function openingMode(path: string, doc: Doc): Mode {
-  return modeOf(path) ?? spaceOf(doc);
+/** Where a file opens: where it was left, kept in the file; an older file by this computer's memory, else by what is in it, in Studio. Never where the last file was (#451). */
+export function openingView(path: string, doc: Doc): { space: Space; mode: Mode } {
+  if (doc.view) return { space: doc.view.space === "kitchen" ? "kitchen" : "edit", mode: doc.view.mode === "video" ? "motion" : doc.view.mode };
+  return { space: "edit", mode: modeOf(path) ?? spaceOf(doc) };
 }
 
-export function keepMode(path: string, mode: Mode) {
-  try {
-    const all = JSON.parse(localStorage.getItem(MODES) ?? "{}") as Record<string, Mode>;
-    if (all[path] === mode) return;
-    all[path] = mode;
-    localStorage.setItem(MODES, JSON.stringify(all));
-  } catch {
-    /* ignore */
-  }
-}
+/** The note a file keeps for where it is now. */
+export const viewOf = (space: Space, mode: Mode): FileView => ({ space: space === "kitchen" ? "kitchen" : "studio", mode: mode === "motion" ? "video" : mode });
 
 /* ---- a small window: the canvas keeps its room, and the panels give way ---- */
 

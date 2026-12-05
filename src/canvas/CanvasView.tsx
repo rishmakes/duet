@@ -2324,10 +2324,8 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
             } catch (err) {
               problems = [String(err instanceof Error ? err.message : err)];
             }
-            if (paths.length && frame && !problems.length) {
-              setLayout({ mode: "motion" });
-              select([frame]);
-            }
+            // Duet stays in the space you are in: dropping a clip never switches it (#451)
+            if (paths.length && frame && !problems.length) select([frame]);
             if (problems.length) void message(problems.join(" "), { title: "Duet", kind: "info" });
           })();
         }

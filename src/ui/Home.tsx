@@ -4,7 +4,7 @@ import { newId } from "../commands";
 import { dispatch, getState, select, setPagesView } from "../state/store";
 import { getTabs, getUntitled, listedProjects, newDesignTab, openProject, openProjectAt } from "../project/project";
 import type { Recent } from "../project/project";
-import { keepMode, setLayout, useLayout } from "./layout";
+import { setLayout, useLayout } from "./layout";
 import { studioIcon } from "./SpaceSwitch";
 import { getChat, newTask } from "../ai/chat";
 import { sendToTask } from "../ai/agent";
@@ -106,9 +106,6 @@ export default function Home({ onClose, fromProject }: HomeProps) {
     dispatch("create_preset_frame", { preset: { name: video ? "Untitled" : name, width, height }, x: 0, y: 0, id });
     if (video) dispatch("set_duration", { id, seconds: 10 });
     select([id]);
-    // a new project opens in Design unless it is told its space first
-    const path = getState().project.path;
-    if (video && path) keepMode(path, "motion");
     setLayout(video ? { space: "edit", mode: "motion", timeLook: "cut" } : { space: "edit", mode: "design" });
     setTimeout(() => window.dispatchEvent(new Event("duet:fit")), 50);
     onClose();

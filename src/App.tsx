@@ -1,6 +1,6 @@
 import PageFlipButton from "./ui/PageFlip";
 import { MAC } from "./ui/shortcuts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { detectAgent, startAgentListeners, stopAll, workingNow } from "./ai/agent";
 import { ask } from "./ui/dialog";
 import { startMcp } from "./ai/mcp";
@@ -15,7 +15,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import ContextMenu from "./ui/ContextMenu";
 import { installMenu } from "./ui/menu";
 import { setMinimized } from "./ai/chat";
-import { clampW, fitStudio, getLayout, isColorOpen, keepMode, openingMode, setLayout, STRIP_W, useLayout, useWindowWidth } from "./ui/layout";
+import { clampW, fitStudio, getLayout, isColorOpen, openingView, setLayout, STRIP_W, useLayout, useWindowWidth, viewOf } from "./ui/layout";
 import { toggleTheme, useTheme } from "./ui/theme";
 import Icon from "./ui/Icons";
 import { ProjectsSidebar, ProjectMenu } from "./ui/ChatHome";
@@ -49,7 +49,7 @@ import LayersPanel from "./ui/LayersPanel";
 import PropertiesPanel from "./ui/PropertiesPanel";
 import Toolbar from "./ui/Toolbar";
 import PageStrip from "./ui/PageStrip";
-import { currentDoc, getState, useStore } from "./state/store";
+import { currentDoc, getState, setFileView, useStore } from "./state/store";
 import "./styles.css";
 
 const STATUS: Record<string, string> = {
@@ -141,19 +141,27 @@ export default function App() {
   const project = useStore((s) => s.project);
   // a project opens in the space it was left in, and another tab keeps its own
   const spaceMode = useLayout((d) => d.mode);
-  // new work keeps the space it was started in from its first save (saveTo in project.ts), so nothing here guesses
+  const space = useLayout((d) => d.space);
+  // where the file opened, so just opening an older file never writes a note into it (#451)
+  const openedIn = useRef("");
+  // a file opens where it was left; new work keeps where it was started from its first save (saveTo in project.ts)
   useEffect(() => {
     if (!project.path) return;
-    const m = openingMode(project.path, currentDoc());
-    if (m !== getLayout().mode) setLayout({ mode: m });
+    const v = openingView(project.path, currentDoc());
+    openedIn.current = `${v.space}/${v.mode}`;
+    const now = getLayout();
+    if (v.space !== now.space || v.mode !== now.mode) setLayout(v);
   }, [project.path]);
-  useEffect(() => {
-    if (project.path) keepMode(project.path, spaceMode);
-  }, [spaceMode]);
   const [theme] = useTheme();
   const [presenting, setPresenting] = useState(false);
   // Home shows from the first moment, so the studio never flashes up empty while the last design loads behind it
   const [homeOpen, setHomeOpen] = useState(true);
+  // switching Kitchen or Studio, Design, Video or Photo is kept in the file; Home on top is not a switch
+  useEffect(() => {
+    if (!project.path || homeOpen) return;
+    if (!currentDoc().view && `${space}/${spaceMode}` === openedIn.current) return;
+    setFileView(viewOf(space, spaceMode));
+  }, [space, spaceMode]);
   // Home at launch has nowhere to go back to; Home opened from a project does
   const [homeFromProject, setHomeFromProject] = useState(false);
   // a project loaded behind Home at launch counts too: the switch can go back to it

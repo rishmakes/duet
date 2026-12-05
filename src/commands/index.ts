@@ -19,7 +19,7 @@ import { EFFECT_DEFS, canHaveEffects, defaultEffectValues, newEffectId } from ".
 import type { Effect, EffectKind } from "../document/effects";
 import { freshName, keepTracks, newTrackId, stackByTrack, trackRows } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
-import { setPages, addPage, reorderPages } from "./pages";
+import { setPages, setView, addPage, reorderPages } from "./pages";
 import { openBoard } from "../document/boards";
 import { addMedia, inside, keepFootage, moveMedia, newFolder, removeMedia, renameMedia } from "./media";
 import type { AddMediaArgs, MoveMediaArgs, NewFolderArgs, RemoveMediaArgs, RenameMediaArgs } from "./media";
@@ -29,7 +29,7 @@ import { addBrandColour, changeBrandColour, makeBrandKit, removeBrandColour, set
 import type { AddBrandColourArgs, ChangeBrandColourArgs, MakeBrandKitArgs, RemoveBrandColourArgs, SetBrandArgs } from "./brand";
 import { changeBrandKit, makeDesignSystem, setDesignSystem, useKit } from "./designSystem";
 import type { ChangeBrandKitArgs, MakeDesignSystemArgs, SetDesignSystemArgs, UseKitArgs } from "./designSystem";
-import type { SetPagesArgs, AddPageArgs, ReorderPagesArgs } from "./pages";
+import type { SetPagesArgs, SetViewArgs, AddPageArgs, ReorderPagesArgs } from "./pages";
 
 /**
  * Every change to a design goes through one of these named commands.
@@ -3276,6 +3276,11 @@ const setPagesDef: CommandDef<SetPagesArgs> = {
   run: (doc, a) => setPages(doc, a),
 };
 
+const setViewDef: CommandDef<SetViewArgs> = {
+  label: () => "Switch space",
+  run: (doc, a) => setView(doc, a),
+};
+
 const addPageDef: CommandDef<AddPageArgs> = {
   label: () => "Add page",
   run: (doc, a) => addPage(doc, a),
@@ -3451,6 +3456,7 @@ export const commands = {
   move_board: moveBoardDef,
   move_to_board: moveToBoardDef,
   set_pages: setPagesDef,
+  set_view: setViewDef,
   add_page: addPageDef,
   reorder_pages: reorderPagesDef,
   create_element: createElement,
@@ -3556,6 +3562,6 @@ export function commandLabel<N extends CommandName>(name: N, args: ArgsOf<N>): s
 
 export { FRAME_PRESETS, createPresetFrame } from "./presets";
 export type { FramePreset, CreatePresetFrameArgs } from "./presets";
-export { setPages, addPage, reorderPages } from "./pages";
-export type { SetPagesArgs, AddPageArgs, ReorderPagesArgs } from "./pages";
+export { setPages, setView, addPage, reorderPages } from "./pages";
+export type { SetPagesArgs, SetViewArgs, AddPageArgs, ReorderPagesArgs } from "./pages";
 

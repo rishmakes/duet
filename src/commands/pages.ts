@@ -1,8 +1,19 @@
-import type { Doc } from "../document/types";
+import type { Doc, FileView } from "../document/types";
 import { newId, runCommand } from "./index";
 
 export interface SetPagesArgs {
   on: boolean;
+}
+
+export interface SetViewArgs {
+  view: FileView;
+}
+
+/** Keeps where the file was left, Kitchen or Studio and Design, Video or Photo (#451). Never mutates the input document. */
+export function setView(doc: Doc, args: SetViewArgs): Doc {
+  const { space, mode } = args.view;
+  if (doc.view?.space === space && doc.view.mode === mode) return doc;
+  return { ...doc, view: { space, mode } };
 }
 
 export interface AddPageArgs {

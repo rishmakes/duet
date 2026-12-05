@@ -398,6 +398,21 @@ export interface Transcript {
   words: Word[];
 }
 
+/** Where a file was left: Kitchen or Studio, and in Studio, Design, Video or Photo (#451). */
+export interface FileView {
+  space: "kitchen" | "studio";
+  mode: "design" | "video" | "photo";
+}
+
+/** A file's view as written, or null when it is missing or not one Duet knows, so an odd file opens the old way. */
+export function readView(v: unknown): FileView | null {
+  if (!v || typeof v !== "object") return null;
+  const { space, mode } = v as Record<string, unknown>;
+  if (space !== "kitchen" && space !== "studio") return null;
+  if (mode !== "design" && mode !== "video" && mode !== "photo") return null;
+  return { space, mode };
+}
+
 export interface Doc {
   version: 1;
   /** The colour of the canvas behind the design, like #141417. Left out means the standard dark one. */
@@ -414,6 +429,8 @@ export interface Doc {
   comments?: Comment[];
   /** True when the design was started from a size, so it opens one page at a time. Left out for the open canvas. */
   pages?: true;
+  /** Where the file was left, Kitchen or Studio and Design, Video or Photo, so it opens there on any computer. Never a step in history. Left out until the file is first saved or switched (#451). */
+  view?: FileView;
   /** Every board in the file, in order. Left out for a file with one canvas. */
   boards?: Board[];
   /** The board that is open. Its things are in rootIds. */

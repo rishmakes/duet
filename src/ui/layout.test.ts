@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { defaults, isColorOpen, keepMode, modeOf, openingMode, parseLayout, rightTabOf, spaceOf } from "./layout";
+import { defaults, isColorOpen, modeOf, openingView, parseLayout, rightTabOf, spaceOf, viewOf } from "./layout";
 import { emptyDoc } from "../document/types";
 import { runCommand } from "../commands";
 
@@ -181,31 +181,39 @@ describe("chat under the right panel", () => {
   });
 });
 
-describe("a new file does not inherit an old project's space", () => {
-  it("a new file keeps the space it was made in, over an old project's under the same name", () => {
-    keepMode("/Duet/Untitled.duet", "design");
-    keepMode("/Duet/Untitled.duet", "motion");
-    expect(modeOf("/Duet/Untitled.duet")).toBe("motion");
-  });
-});
-
-describe("a project this computer has not seen opens by what is in it", () => {
+describe("a file with no note opens by what is in it (#451)", () => {
   const design = runCommand(emptyDoc(), "create_element", { type: "frame", id: "d", x: 0, y: 0, width: 1080, height: 1350 });
   const video = runCommand(emptyDoc(), "create_element", { type: "frame", id: "v", x: 0, y: 0, width: 1080, height: 1920 });
   const timed = runCommand(video, "set_duration", { id: "v", seconds: 10 });
+  const photo = runCommand(design, "create_element", { type: "image", id: "p", parentId: "d", x: 0, y: 0, width: 1080, height: 1350 });
   it("only designs opens in Design", () => expect(spaceOf(design)).toBe("design"));
   it("only a video opens in Video", () => expect(spaceOf(timed)).toBe("motion"));
   it("designs and a video open in Design", () => expect(spaceOf(runCommand(timed, "create_element", { type: "frame", id: "d", x: 1200, y: 0, width: 1080, height: 1350 }))).toBe("design"));
+  it("one photo alone opens in Photo", () => expect(spaceOf(photo)).toBe("photo"));
+  it("a photo beside a design opens in Design", () => expect(spaceOf(runCommand(photo, "create_element", { type: "frame", id: "e", x: 1200, y: 0, width: 500, height: 500 }))).toBe("design"));
   it("an empty project opens in Design", () => expect(spaceOf(emptyDoc())).toBe("design"));
 });
 
-describe("a file opens by itself, never by the last project's space (#451)", () => {
+describe("a file opens where it was left, never where the last file was (#451)", () => {
   const design = runCommand(emptyDoc(), "create_element", { type: "frame", id: "d", x: 0, y: 0, width: 1080, height: 1350 });
   const video = runCommand(runCommand(emptyDoc(), "create_element", { type: "frame", id: "v", x: 0, y: 0, width: 1080, height: 1920 }), "set_duration", { id: "v", seconds: 10 });
-  it("a design file opened while Duet was last in Video opens in Design", () => expect(openingMode("/Duet/agent-made.duet", design)).toBe("design"));
-  it("a video file this computer has not seen opens in Video", () => expect(openingMode("/Duet/new-video.duet", video)).toBe("motion"));
-  it("the space it was left in wins over what is in it", () => {
-    keepMode("/Duet/left-in-photo.duet", "photo");
-    expect(openingMode("/Duet/left-in-photo.duet", design)).toBe("photo");
+  beforeEach(() => localStorage.removeItem("duet:modes"));
+  it("a design file opened while Duet was last in Video opens in Design, in Studio", () => expect(openingView("/Duet/agent-made.duet", design)).toEqual({ space: "edit", mode: "design" }));
+  it("a video file with no note opens in Video", () => expect(openingView("/Duet/new-video.duet", video)).toEqual({ space: "edit", mode: "motion" }));
+  it("an older file goes by this computer's memory before what is in it", () => {
+    localStorage.setItem("duet:modes", JSON.stringify({ "/Duet/old.duet": "photo" }));
+    expect(openingView("/Duet/old.duet", design).mode).toBe("photo");
+  });
+  it("the file's own note wins over this computer's memory and what is in it", () => {
+    localStorage.setItem("duet:modes", JSON.stringify({ "/Duet/kept.duet": "photo" }));
+    const kept = runCommand(design, "set_view", { view: { space: "kitchen", mode: "video" } });
+    expect(openingView("/Duet/kept.duet", kept)).toEqual({ space: "kitchen", mode: "motion" });
+  });
+  it("the note reads back as the same place", () => {
+    for (const space of ["kitchen", "edit"] as const)
+      for (const mode of ["design", "motion", "photo"] as const) {
+        const kept = runCommand(design, "set_view", { view: viewOf(space, mode) });
+        expect(openingView("/x.duet", kept)).toEqual({ space, mode });
+      }
   });
 });

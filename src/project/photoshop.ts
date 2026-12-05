@@ -5,7 +5,6 @@ import type { PlacedLayer } from "../commands";
 import { turnOf, turnedBox, unionRect, worldPos, worldRect } from "../document/geometry";
 import type { Blend, Doc, El } from "../document/types";
 import { currentDoc, dispatch, select } from "../state/store";
-import { setLayout } from "../ui/layout";
 import { addPicture, assetB64 } from "./assets";
 import { mergeGrade } from "../document/grade";
 import { renderPng } from "./exporter";
@@ -107,8 +106,8 @@ export async function openPhotoshopFile(source?: string | File, at?: { x: number
       frame: { id, name, ...place, width: read.width, height: read.height },
       layers: await toPlaced(read.layers),
     });
+    // Duet stays in the space you are in: a Photoshop file coming in never switches it (#451)
     select([id]);
-    setLayout({ mode: "photo" });
     // wait a frame so the canvas has the new frame, then show it whole
     requestAnimationFrame(() => window.dispatchEvent(new Event("duet:show-selection")));
     const notes = [

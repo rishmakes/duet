@@ -7,7 +7,7 @@ import { commandLabel, runCommand } from "../commands";
 import type { Actor, CommandName } from "../commands";
 import { docAt, poseAt, settle } from "../document/time";
 import { emptyDoc } from "../document/types";
-import type { Doc, ElementType, Rect } from "../document/types";
+import type { Doc, ElementType, FileView, Rect } from "../document/types";
 
 export type Tool = "move" | "frame" | "rect" | "ellipse" | "text" | "hand" | "pen" | "zoom" | "comment" | "brush" | "eraser";
 
@@ -317,6 +317,16 @@ export function setPagesView(on: boolean) {
 }
 
 /**
+ * Keep where the file was left (Kitchen or Studio, Design, Video or Photo) with the file. Like page view it is only
+ * how the file is looked at, so it is never a step in history: every step already loaded takes it (#451).
+ */
+export function setFileView(view: FileView) {
+  const timeline = state.timeline.map((e) => (isLoaded(e) ? { ...e, doc: runCommand(e.doc, "set_view", { view }) } : e));
+  if (timeline.every((e, i) => e.doc === state.timeline[i].doc)) return;
+  set({ timeline });
+}
+
+/**
  * Edit makes a scene's length follow its footage; Motion keeps it fixed. Which view it is worked in is not a
  * change to the design, so like page view it is never a step in history: every step already loaded takes it.
  */
@@ -445,9 +455,12 @@ async function fetchStep(entry: HistoryEntry, box: Box): Promise<Doc | null> {
   const path = box.get().project.path;
   if (!entry.hash || !path || !stepLoader) return null;
   try {
-    const doc = await stepLoader(path, entry.hash);
-    // keep it, so going back there again is instant; the history may have moved on meanwhile
     const now = box.get();
+    // where the file was left is not part of a step, so an older step read back keeps today's (#451)
+    const view = currentDoc(now).view;
+    const read = await stepLoader(path, entry.hash);
+    const doc = view ? runCommand(read, "set_view", { view }) : read;
+    // keep it, so going back there again is instant; the history may have moved on meanwhile
     if (now.timeline.includes(entry)) box.set({ timeline: now.timeline.map((e) => (e === entry ? { ...e, doc } : e)) });
     return doc;
   } catch (e) {
