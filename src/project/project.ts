@@ -8,7 +8,7 @@ import { emptyDoc } from "../document/types";
 import type { Doc } from "../document/types";
 import { DesignFileError, parseDoc, serializeDoc } from "../document/serialize";
 import { readyToLeave } from "../ai/agent";
-import { AGENTS, conversationProject, forgetSteps, forgetTasks, getChat, moveConversationTo, restoreConversation, restoreTasks, showConversationFor, subscribeChat } from "../ai/chat";
+import { AGENTS, conversationProject, forgetSteps, forgetTasks, getChat, keepConversation, moveConversationTo, restoreConversation, restoreTasks, showConversationFor, subscribeChat } from "../ai/chat";
 import type { AgentId } from "../ai/chat";
 import { loadThread, saveThread } from "../memory/files";
 import { stepsLine } from "../memory/steps";
@@ -16,7 +16,7 @@ import { logError, noteSlow } from "../errorLog";
 import { isUntitledName, nameFromWork } from "./naming";
 import { lineTo } from "../state/directions";
 import { keepable, packThread, readThread } from "../memory/thread";
-import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
+import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkOpened, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
 import type { HistoryEntry } from "../state/store";
 
 const FILE = "design.json";
@@ -378,11 +378,12 @@ export function closeUntitled(key: string) {
 
 export const tabName = (path: string) => getRecents().find((r) => r.path === path)?.name ?? baseName(path);
 
-function remember(path: string | null) {
+/** A project goes on the tabs and at the top of the recent list. `last` also makes it the one Duet opens next time; a project an AI opened off screen is not. */
+function remember(path: string | null, last = true) {
   if (path) addTab(path);
   try {
     if (!path) return;
-    kept().setItem(LAST_KEY, path);
+    if (last) kept().setItem(LAST_KEY, path);
     const old = getRecents().find((r) => r.path === path);
     const rest = getRecents().filter((r) => r.path !== path);
     kept().setItem(RECENT_KEY, JSON.stringify([{ path, name: baseName(path), opened: Date.now(), thumb: old?.thumb }, ...rest].slice(0, RECENT_MAX)));
@@ -668,10 +669,12 @@ async function bringBackThread(dir: string) {
   const thread = readThread(text);
   threadKept = text === null ? null : { dir, text: packThread(thread) };
   restoreConversation(thread.now, thread.earlier, thread.names);
-  // a task whose AI is not one Duet knows any more is left out
-  const known = (thread.tasks ?? []).filter((t) => AGENTS.some((a) => a.id === t.agent && a.runnable));
-  restoreTasks(conversationProject(), known.map((t) => ({ agent: t.agent as AgentId, title: t.title, messages: t.said })));
+  restoreTasks(conversationProject(), knownTasks(thread));
 }
+
+/** The saved tasks of a conversation, leaving out one whose AI is not one Duet knows any more. */
+const knownTasks = (thread: ReturnType<typeof readThread>) =>
+  (thread.tasks ?? []).filter((t) => AGENTS.some((a) => a.id === t.agent && a.runnable)).map((t) => ({ agent: t.agent as AgentId, title: t.title, messages: t.said }));
 
 async function writeDesign(path: string, doc: Doc) {
   let began = performance.now();
@@ -1192,6 +1195,41 @@ export async function openProjectAt(path: string, closing = false): Promise<bool
   if (!liveKey() && !(await readyToLeave(closing))) return false;
   // after closing a tab no question comes up: a next project that cannot be found is simply not opened
   return openAny(path, closing);
+}
+
+/**
+ * Open a project file in a tab of its own, off screen, so an AI can work in it while the designer
+ * keeps looking at what they were. Nothing on screen changes and no question comes up. Says whether
+ * the project is open now, on screen or off.
+ */
+export async function openInBackground(path: string): Promise<boolean> {
+  const open = () => getState().project.file === path || isParked(path);
+  if (open()) return true;
+  if (!inTauri()) return false;
+  try {
+    if ((await invoke<boolean>("path_exists", { path })) !== true || (await invoke<boolean>("is_directory", { path })) === true) return false;
+    const work = await invoke<string>("unpack_project", { file: path });
+    const doc = parseDoc(await invoke<string>("read_text_file", { path: join(work, FILE) }));
+    await adoptFonts(work);
+    const entries = await readHistory(work);
+    const steps = new Set(entries.flatMap((e) => [e.step, ...(e.covers ?? [])].filter((n): n is string => !!n)));
+    if (!entries.length) await startHistory(work, "Start of project");
+    // the file on disk can be newer than the last saved step, as when opened in the usual way
+    else if (serializeDoc(entries[entries.length - 1].doc) !== serializeDoc(doc)) entries.push({ doc, label: "Opened with newer changes", actor: "you", time: Date.now() });
+    const thread = readThread(await loadThread(work));
+    // opening took a moment: the designer may have opened it meanwhile
+    if (open()) return true;
+    parkOpened({ path: work, file: path, name: baseName(path), status: "saved", error: null }, entries.length ? entries : [{ doc, label: "Opened", actor: "you", time: Date.now() }]);
+    keepConversation(path, thread.now, thread.earlier, thread.names);
+    restoreTasks(path, knownTasks(thread));
+    watchParked();
+    parkedSaves.set(path, { lastSaved: doc, stepsKept: steps });
+    remember(path, false);
+    return true;
+  } catch (e) {
+    console.warn(`${baseName(path)} could not be opened off screen:`, e);
+    return false;
+  }
 }
 
 /**

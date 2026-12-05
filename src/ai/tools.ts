@@ -35,7 +35,7 @@ import { clipPicture, clipPictureOf, fileLength, letGoOfOriginals, seekClips } f
 import { QUALITIES, defaultChoice, exportBusy, queueVideo } from "../video/scene";
 import { aboutTime, allJobs, appendRenderLog, askAgainIn, jobLine, jobsText, secondsLeft, setJobHooks } from "./jobs";
 import { recordStep } from "./trace";
-import { saveNow, saveVersion, tabName } from "../project/project";
+import { openInBackground, saveNow, saveVersion, tabName } from "../project/project";
 import { findFonts, fontsReport, importSvgPath, importSvgText } from "../project/svgImport";
 import { ICON_SETS, iconSvg, parseIcon, searchIcons } from "../project/icons";
 import { setLayout } from "../ui/layout";
@@ -88,8 +88,8 @@ export const TOOLS: ToolDef[] = [
   {
     name: "work_in_project",
     description:
-      "For an AI connected from outside Duet's own chat: choose which open project you work in, by its tab name. You stay in it whichever tab the designer looks at, until you choose another or it is closed. Leave name out to list the open projects. Without this you work in the project that was on screen when you started.",
-    inputSchema: { type: "object", properties: { name: { type: "string", description: "The project's name, as on its tab." } } },
+      "For an AI connected from outside Duet's own chat: choose which project you work in, by its tab name, or by the full path of a .duet file. A file that is not open yet opens in a tab of its own, off screen, so the designer keeps seeing what they were. You stay in it whichever tab the designer looks at, until you choose another or it is closed. Leave name out to list the open projects. Without this you work in the project that was on screen when you started.",
+    inputSchema: { type: "object", properties: { name: { type: "string", description: "The project's name, as on its tab, or the full path of a .duet file, such as one you made with create_design_file." } } },
   },
   {
     name: "get_working_rules",
@@ -1515,16 +1515,25 @@ function openProjects(): { file: string; name: string }[] {
   return files.map((file) => ({ file, name: tabName(file) }));
 }
 
-/** An AI from outside chooses the project it works in, and keeps it whichever tab is on screen. */
-function workInProject(raw: unknown, by?: string): ToolResult {
-  const open = openProjects();
-  const list = open.map((p) => `- ${p.name}${p.file === liveRoom.file ? " (on screen)" : ""}`).join("\n");
+/** An AI from outside chooses the project it works in, and keeps it whichever tab is on screen. A file given by its path opens off screen first. */
+async function workInProject(raw: unknown, by?: string): Promise<ToolResult> {
+  let open = openProjects();
+  const list = () => open.map((p) => `- ${p.name}${p.file === liveRoom.file ? " (on screen)" : ""}`).join("\n");
   const name = raw && typeof raw === "object" ? (raw as Args).name : undefined;
-  if (typeof name !== "string" || !name.trim()) return { text: open.length ? `The open projects:\n${list}` : "No project with a file is open." };
+  if (typeof name !== "string" || !name.trim()) return { text: open.length ? `The open projects:\n${list()}` : "No project with a file is open." };
   if (!by || !isOutside(by)) return fail("Only an AI connected from outside Duet's chat chooses its project. Duet's chat works in the project it was started from.");
-  const want = name.trim().toLowerCase().replace(/\.duet$/, "");
-  const found = open.find((p) => p.name.toLowerCase() === want) ?? open.find((p) => p.name.toLowerCase().includes(want));
-  if (!found) return fail(`No open project is called "${name}". Ask the designer to open it. The open projects:\n${list}`);
+  let found: { file: string; name: string } | undefined;
+  if (/[\\/]/.test(name) || name.trim().startsWith("~")) {
+    let path = await fullPath(name.trim());
+    if (!/\.duet$/i.test(path)) path += ".duet";
+    if (!(await openInBackground(path))) return fail(`${path} could not be opened. Is the path right, and is it a Duet file?`);
+    open = openProjects();
+    found = open.find((p) => p.file === path);
+  } else {
+    const want = name.trim().toLowerCase().replace(/\.duet$/, "");
+    found = open.find((p) => p.name.toLowerCase() === want) ?? open.find((p) => p.name.toLowerCase().includes(want));
+  }
+  if (!found) return fail(`No open project is called "${name}". Give the full path of its .duet file to open it, or ask the designer to open it. The open projects:\n${list()}`);
   homes.set(by, { file: found.file, at: Date.now(), chosen: true });
   return { text: `You now work in "${found.name}", whichever tab the designer looks at, until you choose another project or it is closed.` };
 }
@@ -1558,6 +1567,12 @@ function saveIfHome() {
   if (R.live && R.getState().project.path) void saveNow();
 }
 
+/** A path the AI gave, with ~ made the home folder. Duet's own folder (.duet, or .duet-dev while building) sits in the home folder, which is how the home folder is found. */
+async function fullPath(path: string): Promise<string> {
+  if (!path.startsWith("~")) return path;
+  return (await invoke<string>("duet_home")).replace(/[\\/]\.duet[^\\/]*[\\/]?$/, "") + path.slice(1);
+}
+
 /** Longest side of a picture the AI brings in, unless it asks for a size. Same as a picture the designer drops in. */
 const PICTURE_SIDE = 640;
 
@@ -1566,12 +1581,7 @@ async function placeImage(args: Args, by?: string): Promise<ToolResult> {
   const file = String(args.path).split(/[\\/]/).pop() ?? "Image";
   let pic: { src: string; width: number; height: number };
   try {
-    let path = String(args.path);
-    if (path.startsWith("~")) {
-      // Duet's own folder sits in the home folder, which is how the home folder is found
-      const home = (await invoke<string>("duet_home")).replace(/[\\/]\.duet[\\/]?$/, "");
-      path = home + path.slice(1);
-    }
+    const path = await fullPath(String(args.path));
     const bin = atob(await invoke<string>("read_binary_file", { path }));
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -1603,7 +1613,7 @@ async function placeImage(args: Args, by?: string): Promise<ToolResult> {
 /** Read an SVG file from the computer and bring it in as a frame of separate layers. */
 async function importSvg(args: Args, by?: string): Promise<ToolResult> {
   let path = String(args.path);
-  if (path.startsWith("~")) path = (await invoke<string>("duet_home")).replace(/[\\/]\.duet[^\\/]*[\\/]?$/, "") + path.slice(1);
+  path = await fullPath(path);
   await ensureSaved();
   let done: Awaited<ReturnType<typeof importSvgPath>>;
   try {
@@ -1661,7 +1671,7 @@ async function findFontsTool(args: Args, by?: string): Promise<ToolResult> {
 /** Put a video file from the computer into a frame that plays. The file stays where it is. */
 async function loadLook(args: Args, by?: string): Promise<ToolResult> {
   let path = String(args.path);
-  if (path.startsWith("~")) path = (await invoke<string>("duet_home")).replace(/[\\/]\.duet[^\\/]*[\\/]?$/, "") + path.slice(1);
+  path = await fullPath(path);
   let kept: string;
   try {
     kept = await invoke<string>("look_keep", { path });
@@ -1928,7 +1938,7 @@ async function pausesIn(a: Args): Promise<{ pauses: { start: number; end: number
 async function placeVideo(args: Args, by?: string): Promise<ToolResult> {
   let path = String(args.path);
   // Duet's own folder sits in the home folder, which is how the home folder is found
-  if (path.startsWith("~")) path = (await invoke<string>("duet_home")).replace(/[\\/]\.duet[^\\/]*[\\/]?$/, "") + path.slice(1);
+  path = await fullPath(path);
   let info: { duration: number; width: number; height: number; sound: boolean };
   try {
     info = await invoke("video_info", { path });
@@ -1962,7 +1972,7 @@ async function placeVideo(args: Args, by?: string): Promise<ToolResult> {
 /** Save a frame as a PNG file. A file that is already there is never replaced, and the design is not changed. */
 async function exportFrame(args: Args): Promise<ToolResult> {
   let path = String(args.path);
-  if (path.startsWith("~")) path = (await invoke<string>("duet_home")).replace(/[\\/]\.duet[^\\/]*[\\/]?$/, "") + path.slice(1);
+  path = await fullPath(path);
   if ((await invoke<boolean>("path_exists", { path })) === true) return fail(`${String(args.path)} already exists. Choose a new file name; nothing was saved.`);
   const doc = R.currentDoc();
   const el = doc.elements[String(args.id)];
@@ -1981,7 +1991,7 @@ async function exportFrame(args: Args): Promise<ToolResult> {
 /** A picture of the Duet window, drawn by Duet itself, after showing the space, panel and selection asked for. */
 async function pictureOfDuet(args: Args): Promise<ToolResult> {
   let path = String(args.path);
-  if (path.startsWith("~")) path = (await invoke<string>("duet_home")).replace(/[\\/]\.duet[^\\/]*[\\/]?$/, "") + path.slice(1);
+  path = await fullPath(path);
   if ((await invoke<boolean>("path_exists", { path })) === true) return fail(`${String(args.path)} already exists. Choose a new file name; nothing was saved.`);
   const space = args.space as string | undefined;
   if (space === "chat") setLayout({ space: "edit" });
@@ -2018,8 +2028,7 @@ async function pictureOfDuet(args: Args): Promise<ToolResult> {
 async function exportVideo(args: Args, by?: string): Promise<ToolResult> {
   let to: string | undefined;
   if (typeof args.path === "string") {
-    to = args.path.trim();
-    if (to.startsWith("~")) to = (await invoke<string>("duet_home")).replace(/[\\/]\.duet[^\\/]*[\\/]?$/, "") + to.slice(1);
+    to = await fullPath(args.path.trim());
     if ((await invoke<boolean>("path_exists", { path: to })) === true) return fail(`${String(args.path)} already exists. Choose a new file name; nothing was saved.`);
     if (allJobs().some((j) => j.file === to && (j.state === "waiting" || j.state === "running"))) return fail(`A video for ${String(args.path)} is already being made. Choose a new file name.`);
     const dir = to.replace(/[\\/][^\\/]*$/, "");
@@ -2094,7 +2103,7 @@ async function tellMac(title: string, body: string) {
 async function placeSound(args: Args, by?: string): Promise<ToolResult> {
   let path = String(args.path);
   // Duet's own folder sits in the home folder, which is how the home folder is found
-  if (path.startsWith("~")) path = (await invoke<string>("duet_home")).replace(/[\\/]\.duet[^\\/]*[\\/]?$/, "") + path.slice(1);
+  path = await fullPath(path);
   let length: number;
   try {
     length = await fileLength(path);

@@ -175,6 +175,12 @@ export function parkLive(key: string | null = state.project.file): boolean {
   return true;
 }
 
+/** A project opened straight into a tab off screen, for an AI to work in. Nothing on screen changes. */
+export function parkOpened(project: Project, timeline: HistoryEntry[]) {
+  if (!project.file) return;
+  parked.set(project.file, { ...initial(), project, timeline, cursor: timeline.length - 1, tool: state.tool });
+}
+
 /** Bring a waiting project back on screen. Says whether it was waiting. */
 export function unpark(file: string): boolean {
   const back = parked.get(file);

@@ -23,7 +23,7 @@ pub fn tools() -> Value {
     json!([
         {
             "name": "create_design_file",
-            "description": "Make a new Duet design file (ends in .duet) in any folder on this computer. Works even when Duet is closed. Never replaces a file that already exists. Open it in Duet later to see and change it. Optional `design` is a Duet design as JSON text; leave it out for an empty page.",
+            "description": "Make a new Duet design file (ends in .duet) in any folder on this computer. Works even when Duet is closed. Never replaces a file that already exists. To draw in it while Duet is open, call work_in_project with its full path: it opens in its own tab, off screen. Optional `design` is a Duet design as JSON text; leave it out for an empty page.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -141,7 +141,7 @@ pub fn create_design_file(args: &Value) -> Result<String, String> {
     })();
     let _ = fs::remove_dir_all(&work);
     built?;
-    Ok(format!("Made {}. Open it in Duet to see it.", path.display()))
+    Ok(format!("Made {}. To draw in it while Duet is open, call work_in_project with this path: it opens in its own tab, off screen, and the designer keeps seeing what they were.", path.display()))
 }
 
 pub fn create_media_file(args: &Value) -> Result<String, String> {

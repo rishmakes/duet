@@ -450,10 +450,19 @@ export function restoreConversation(now: Omit<Msg, "id">[], earlier: Omit<Msg, "
   // names come back even with nothing said: an AI may have worked from its own window
   if (Object.keys(names).length && !Object.keys(state.names).length) set({ names });
   if (!now.length && !earlier.length) return;
-  const number = (list: Omit<Msg, "id">[]) => list.map((m) => ({ ...m, id: nextId++ }));
-  // pictures are not kept, and a new one must not take the number of one that is gone
-  for (const m of [...now, ...earlier]) for (const n of m.pictures ?? []) nextPicture = Math.max(nextPicture, n + 1);
-  set({ messages: number(now), earlier: number(earlier), sessionId: null, sessionUsed: 0, sessionMessages: 0 });
+  set({ messages: numbered(now), earlier: numbered(earlier), sessionId: null, sessionUsed: 0, sessionMessages: 0 });
+}
+
+/** Messages read from a file get numbers of their own. Pictures are not kept, and a new one must not take the number of one that is gone. */
+function numbered(list: Omit<Msg, "id">[]): Msg[] {
+  for (const m of list) for (const n of m.pictures ?? []) nextPicture = Math.max(nextPicture, n + 1);
+  return list.map((m) => ({ ...m, id: nextId++ }));
+}
+
+/** A project was opened off screen, for an AI to work in. Its saved conversation waits for it, ready for when it comes on screen. */
+export function keepConversation(project: string, now: Omit<Msg, "id">[], earlier: Omit<Msg, "id">[], names: Given = {}) {
+  if (!project || project === shownFor || kept.has(project)) return;
+  kept.set(project, { ...blank(project), messages: numbered(now), earlier: numbered(earlier), names });
 }
 
 /** Give a name to each AI tool met in the project on show that has none yet. */
