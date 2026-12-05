@@ -9619,6 +9619,22 @@ input.chathome-name.rename {
   height: 100%;
   object-fit: cover;
 }
+/* an AI at work in it: a thin dark film over the picture, and the rings moving in the middle */
+.projects-strip-item {
+  position: relative;
+}
+.strip-ai {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.strip-ai .duet-mark {
+  width: 18px;
+  height: 13px;
+}
 .projects-strip-item.on {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);

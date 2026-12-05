@@ -524,15 +524,34 @@ function DraftRow({ k, on }: { k: string; on: boolean }) {
   );
 }
 
-/** An open project in the folded sidebar: its small picture, or its first letter. */
+/** The newest picture the list keeps for a project, such as one an AI is drawing off screen. It follows each new picture. */
+function useListedThumb(path: string): string | undefined {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const again = () => redraw((n) => n + 1);
+    window.addEventListener("duet:recents", again);
+    return () => window.removeEventListener("duet:recents", again);
+  }, []);
+  return path ? listedProjects().find((r) => r.path === path)?.thumb : undefined;
+}
+
+/** An open project in the folded sidebar: its small picture, or its first letter. While an AI works in it, Duet's rings move over the picture in that AI's colour. */
 function FoldedProject({ k, on }: { k: string; on: boolean }) {
   const live = useStore((s) => s.project.name);
   const file = /\.duet$/i.test(k);
-  const src = usePreview(file ? k : "");
+  const kept = useListedThumb(file ? k : "");
+  const stored = usePreview(file && !kept ? k : "");
+  const src = kept ?? stored;
+  const ai = useAiSign(file ? k : "");
   const name = k ? tabTitle(k) : live;
   return (
-    <button className={`projects-strip-item ${on ? "on" : ""}`} title={name} aria-label={name} onClick={() => void (!on && openProjectAt(k))}>
+    <button className={`projects-strip-item ${on ? "on" : ""}`} title={ai?.working ? `${name}: ${ai.text}` : name} aria-label={name} onClick={() => void (!on && openProjectAt(k))}>
       {src ? <img src={src} alt="" /> : <span>{name.slice(0, 1).toUpperCase()}</span>}
+      {ai?.working && (
+        <span className="strip-ai" data-name="strip-ai-working">
+          <DuetMark working colour={ai.colour} />
+        </span>
+      )}
     </button>
   );
 }
