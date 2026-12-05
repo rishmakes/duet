@@ -4930,6 +4930,8 @@ option {
 .duet-mark {
   display: block;
   flex: none;
+  /* the rings swing a little past their box while an AI works, so they are never cut */
+  overflow: visible;
 }
 /* an AI at work: the rings meet, become one, split and join again */
 .duet-mark.working circle {
