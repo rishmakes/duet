@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { defaults, isColorOpen, modeOf, openingView, parseLayout, rightTabOf, spaceOf, viewOf } from "./layout";
 import { emptyDoc } from "../document/types";
 import { runCommand } from "../commands";
+import { parseDoc, serializeDoc } from "../document/serialize";
 
 const store = new Map<string, string>();
 const fakeStorage = {
@@ -208,6 +209,16 @@ describe("a file opens where it was left, never where the last file was (#451)",
     localStorage.setItem("duet:modes", JSON.stringify({ "/Duet/kept.duet": "photo" }));
     const kept = runCommand(design, "set_view", { view: { space: "kitchen", mode: "video" } });
     expect(openingView("/Duet/kept.duet", kept)).toEqual({ space: "kitchen", mode: "motion" });
+  });
+  it("an AI's new file, noted only as Kitchen, opens in Kitchen and picks the mode by what is in it (#461)", () => {
+    const parse = (d: object) => parseDoc(JSON.stringify(d));
+    const made = parse({ ...JSON.parse(serializeDoc(video)), view: { space: "kitchen" } });
+    expect(made.view).toEqual({ space: "kitchen" });
+    expect(openingView("/Duet/ai-video.duet", made)).toEqual({ space: "kitchen", mode: "motion" });
+    expect(JSON.parse(serializeDoc(made)).view).toEqual({ space: "kitchen" });
+    // the designer's first switch writes both, and from then on the file opens where it was left
+    const switched = runCommand(made, "set_view", { view: viewOf("edit", "design") });
+    expect(openingView("/Duet/ai-video.duet", switched)).toEqual({ space: "edit", mode: "design" });
   });
   it("the note reads back as the same place", () => {
     for (const space of ["kitchen", "edit"] as const)

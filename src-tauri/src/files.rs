@@ -112,20 +112,28 @@ fn check_design(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A file an AI makes opens in Kitchen the first time, unless the AI said where (#461). Only the space
+/// is written: Design, Video or Photo goes by what is in it, and the designer's first switch writes both.
+fn in_kitchen(mut design: Value) -> Value {
+    if design.get("view").is_none() {
+        design["view"] = json!({"space": "kitchen"});
+    }
+    design
+}
+
 pub fn create_design_file(args: &Value) -> Result<String, String> {
     let mut path = safe_path(args["path"].as_str().unwrap_or(""))?;
     if extension(&path) != "duet" {
         path = PathBuf::from(format!("{}.duet", path.to_string_lossy()));
     }
-    let design = match args["design"].as_str() {
+    let design = in_kitchen(match args["design"].as_str() {
         Some(text) => {
             check_design(text)?;
-            let mut t = text.trim_end().to_string();
-            t.push('\n');
-            t
+            serde_json::from_str(text).map_err(|e| e.to_string())?
         }
-        None => "{\n  \"version\": 1,\n  \"rootIds\": [],\n  \"elements\": {}\n}\n".to_string(),
-    };
+        None => json!({"version": 1, "rootIds": [], "elements": {}}),
+    });
+    let design = serde_json::to_string_pretty(&design).map_err(|e| e.to_string())? + "\n";
     prepare(&path)?;
     let file = path.to_string_lossy().to_string();
     // the same working folder Duet itself would use, so opening the file later finds nothing odd
@@ -241,6 +249,14 @@ mod tests {
         let d = home().unwrap().join(format!("duet-files-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn an_ais_new_file_opens_in_kitchen_unless_it_said_where() {
+        let empty = in_kitchen(json!({"version": 1, "rootIds": [], "elements": {}}));
+        assert_eq!(empty["view"], json!({"space": "kitchen"}));
+        let said = in_kitchen(json!({"version": 1, "rootIds": [], "elements": {}, "view": {"space": "studio", "mode": "video"}}));
+        assert_eq!(said["view"], json!({"space": "studio", "mode": "video"}));
     }
 
     #[test]

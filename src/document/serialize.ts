@@ -190,7 +190,7 @@ export function serializeDoc(doc: Doc): string {
   if (doc.guides && (doc.guides.x.length || doc.guides.y.length)) out.guides = { x: [...doc.guides.x].sort((a, b) => a - b), y: [...doc.guides.y].sort((a, b) => a - b) };
   if (doc.comments?.length) out.comments = doc.comments;
   if (doc.pages) out.pages = true;
-  if (doc.view) out.view = { space: doc.view.space, mode: doc.view.mode };
+  if (doc.view) out.view = { space: doc.view.space, ...(doc.view.mode ? { mode: doc.view.mode } : {}) };
   if (doc.media?.length) out.media = doc.media;
   if (doc.words && Object.keys(doc.words).length) out.words = doc.words;
   if (doc.boards && doc.boards.length > 1) {

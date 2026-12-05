@@ -160,9 +160,9 @@ export default function Home({ onClose, fromProject }: HomeProps) {
     }
   };
 
+  // the project opens where it was left, Kitchen or Studio, so Home never picks the space for it (#451 #461)
   const handleOpenRecent = async (path: string) => {
     await openProjectAt(path);
-    setLayout({ space: "edit" });
     onClose();
   };
 

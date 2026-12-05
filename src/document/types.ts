@@ -398,10 +398,14 @@ export interface Transcript {
   words: Word[];
 }
 
-/** Where a file was left: Kitchen or Studio, and in Studio, Design, Video or Photo (#451). */
+/**
+ * Where a file was left: Kitchen or Studio, and in Studio, Design, Video or Photo (#451). A file an AI
+ * made has only its space, Kitchen, so it opens there the first time and picks Design, Video or
+ * Photo by what is in it (#461). The first switch writes both.
+ */
 export interface FileView {
   space: "kitchen" | "studio";
-  mode: "design" | "video" | "photo";
+  mode?: "design" | "video" | "photo";
 }
 
 /** A file's view as written, or null when it is missing or not one Duet knows, so an odd file opens the old way. */
@@ -409,6 +413,7 @@ export function readView(v: unknown): FileView | null {
   if (!v || typeof v !== "object") return null;
   const { space, mode } = v as Record<string, unknown>;
   if (space !== "kitchen" && space !== "studio") return null;
+  if (mode === undefined) return { space };
   if (mode !== "design" && mode !== "video" && mode !== "photo") return null;
   return { space, mode };
 }

@@ -274,8 +274,10 @@ export function spaceOf(doc: Doc): Mode {
 
 /** Where a file opens: where it was left, kept in the file; an older file by this computer's memory, else by what is in it, in Studio. Never where the last file was (#451). */
 export function openingView(path: string, doc: Doc): { space: Space; mode: Mode } {
-  if (doc.view) return { space: doc.view.space === "kitchen" ? "kitchen" : "edit", mode: doc.view.mode === "video" ? "motion" : doc.view.mode };
-  return { space: "edit", mode: modeOf(path) ?? spaceOf(doc) };
+  const space: Space = doc.view?.space === "kitchen" ? "kitchen" : "edit";
+  if (doc.view?.mode) return { space, mode: doc.view.mode === "video" ? "motion" : doc.view.mode };
+  // an AI's new file says only Kitchen: Design, Video or Photo goes by what is in it
+  return { space, mode: modeOf(path) ?? spaceOf(doc) };
 }
 
 /** The note a file keeps for where it is now. */

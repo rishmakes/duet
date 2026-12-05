@@ -160,7 +160,7 @@ export default function App() {
   // switching Kitchen or Studio, Design, Video or Photo is kept in the file; Home on top is not a switch
   useEffect(() => {
     if (!project.path || homeOpen) return;
-    if (!currentDoc().view && `${space}/${spaceMode}` === openedIn.current) return;
+    if (!currentDoc().view?.mode && `${space}/${spaceMode}` === openedIn.current) return;
     setFileView(viewOf(space, spaceMode));
   }, [space, spaceMode]);
   // Home at launch has nowhere to go back to; Home opened from a project does

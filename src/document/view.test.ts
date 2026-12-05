@@ -19,9 +19,13 @@ describe("a file keeps where it was left", () => {
   });
 
   it("a broken or unknown note is left out, never stopping the file from opening", () => {
-    for (const odd of [null, "video", 3, [], {}, { space: "studio" }, { space: "garden", mode: "design" }, { space: "studio", mode: "3d" }]) {
+    for (const odd of [null, "video", 3, [], {}, { space: "garden", mode: "design" }, { space: "studio", mode: "3d" }]) {
       expect(parseDoc(withView(odd)).view).toBeUndefined();
     }
+  });
+
+  it("a note with only the space is kept: an AI's new file says only Kitchen (#461)", () => {
+    expect(parseDoc(withView({ space: "kitchen" })).view).toEqual({ space: "kitchen" });
   });
 
   it("a note from a newer Duet with more in it keeps only what this Duet knows", () => {
