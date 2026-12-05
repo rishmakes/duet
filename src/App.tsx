@@ -1,6 +1,6 @@
 import PageFlipButton from "./ui/PageFlip";
 import { MAC } from "./ui/shortcuts";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { detectAgent, startAgentListeners, stopAll, workingNow } from "./ai/agent";
 import { ask } from "./ui/dialog";
 import { startMcp } from "./ai/mcp";
@@ -15,7 +15,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import ContextMenu from "./ui/ContextMenu";
 import { installMenu } from "./ui/menu";
 import { setMinimized } from "./ai/chat";
-import { clampW, fitStudio, getLayout, isColorOpen, keepMode, modeOf, setLayout, spaceOf, STRIP_W, useLayout, useWindowWidth } from "./ui/layout";
+import { clampW, fitStudio, getLayout, isColorOpen, keepMode, openingMode, setLayout, STRIP_W, useLayout, useWindowWidth } from "./ui/layout";
 import { toggleTheme, useTheme } from "./ui/theme";
 import Icon from "./ui/Icons";
 import { ProjectsSidebar, ProjectMenu } from "./ui/ChatHome";
@@ -141,15 +141,10 @@ export default function App() {
   const project = useStore((s) => s.project);
   // a project opens in the space it was left in, and another tab keeps its own
   const spaceMode = useLayout((d) => d.mode);
-  const pathBefore = useRef<string | null>(null);
+  // new work keeps the space it was started in from its first save (saveTo in project.ts), so nothing here guesses
   useEffect(() => {
-    const before = pathBefore.current;
-    pathBefore.current = project.path ?? null;
     if (!project.path) return;
-    const kept = modeOf(project.path);
-    // a new project being saved for the first time stays in the space it is in: a video started from Home stays in Video
-    if (!kept && !before) return keepMode(project.path, getLayout().mode);
-    const m = kept ?? spaceOf(currentDoc());
+    const m = openingMode(project.path, currentDoc());
     if (m !== getLayout().mode) setLayout({ mode: m });
   }, [project.path]);
   useEffect(() => {

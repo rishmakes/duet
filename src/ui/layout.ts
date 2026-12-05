@@ -262,9 +262,15 @@ export function modeOf(path: string): Mode | null {
     return null;
   }
 }
-/** The space a project opens in when this computer has no memory of it: Video when it holds a video (alone or beside designs, since a video is the bigger piece of work), else Design. */
+/** The space a project opens in when this computer has no memory of it: Video only when it holds nothing but videos; designs, alone or beside a video, open in Design (#451). */
 export function spaceOf(doc: Doc): Mode {
-  return Object.values(doc.elements).some((e) => e.type === "frame" && e.parentId === null && e.duration > 0) ? "motion" : "design";
+  const top = Object.values(doc.elements).filter((e) => e.type === "frame" && e.parentId === null);
+  return top.length > 0 && top.every((e) => e.type === "frame" && e.duration > 0) ? "motion" : "design";
+}
+
+/** Where a project opens: the space it was left in on this computer, else by what is in it. Never the space the last project was in (#451). */
+export function openingMode(path: string, doc: Doc): Mode {
+  return modeOf(path) ?? spaceOf(doc);
 }
 
 export function keepMode(path: string, mode: Mode) {

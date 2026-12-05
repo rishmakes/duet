@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { defaults, isColorOpen, keepMode, modeOf, parseLayout, rightTabOf, spaceOf } from "./layout";
+import { defaults, isColorOpen, keepMode, modeOf, openingMode, parseLayout, rightTabOf, spaceOf } from "./layout";
 import { emptyDoc } from "../document/types";
 import { runCommand } from "../commands";
 
@@ -195,6 +195,17 @@ describe("a project this computer has not seen opens by what is in it", () => {
   const timed = runCommand(video, "set_duration", { id: "v", seconds: 10 });
   it("only designs opens in Design", () => expect(spaceOf(design)).toBe("design"));
   it("only a video opens in Video", () => expect(spaceOf(timed)).toBe("motion"));
-  it("designs and a video open in Video", () => expect(spaceOf(runCommand(timed, "create_element", { type: "frame", id: "d", x: 1200, y: 0, width: 1080, height: 1350 }))).toBe("motion"));
+  it("designs and a video open in Design", () => expect(spaceOf(runCommand(timed, "create_element", { type: "frame", id: "d", x: 1200, y: 0, width: 1080, height: 1350 }))).toBe("design"));
   it("an empty project opens in Design", () => expect(spaceOf(emptyDoc())).toBe("design"));
+});
+
+describe("a file opens by itself, never by the last project's space (#451)", () => {
+  const design = runCommand(emptyDoc(), "create_element", { type: "frame", id: "d", x: 0, y: 0, width: 1080, height: 1350 });
+  const video = runCommand(runCommand(emptyDoc(), "create_element", { type: "frame", id: "v", x: 0, y: 0, width: 1080, height: 1920 }), "set_duration", { id: "v", seconds: 10 });
+  it("a design file opened while Duet was last in Video opens in Design", () => expect(openingMode("/Duet/agent-made.duet", design)).toBe("design"));
+  it("a video file this computer has not seen opens in Video", () => expect(openingMode("/Duet/new-video.duet", video)).toBe("motion"));
+  it("the space it was left in wins over what is in it", () => {
+    keepMode("/Duet/left-in-photo.duet", "photo");
+    expect(openingMode("/Duet/left-in-photo.duet", design)).toBe("photo");
+  });
 });
