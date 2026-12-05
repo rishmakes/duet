@@ -904,25 +904,33 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
   // ---------- drawing ----------
   const schedule = () => {
     if (rafRef.current) return;
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = 0;
-      const c = canvasRef.current;
-      const ctx = c?.getContext("2d");
-      if (!c || !ctx) return;
-      const { w, h, dpr } = sizeRef.current;
-      try {
-        const began = performance.now();
-        draw(ctx, getState(), w, h, dpr);
-        noteSlow("drawing the canvas", began, 200, `${Object.keys(workDoc(getState()).elements).length} things, zoom ${getState().viewport.zoom.toFixed(2)}`);
-        // the light running round an AI's working area keeps moving, at an easy pace
-        if (getState().aiWork) setTimeout(schedule, 33);
-      } catch (e) {
-        // A drawing error must never leave the canvas stuck. Starting the canvas afresh clears any
-        // half-finished clipping, and the error is kept so it can be found.
-        c.width = c.width;
-        logError("canvas draw", e);
-      }
-    });
+    rafRef.current = requestAnimationFrame(paint);
+  };
+  // a window on another desktop gets no animation frames, so a picture of it asks for the canvas at once
+  const paintNow = () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    paint();
+  };
+  const paint = () => {
+    rafRef.current = 0;
+    const c = canvasRef.current;
+    const ctx = c?.getContext("2d");
+    if (!c || !ctx) return;
+    const { w, h, dpr } = sizeRef.current;
+    try {
+      const began = performance.now();
+      draw(ctx, getState(), w, h, dpr);
+      // when it last drew, for the builder's dev_canvas
+      c.dataset.drawnAt = String(Date.now());
+      noteSlow("drawing the canvas", began, 200, `${Object.keys(workDoc(getState()).elements).length} things, zoom ${getState().viewport.zoom.toFixed(2)}`);
+      // the light running round an AI's working area keeps moving, at an easy pace
+      if (getState().aiWork) setTimeout(schedule, 33);
+    } catch (e) {
+      // A drawing error must never leave the canvas stuck. Starting the canvas afresh clears any
+      // half-finished clipping, and the error is kept so it can be found.
+      c.width = c.width;
+      logError("canvas draw", e);
+    }
   };
 
   useLayoutEffect(() => {
@@ -949,10 +957,12 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     ro.observe(wrap);
     const unsub = subscribe(schedule);
     window.addEventListener("duet:repaint", schedule);
+    window.addEventListener("duet:paint-now", paintNow);
     return () => {
       ro.disconnect();
       unsub();
       window.removeEventListener("duet:repaint", schedule);
+      window.removeEventListener("duet:paint-now", paintNow);
       stopGlide();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

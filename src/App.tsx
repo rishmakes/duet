@@ -264,8 +264,8 @@ export default function App() {
       startMcp().then((f) => (alive ? stops.push(f) : f()));
       startAgentListeners().then((f) => (alive ? stops.push(f) : f()));
     }
-    // the menu bar and other parts of the app ask for these; Home is a page of Studio's, so it opens there
-    const openHome = () => (setLayout({ space: "edit" }), setHomeFromProject(true), setHomeOpen(true));
+    // the menu bar and other parts of the app ask for these; Home opens over Kitchen or Studio and leaves the space as it was (#461)
+    const openHome = () => (setHomeFromProject(true), setHomeOpen(true));
     // Present has nothing to do with exporting, so it waits while the Export page is open
     const openPresent = () => !document.querySelector('[data-name="export-page"]') && setPresenting(true);
     const openSend = () => setSending(true);
@@ -349,7 +349,7 @@ export default function App() {
   // Kitchen, like Chat, is a whole page of its own: no tools or panels around it, only your projects on the left
   const cooking = dock.space === "kitchen";
   // the file in front of the designer: an AI's "finished" sign on it goes once they have looked
-  useEffect(() => lookAt(homeOpen && !cooking ? null : project.file), [homeOpen, cooking, project.file]);
+  useEffect(() => lookAt(homeOpen ? null : project.file), [homeOpen, project.file]);
   // building a recipe full screen leaves only your projects and the top bar around it
   const chatFull = dock.chatFull;
   useEffect(() => installTilde(), []);
@@ -480,7 +480,7 @@ export default function App() {
       <Update />
       <Feedback />
       {settings && <Settings check={check} onClose={() => setSettings(false)} />}
-      {homeOpen && !cooking && <Home fromProject={homeFromProject || projectBehind} onClose={() => setHomeOpen(false)} />}
+      {homeOpen && <Home fromProject={homeFromProject || projectBehind} onClose={() => setHomeOpen(false)} />}
     </div>
   );
 }

@@ -45,7 +45,7 @@ How to check a change:
 4. dev_press presses something by its name or by its line number. dev_type writes in a box. dev_key presses a key. dev_slide drags a slider and times it.
 5. Read the interface again to see what changed. Line numbers are only good until the next read.
 5b. dev_look_at_window gives a picture of the whole Duet window, drawn by Duet itself, without the DEV tag (so it looks like the real Duet; the tag stays on the real window). Use it to see how a change looks, and as the starting point of any mockup: start from what is really there, never from a guess.
-6. dev_history lists the last steps and who made each one. dev_errors lists what went wrong since the last look.
+6. dev_history lists the last steps and who made each one. dev_errors lists what went wrong since the last look. dev_canvas says what a canvas that looks blank is doing.
 7. After Duet's code changes, dev_reload loads the interface again. Wait three seconds after it: a call made while it loads is lost. The test design is lost too, so start a new one.
 8. dev_leave_test_design throws the test design away and brings the project back. Always finish with it.
 9. For mockups in a file: dev_keep_test_design saves a test design as a new file; dev_open_project opens a file that already exists, in its own tab.
@@ -227,7 +227,36 @@ export const BUILDER_TOOLS: ToolDef[] = [
     description: "Builder tool. Errors and warnings Duet has shown since the last look.",
     inputSchema: { type: "object", properties: { keep: { ...bool, description: "True to leave them in the list." } } },
   },
+  {
+    name: "dev_canvas",
+    description: "Builder tool. What each design canvas on screen is doing: its size, when it last drew, what covers its middle, the view's place and zoom, and how many things the design shows. For a canvas that looks blank.",
+    inputSchema: { type: "object", properties: {} },
+  },
 ];
+
+/** Each canvas in the window, read without changing anything. */
+function canvasReport(): string {
+  const s = getState();
+  const doc = seenDoc(s);
+  const head = `project ${s.project.name} · view x ${s.viewport.x.toFixed(0)} y ${s.viewport.y.toFixed(0)} zoom ${s.viewport.zoom.toFixed(2)} · ${doc.rootIds.length} things at the top, ${Object.keys(doc.elements).length} in all · AI working area ${s.aiWork ? "on" : "off"} · change in progress ${s.transientDoc ? "yes" : "no"} · space ${getLayout().space}`;
+  const canvases = [...document.querySelectorAll<HTMLCanvasElement>(".canvas-wrap canvas")];
+  if (!canvases.length) return `${head}\nno design canvas in the window`;
+  const lines = canvases.map((c, i) => {
+    const r = c.getBoundingClientRect();
+    const drawn = c.dataset.drawnAt ? `${Math.round((Date.now() - Number(c.dataset.drawnAt)) / 1000)} s ago` : "never";
+    const mid = r.width && r.height ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+    const covered = !mid ? "nothing (off screen or no size)" : mid === c ? "the canvas itself" : `${mid.tagName.toLowerCase()}${mid.className && typeof mid.className === "string" ? `.${mid.className.split(" ").join(".")}` : ""}`;
+    let painted = "unknown";
+    try {
+      const px = c.getContext("2d")?.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+      if (px) painted = `rgba(${px[0]}, ${px[1]}, ${px[2]}, ${px[3]})`;
+    } catch {
+      /* a canvas that cannot be read says unknown */
+    }
+    return `canvas ${i + 1}: ${c.width}×${c.height} px, shown ${Math.round(r.width)}×${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)} · last drew ${drawn} · middle pixel ${painted} · on top in the middle: ${covered}`;
+  });
+  return `${head}\n${lines.join("\n")}`;
+}
 
 /** How far each picture under the playhead is from where it should be, read without moving anything (#425). */
 function pictureGaps(): string {
@@ -879,7 +908,8 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     const keep = a.keepDevTag === true;
     if (!keep) document.body.classList.add("picturing-dev");
     try {
-      // a hidden window gets no animation frames, so never wait on them alone
+      // a hidden window gets no animation frames, so never wait on them alone, and the canvas paints at once
+      window.dispatchEvent(new Event("duet:paint-now"));
       await new Promise((done) => {
         requestAnimationFrame(() => requestAnimationFrame(done));
         setTimeout(done, 150);
@@ -957,5 +987,6 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     if (!a.keep) errors.length = 0;
     return { text };
   }
+  if (name === "dev_canvas") return { text: canvasReport() };
   return fail(`Unknown tool ${name}.`);
 }
