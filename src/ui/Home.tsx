@@ -491,7 +491,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
                     <div className="recent-name" title={r.name}>
                       {r.name}
                     </div>
-                    <div className="recent-meta">{editedAgo(r.opened)}</div>
+                    <CardMeta r={r} />
                   </div>
                 </div>
               ))}
@@ -504,17 +504,21 @@ export default function Home({ onClose, fromProject }: HomeProps) {
   );
 }
 
-/** "Open" on an open project's card, or which AI is at work in it, or finished since you last looked. */
+/** "Open" on an open project's card. */
 function OpenSign({ path }: { path: string }) {
-  const ai = useAiSign(path);
-  if (ai)
-    return (
-      <span className={`recent-open recent-ai ${ai.working ? "" : "finished"}`} data-name="recent-ai-sign">
-        {ai.working && <DuetMark working colour={ai.colour} />}
-        {ai.text}
-      </span>
-    );
   return isProjectOpen(path) ? <span className="recent-open">Open</span> : null;
+}
+
+/** The line under a card's name: which AI is at work in it, or finished since you last looked, else when it was edited. */
+function CardMeta({ r }: { r: Recent }) {
+  const ai = useAiSign(r.path);
+  if (!ai) return <div className="recent-meta">{editedAgo(r.opened)}</div>;
+  return (
+    <div className={`recent-meta recent-ai ${ai.working ? "" : "finished"}`} data-name="recent-ai-sign">
+      {ai.working && <DuetMark working colour={ai.colour} />}
+      {ai.text}
+    </div>
+  );
 }
 
 /** A thin edge in the AI's colour round the card while it works in the file. It goes when the AI stops. */

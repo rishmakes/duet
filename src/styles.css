@@ -8604,13 +8604,12 @@ input.chathome-name.rename {
   background: var(--panel-2);
   color: var(--text);
 }
-.recent-open.recent-ai {
+.recent-meta.recent-ai {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--panel);
   color: var(--text);
-  box-shadow: 0 0 0 1px var(--line);
+  font-weight: 600;
 }
 /* an AI at work in the file: its colour takes the place of the card's edge */
 .recent-card:has(> .recent-ai-edge) {
@@ -8626,6 +8625,7 @@ input.chathome-name.rename {
 }
 .recent-ai.finished {
   color: var(--muted);
+  font-weight: 400;
 }
 .recent-ai .duet-mark {
   width: 17px;
