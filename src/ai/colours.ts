@@ -3,10 +3,11 @@
  * one colour everywhere: the designer is white, Duet's own AI is orange, and any AI that says its
  * name gets a colour of its own that never changes for that name.
  */
-const AI_PALETTE = ["#35c9b5", "#5aa9ff", "#e6c14a", "#c58bff", "#7ed957"];
+// soft colours, a little more than pastel: they say who without pulling the eye (Rish, 5 Dec 2026)
+const AI_PALETTE = ["#8fd3c7", "#9cc3f0", "#e3cc8c", "#c3aeee", "#a9d69b"];
 
 /** The agents designers meet most keep a colour of their own, the same on every computer. */
-const KNOWN: Record<string, string> = { "Claude Code": "#ff8a5c", Claude: "#ff8a5c", Antigravity: "#35c9b5", Codex: "#5aa9ff", Gemini: "#c58bff", Cursor: "#e6c14a" };
+const KNOWN: Record<string, string> = { "Claude Code": "#f0a98c", Claude: "#f0a98c", Antigravity: "#8fd3c7", Codex: "#9cc3f0", Gemini: "#c3aeee", Cursor: "#e3cc8c" };
 
 export function agentColour(name: string): string {
   if (KNOWN[name]) return KNOWN[name];

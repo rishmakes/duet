@@ -9631,6 +9631,10 @@ input.chathome-name.rename {
   background: rgba(0, 0, 0, 0.45);
   pointer-events: none;
 }
+/* the picture goes grey while the AI works, so the rings in its colour stand out */
+.projects-strip-item:has(> .strip-ai) img {
+  filter: grayscale(1);
+}
 .strip-ai .duet-mark {
   width: 18px;
   height: 13px;
