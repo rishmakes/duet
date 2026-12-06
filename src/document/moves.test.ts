@@ -469,6 +469,37 @@ describe("transitions at a cut", () => {
     expect(at(d, 4).elements.b.opacity).toBe(1);
   });
 
+  it("a film flicker changes the light and jolts the picture on every frame, strongest on the cut", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "flicker" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "flicker", seconds: 0.3 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
+    const lights = [3.86, 3.9, 3.93, 3.96, 4.0, 4.03, 4.06, 4.1].map((t, i) => at(d, t).elements[i < 4 ? "a" : "b"].grade?.exposure ?? 0);
+    // both brighter and darker, a new value each frame, never more than the most
+    expect(Math.max(...lights)).toBeGreaterThan(0.05);
+    expect(Math.min(...lights)).toBeLessThan(-0.05);
+    expect(new Set(lights.map((l) => l.toFixed(4))).size).toBeGreaterThan(5);
+    for (const l of lights) expect(Math.abs(l)).toBeLessThanOrEqual(1.2);
+    // only a small jolt up or down, and none at the ends
+    for (const t of [3.9, 4, 4.1]) {
+      const c = at(d, t).elements[t < 4 ? "a" : "b"].camera!;
+      expect(c.shift![0]).toBe(0);
+      expect(Math.abs(c.shift![1])).toBeLessThanOrEqual(0.012);
+    }
+    expect(Math.abs(at(d, 3.8501).elements.a.camera!.shift![1])).toBeLessThan(0.001);
+    expect(at(d, 4.15).elements.b.camera).toBeUndefined();
+  });
+
+  it("the moment of the cut always belongs to the clip coming in, whatever the length", () => {
+    // halving some lengths lands a hair before the cut, which once left the cut's own picture with no transition at all
+    for (const seconds of [0.3, 0.7, 0.9, 1.1]) {
+      for (const kind of ["flicker", "zoom-in", "flash", "dip-black"] as const) {
+        const d = runCommand(scene(), "set_transition", { ids: ["b"], kind, seconds });
+        const b = at(d, 4).elements.b;
+        expect(b.camera ?? b.wash ?? b.grade).toBeDefined();
+      }
+    }
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

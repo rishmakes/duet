@@ -31,6 +31,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "lens-warp": "Lens Warp Zoom",
   "wave-warp": "Wave Warp",
   glitch: "RGB Split Glitch",
+  flicker: "Film Flicker",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -38,7 +39,7 @@ export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || 
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
-const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, "luma-fade": 1, "gradient-wipe": 1, "wave-warp": 0.7 };
+const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, flicker: 0.3, "luma-fade": 1, "gradient-wipe": 1, "wave-warp": 0.7 };
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
 export const usualSeconds = (kind: CutMoveKind): number => USUAL_SECONDS[kind] ?? (kind in STRAIGHT ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
@@ -150,6 +151,8 @@ interface Part {
   other: string;
   from: number;
   to: number;
+  /** The moment of the cut itself, where the clip going out ends and the clip coming in starts. */
+  cut: number;
 }
 
 /** Each clip in a transition: the time it shows, from before its start to past its end, and its parts. */
@@ -187,8 +190,8 @@ function planOf(doc: Doc, scene: El): Map<string, Shown> {
     const kind = move.kind;
     const sa = entry(a);
     const sb = entry(b);
-    sa.parts.push({ kind, role: "out", front: !bFront, other: b.id, from, to });
-    sb.parts.push({ kind, role: "in", front: bFront, other: a.id, from, to });
+    sa.parts.push({ kind, role: "out", front: !bFront, other: b.id, from, to, cut: at });
+    sb.parts.push({ kind, role: "in", front: bFront, other: a.id, from, to, cut: at });
     if (showsBoth(kind)) {
       sa.end = Math.max(sa.end, to);
       sb.start = Math.min(sb.start, from);
@@ -333,6 +336,26 @@ function glitchAt(role: "out" | "in", p: number, len: number): { camera: NonNull
   return { camera: { scale: 1, blur: 0, glitch: { amount: jag, seed: step } }, lift: GLITCH_FLICKER * jag * (noise(step + 3) * 2 - 1) };
 }
 
+/** How many stops a film flicker brightens or darkens a picture at most, and how far it jolts it up or down, as a share of the box. */
+const FLICKER_STOPS = 1.2;
+const FLICKER_JOLT = 0.012;
+/** How many times a second a film flicker changes: every picture at 30 a second, like a film gate. */
+const FLICKER_STEPS = 30;
+
+/**
+ * In a film flicker, how a clip looks `p` of the way (0 to 1) through the transition: a straight cut hidden in an old
+ * projector's flicker. Each picture is a little brighter or darker than the last and jolts up or down a touch,
+ * strongest on the cut, never enough to lose a face.
+ */
+function flickerAt(p: number, len: number): Straight {
+  const step = Math.floor(p * len * FLICKER_STEPS);
+  const strength = Math.sin(Math.PI * p);
+  return {
+    lift: FLICKER_STOPS * strength * (noise(step + 11) * 2 - 1),
+    camera: { scale: 1, blur: 0, shift: [0, FLICKER_JOLT * strength * (noise(step + 19) * 2 - 1)] },
+  };
+}
+
 /** How wide a directional blur's streak is at the cut, as a share of the box's width. */
 const STREAK = 0.25;
 
@@ -445,6 +468,7 @@ const STRAIGHT: Partial<Record<CutMoveKind, (role: "out" | "in", p: number, len:
     return { lift: stops, wash: { color: "#ffffff", amount: (stops / FLASH_STOPS) ** 4 } };
   },
   "light-sweep": (_, p) => sweepAt(p),
+  flicker: (_, p, len) => flickerAt(p, len),
 };
 
 /**
@@ -470,11 +494,13 @@ export function cutLookAt(
   for (const p of s.parts) {
     if (t < p.from || t >= p.to) continue;
     const len = p.to - p.from;
+    // each clip's own side of the cut, told by the cut itself, so the moment of the cut is never on neither side
+    const ownSide = p.role === "out" ? t < p.cut : t >= p.cut;
     const straight = STRAIGHT[p.kind];
     if (straight) {
       // a straight cut in the middle, so each clip changes only on its own side of the cut
       const k = (t - p.from) / len;
-      if (p.role === "out" ? k < 0.5 : k >= 0.5) {
+      if (ownSide) {
         const look = straight(p.role, k, len);
         if (look.camera) camera = look.camera;
         lift += look.lift ?? 0;
@@ -504,9 +530,8 @@ export function cutLookAt(
       const k = (t - p.from) / len;
       if (p.front) mix = { with: p.other, own: addedAmount(p.role, k), other: addedAmount(p.role === "in" ? "out" : "in", k) };
     } else {
-      const mid = p.from + len / 2;
       const half = len / 2;
-      const amount = p.role === "out" ? (t < mid ? smooth(clamp01((t - p.from) / half)) : 0) : t >= mid ? smooth(clamp01(1 - (t - mid) / half)) : 0;
+      const amount = !ownSide ? 0 : p.role === "out" ? smooth(clamp01((t - p.from) / half)) : smooth(clamp01(1 - (t - p.cut) / half));
       if (amount > (wash?.amount ?? 0)) wash = { color: p.kind === "dip-white" ? "#ffffff" : "#000000", amount };
     }
   }
