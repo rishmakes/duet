@@ -1,10 +1,16 @@
 import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, clipBefore, cutsIn, holdsStill, moveLength } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind, Doc, El } from "../document/types";
-import { dispatch, dragCancel, dragPreview } from "../state/store";
+import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
 import { clipLength } from "../video/clips";
 import Icon from "./Icons";
 import { pickCut } from "./pickedCut";
+
+/**
+ * Whether a length let go of on the slider differs from the one kept in the file (#462). While dragging,
+ * the panel already shows the new length, so it is compared with what is kept, not with what is shown.
+ */
+export const lengthChanged = (kept: Doc, id: string, s: number) => Math.abs(s - (kept.elements[id]?.cutIn?.seconds || CUT_MOVE_SECONDS)) > 0.001;
 
 /**
  * The settings of the transition at a cut, picked by its badge on the timeline: what kind, how long, and
@@ -22,7 +28,7 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
   const live = (s: number) => dragPreview("set_transition", { ids: [el.id], kind: move.kind, seconds: s });
   const done = (s: number) => {
     dragCancel();
-    if (Math.abs(s - seconds) > 0.001) set(move.kind, s);
+    if (lengthChanged(currentDoc(), el.id, s)) set(move.kind, s);
   };
   const others = cutsIn(doc, scene);
   return (
