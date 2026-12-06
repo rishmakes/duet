@@ -26,7 +26,7 @@ import type { TimeTool } from "./layout";
 import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
-import { roomUnder } from "./timelineRoom";
+import { letGoInTimeline, roomUnder } from "./timelineRoom";
 import { MAC } from "./shortcuts";
 import type { ExportTab } from "../video/exportPrefs";
 import { openBoard, pinnedOn } from "../document/boards";
@@ -1743,8 +1743,7 @@ export default function TimeStrip() {
           if (!room) return;
           // before letting go, so Shift or Cmd keeps what was picked
           if (room === "outside" && look === "cut") sweepClips(e);
-          if (getState().selection.length) select([]);
-          if (getPickedTrack()?.frameId === frame.id) pickTrack(null);
+          letGoInTimeline(frame.id);
         }}
         // video and sound dropped from the computer land at the moment under the pointer
         onDragOver={(e) => {

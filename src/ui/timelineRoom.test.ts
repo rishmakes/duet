@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { roomUnder } from "./timelineRoom";
+import { letGoInTimeline, roomUnder } from "./timelineRoom";
+import { getPickedCut, pickCut } from "./pickedCut";
 
 const el = (cls: string, inside: string[] = []) => ({
   classList: { contains: (c: string) => cls.split(" ").includes(c) } as DOMTokenList,
@@ -23,5 +24,13 @@ describe("empty room in the timeline", () => {
     expect(roomUnder(el("time-row ruler", [".ruler"]), false)).toBeNull();
     expect(roomUnder(el("time-span"), false)).toBeNull();
     expect(roomUnder(el("time-name"), false)).toBeNull();
+  });
+});
+
+describe("a click on empty room", () => {
+  it("lets go of a picked transition too, in Edit and in Motion (#238)", () => {
+    pickCut("clip-b");
+    letGoInTimeline("frame");
+    expect(getPickedCut()).toBeNull();
   });
 });

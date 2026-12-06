@@ -1,3 +1,7 @@
+import { getState, select } from "../state/store";
+import { getPickedCut, pickCut } from "./pickedCut";
+import { getPickedTrack, pickTrack } from "./pickedTrack";
+
 /** As much of the thing under the pointer as it takes to tell whether it is empty room. */
 export type Under = Pick<Element, "classList" | "closest">;
 
@@ -10,4 +14,11 @@ export function roomUnder(t: Under, isSpace: boolean): "lane" | "outside" | null
   if (t.classList.contains("time-lane")) return t.closest(".ruler") ? null : "lane";
   const outside = isSpace || t.classList.contains("time-inner") || t.classList.contains("time-row") || (t.classList.contains("time-name") && !!t.closest(".track-add-row"));
   return outside && !t.closest(".ruler") ? "outside" : null;
+}
+
+/** A click on empty room in a frame's timeline lets go of everything picked there: things, its track, a transition. */
+export function letGoInTimeline(frameId: string) {
+  if (getState().selection.length) select([]);
+  if (getPickedTrack()?.frameId === frameId) pickTrack(null);
+  if (getPickedCut()) pickCut(null);
 }
