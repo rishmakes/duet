@@ -254,7 +254,7 @@ void main() {
   color = vec4(clamp(toScreen(light), 0.0, 1.0), min(alpha, 1.0));
 }`;
 
-// A quick camera move: the picture `scale` times as big around its middle, bent like a fisheye by `warp`, turned `turn` degrees clockwise and
+// A quick camera move: the picture `scale` times as big around its middle, bent like a fisheye by `warp`, rippled by `wave`, turned `turn` degrees clockwise and
 // slid by `shift` (shares of the picture, right and down), smeared during one picture back along the way it
 // moved: the zoom down to `scale * (1 - blur)` (outward when blur is below 0), the turn back by `spin` degrees,
 // the slide back by `smear`. The edges are mirrored past
@@ -270,6 +270,7 @@ uniform float turn;
 uniform float spin;
 uniform float aspect;
 uniform float warp;
+uniform vec2 wave;
 uniform bool clear;
 uniform vec2 reveal;
 uniform float along;
@@ -278,6 +279,8 @@ out vec4 color;
 vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
 void main() {
   vec4 sum = vec4(0.0);
+  // water ripples: three waves across the picture each way, the same size both ways on a wide or a tall picture
+  vec2 p = uv + wave.x * vec2(sin(uv.y * 18.85 + wave.y), 0.6 * sin(uv.x * aspect * 18.85 + wave.y * 1.3));
   const int TAPS = 32;
   for (int i = 0; i < TAPS; i++) {
     float k = float(i) / float(TAPS - 1);
@@ -286,7 +289,7 @@ void main() {
     vec2 o = (shift - smear * k) * vec2(1.0, -1.0);
     // turned in pixels, not in shares, so a wide picture keeps its shape; up is plus here, so clockwise is plus too
     float a = radians(turn - spin * k);
-    vec2 q = (uv - 0.5 - o) * vec2(aspect, 1.0);
+    vec2 q = (p - 0.5 - o) * vec2(aspect, 1.0);
     // a fisheye reaches further out the further from the middle, counted so a corner is 1
     q *= 1.0 + warp * dot(q, q) / (0.25 * (aspect * aspect + 1.0));
     q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
@@ -818,6 +821,7 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "spin"), cam.spin ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "aspect"), pic.width / pic.height);
     g.uniform1f(g.getUniformLocation(progCamera, "warp"), cam.warp ?? 0);
+    g.uniform2f(g.getUniformLocation(progCamera, "wave"), cam.wave?.amount ?? 0, cam.wave?.phase ?? 0);
     g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
     g.uniform2f(g.getUniformLocation(progCamera, "reveal"), reveal?.at ?? 0, reveal?.soft ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "along"), reveal?.along ?? 0);

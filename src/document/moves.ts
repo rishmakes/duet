@@ -29,16 +29,17 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "luma-fade": "Luma Fade",
   "gradient-wipe": "Gradient Wipe",
   "lens-warp": "Lens Warp Zoom",
+  "wave-warp": "Wave Warp",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
-export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade" || kind === "gradient-wipe";
+export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "wave-warp";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
 const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom" || kind === "blur-cut" || kind === "lens-warp";
 /** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
-const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { flash: 0.4, "luma-fade": 1, "gradient-wipe": 1 };
+const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { flash: 0.4, "luma-fade": 1, "gradient-wipe": 1, "wave-warp": 0.7 };
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
 export const usualSeconds = (kind: CutMoveKind): number => USUAL_SECONDS[kind] ?? (cameraMove(kind) ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
@@ -289,6 +290,26 @@ function warpAt(role: "out" | "in", p: number, len: number): NonNullable<El["cam
   return { ...zoomAt(1, role, p, len), warp: WARP * 2 * (role === "out" ? rush(p) : 1 - rush(p)) };
 }
 
+/** How far a wave warp ripples the pictures at the cut, as a share of the box, and how many times the ripples roll by. */
+const WAVE = 0.04;
+const WAVE_ROLLS = 2;
+/** The middle part of a wave warp, as a share of it, where one clip quickly dissolves into the other. */
+const WAVE_MIX = 0.25;
+
+/**
+ * In a wave warp, how both clips ripple `p` of the way (0 to 1) through the transition, and how much of the clip in
+ * front shows. The ripples swell from nothing to their fullest in the middle and die away, rolling on all the
+ * while, and the two clips ripple together, so the quick dissolve in the middle hides inside the water.
+ */
+function waveAt(role: "out" | "in", front: boolean, p: number): { camera: NonNullable<El["camera"]>; show: number } {
+  const swell = 0.5 - 0.5 * Math.cos(2 * Math.PI * p);
+  const k = smooth(clamp01((p - (1 - WAVE_MIX) / 2) / WAVE_MIX));
+  return {
+    camera: { scale: 1, blur: 0, wave: { amount: WAVE * swell, phase: 2 * Math.PI * WAVE_ROLLS * p } },
+    show: front ? (role === "in" ? k : 1 - k) : 1,
+  };
+}
+
 /** How wide a directional blur's streak is at the cut, as a share of the box's width. */
 const STREAK = 0.25;
 
@@ -423,6 +444,10 @@ export function cutLookAt(
         const amount = (stops / FLASH_STOPS) ** 4;
         if (amount > (wash?.amount ?? 0)) wash = { color: "#ffffff", amount };
       }
+    } else if (p.kind === "wave-warp") {
+      const w = waveAt(p.role, p.front, clamp01((t - p.from) / len));
+      camera = w.camera;
+      show *= w.show;
     } else if (p.kind === "luma-fade" || p.kind === "gradient-wipe") {
       // only the clip in front goes or comes, by its brightness or across it; the one behind stays whole, as in a dissolve
       if (p.front) reveal = revealAt(p.role, clamp01((t - p.from) / len), p.kind === "gradient-wipe");

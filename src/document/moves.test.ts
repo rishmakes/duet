@@ -433,6 +433,24 @@ describe("transitions at a cut", () => {
     expect(camOf(d, "b", 4.199)!.warp).toBeCloseTo(0, 3);
   });
 
+  it("a wave warp ripples both clips together and dissolves quickly inside the ripples", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "wave-warp" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "wave-warp", seconds: 0.7 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4.35 });
+    const waveOf = (id: string, t: number) => at(d, t).elements[id]!.camera!.wave!;
+    // both clips ripple the same at the same moment, swelling to the fullest in the middle
+    for (const t of [3.7, 3.9, 4, 4.2]) expect(waveOf("a", t)).toEqual(waveOf("b", t));
+    expect(waveOf("a", 3.6501).amount).toBeCloseTo(0, 4);
+    expect(waveOf("b", 4).amount).toBeCloseTo(0.04);
+    expect(waveOf("b", 4.3499).amount).toBeCloseTo(0, 4);
+    expect(waveOf("b", 4.1).phase).toBeGreaterThan(waveOf("b", 4).phase);
+    // the next clip only shows in the middle quarter, then is whole
+    expect(at(d, 3.9).elements.b.opacity).toBeCloseTo(0);
+    expect(at(d, 4).elements.b.opacity).toBeCloseTo(0.5);
+    expect(at(d, 4.1).elements.b.opacity).toBeCloseTo(1);
+    expect(at(d, 4).elements.a.opacity).toBe(1);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

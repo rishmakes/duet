@@ -81,7 +81,7 @@ export interface Wash {
   band?: { at: number; width: number };
 }
 
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
@@ -310,10 +310,11 @@ export interface El {
    * height (right and down), and `smear` is how far that slide moves while one picture is taken, back toward
    * where it came from. `turn` turns the picture around its middle, in degrees clockwise, and `spin` is how far
    * that turn moves while one picture is taken, back the way it came. `warp` bends the picture like a fisheye
-   * lens: 0 is flat, and more pushes its edges further out, the corners most. With `clear`, the box is see-through past the picture instead of mirrored, for a move
+   * lens: 0 is flat, and more pushes its edges further out, the corners most. `wave` ripples it like water:
+   * `amount` is how far, as a share of the box, and `phase` moves the ripples along. With `clear`, the box is see-through past the picture instead of mirrored, for a move
    * where the other clip shows there.
    */
-  camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; warp?: number; clear?: boolean };
+  camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; warp?: number; wave?: { amount: number; phase: number }; clear?: boolean };
   /**
    * Never saved: set only on the design as it looks at one moment, while a luma fade shows a clip only where its
    * picture is brighter than `at` (0 is black, 1 is white), fading over `soft` to each side, so it goes or comes
