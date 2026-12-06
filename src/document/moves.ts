@@ -22,6 +22,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "whip-pan": "Whip Pan",
   push: "Push",
   spin: "Smooth Spin",
+  "crash-zoom": "Crash Zoom",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -29,7 +30,7 @@ export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || 
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
-const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin";
+const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom";
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
 export const usualSeconds = (kind: CutMoveKind): number => (cameraMove(kind) ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
@@ -221,9 +222,10 @@ const rushSpeed = (p: number) => 12 * Math.min(p, 1 - p) ** 2;
  * transition. One zoom runs through the cut. Zooming in, the clip going out grows from whole to ZOOM_REACH, and the
  * clip coming in carries on from one over ZOOM_REACH back to whole; zooming out runs the other way. It counts in
  * steps of size, not of pixels, so each picture changes by the same share, as a camera pushing in or pulling out does.
+ * `grow` is how big the clip going out gets at the cut.
  */
-function zoomAt(dir: 1 | -1, role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
-  const reach = 2 * Math.log(ZOOM_REACH);
+function zoomAt(dir: 1 | -1, role: "out" | "in", p: number, len: number, grow = ZOOM_REACH): NonNullable<El["camera"]> {
+  const reach = 2 * Math.log(grow);
   const k = dir * (reach * rush(p) - (role === "in" ? reach : 0));
   const speed = (reach * rushSpeed(p)) / len;
   return { scale: Math.exp(k), blur: 1 - Math.exp(-dir * speed * SHUTTER) };
@@ -238,6 +240,33 @@ function pushAt(role: "out" | "in", p: number, len: number): NonNullable<El["cam
   const x = -smooth(p) + (role === "in" ? 1 : 0);
   const speed = (6 * p * (1 - p)) / len;
   return { scale: 1, blur: 0, shift: [x, 0], smear: [-speed * SHUTTER, 0], clear: true };
+}
+
+/** How big a crash zoom punches the clip going out at the cut: harder than a smooth zoom. */
+const CRASH_REACH = 4;
+/** How far the picture shakes as a crash zoom lands, as a share of the box, and how many times it shakes. */
+const SHAKE = 0.05;
+const SHAKES = 3;
+
+/** Where a landing shake has the picture `q` of the way (0 to 1) through it: quick wiggles that die away. */
+function shakeAt(q: number): [number, number] {
+  const fade = (1 - q) ** 2;
+  const w = 2 * Math.PI * SHAKES * q;
+  return [SHAKE * fade * Math.sin(w), SHAKE * 0.6 * fade * Math.sin(w * 1.3 + 1.1)];
+}
+
+/**
+ * In a crash zoom, how a clip's picture looks `p` of the way (0 to 1) through the transition. The clip going out
+ * punches in hard, faster and faster into a zoom blur. The clip coming in lands with a jolt: a touch big, shaking
+ * for a moment, then still and whole.
+ */
+function crashAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  if (role === "out") return zoomAt(1, "out", p, len, CRASH_REACH);
+  const q = clamp01(p * 2 - 1);
+  const shift = shakeAt(q);
+  // the shake's move during one picture, so each jolt smears a little the way it moved
+  const was = shakeAt(Math.max(0, q - (2 * SHUTTER) / len));
+  return { scale: 1 + 0.08 * (1 - q) ** 2, blur: 0, shift, smear: [shift[0] - was[0], shift[1] - was[1]] };
 }
 
 /** How far a smooth spin turns the pictures in all, in degrees: each clip a quarter turn on its side of the cut. */
@@ -296,7 +325,13 @@ export function cutLookAt(
       // a move cuts in the middle, so each clip moves only on its own side of the cut
       const k = (t - p.from) / len;
       if (p.role === "out" ? k < 0.5 : k >= 0.5) camera =
-          p.kind === "whip-pan" ? panAt(p.role, k, len) : p.kind === "spin" ? spinAt(p.role, k, len) : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
+          p.kind === "whip-pan"
+            ? panAt(p.role, k, len)
+            : p.kind === "spin"
+              ? spinAt(p.role, k, len)
+              : p.kind === "crash-zoom"
+                ? crashAt(p.role, k, len)
+                : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
     } else if (p.kind === "push") {
       // both clips show for the whole push, side by side
       camera = pushAt(p.role, clamp01((t - p.from) / len), len);

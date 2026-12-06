@@ -299,6 +299,26 @@ describe("transitions at a cut", () => {
     expect(camOf("b", 4.2)).toBeUndefined();
   });
 
+  it("a crash zoom punches the first clip in hard, and the next lands with a short shake that dies away", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "crash-zoom" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "crash-zoom", seconds: 0.4 });
+    const camOf = (id: string, t: number) => at(d, t).elements[id]?.camera;
+    // harder than a smooth zoom in
+    const smooth = runCommand(scene(), "set_transition", { ids: ["b"], kind: "zoom-in" });
+    expect(camOf("a", 3.99)!.scale).toBeGreaterThan(at(smooth, 3.99).elements.a.camera!.scale);
+    expect(camOf("a", 3.999)!.scale).toBeGreaterThan(3.5);
+    // lands a touch big and off centre, shakes both ways, and ends still, whole and in place
+    const land = [4, 4.03, 4.06, 4.09, 4.12, 4.15, 4.18].map((t) => camOf("b", t)!);
+    expect(land[0].scale).toBeCloseTo(1.08);
+    const xs = land.map((c) => c.shift![0]);
+    expect(Math.max(...xs)).toBeGreaterThan(0.01);
+    expect(Math.min(...xs)).toBeLessThan(-0.005);
+    const last = camOf("b", 4.199)!;
+    expect(Math.abs(last.shift![0])).toBeLessThan(0.001);
+    expect(last.scale).toBeCloseTo(1, 3);
+    expect(camOf("b", 4.2)).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));
