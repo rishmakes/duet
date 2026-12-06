@@ -226,7 +226,12 @@ const wanted = new Map<HTMLMediaElement, number>();
 const heading = new Map<HTMLMediaElement, number>();
 const settleTimers = new Map<HTMLMediaElement, ReturnType<typeof setTimeout>>();
 
+/**
+ * Every jump of a player on the canvas goes through here. Its picture is kept first, so that while the jump
+ * is in flight the canvas shows the picture just seen, not an older one kept the last time it was paused (#462).
+ */
 function jump(v: HTMLMediaElement, at: number, quick: boolean) {
+  if (v instanceof HTMLVideoElement && v.readyState >= 2 && !v.seeking && v.videoWidth) keepPicture(v);
   heading.set(v, at);
   // a quick jump lands on the nearest picture that is fast to show; the exact one follows when the hand stops
   if (quick && typeof v.fastSeek === "function") v.fastSeek(at);
@@ -359,7 +364,7 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         if (gap > (clocked ? 0.3 : 1) || (v.paused && gap > 0.05)) {
           wanted.delete(v);
           clearTimeout(settleTimers.get(v));
-          v.currentTime = at;
+          jump(v, at, false);
         }
         if (v.paused) void v.play().catch((e) => logError("clip", e));
       } else {
@@ -383,7 +388,7 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         if (lead <= ROLL_IN && from >= 0 && v.paused && !v.seeking && v.readyState >= 2) {
           v.volume = 0;
           v.playbackRate = rate;
-          v.currentTime = from;
+          jump(v, from, false);
           rolling.add(v);
           void v.play().catch((e) => logError("clip", e));
           continue;
