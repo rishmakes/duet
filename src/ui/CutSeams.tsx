@@ -4,15 +4,6 @@ import type { Doc, El } from "../document/types";
 import { TRANSITION_DRAG, draggedKind, pickCut, putTransition, usePickedCut } from "./pickedCut";
 import { closeCutMenu, toggleCutMenu, useCutMenu } from "./CutMenu";
 
-/** The mark of a transition: two arrows meeting at the cut. Edit shows it whole; Motion shows one half on each clip. */
-export function MoveMark({ half }: { half?: "out" | "in" }) {
-  return (
-    <svg viewBox={half === "in" ? "6 0 6 8" : half === "out" ? "0 0 6 8" : "0 0 12 8"} width={half ? 6 : 12} height="8" aria-hidden="true">
-      <path d={half === "in" ? "M11 1 6 4 11 7Z" : half === "out" ? "M1 1 6 4 1 7Z" : "M1 1 6 4 1 7Z M11 1 6 4 11 7Z"} fill="currentColor" />
-    </svg>
-  );
-}
-
 /**
  * The cuts on one track in Edit: where one clip ends and the next starts. A cut with no transition shows a
  * "+" while the pointer is over the track; one with a transition shows a badge as long as the transition.
@@ -85,7 +76,9 @@ export default function CutSeams({ doc, frame, items, pps }: { doc: Doc; frame: 
             onPointerDown={(e) => e.stopPropagation()}
             onClick={click(b.id)}
           >
-            <MoveMark />
+            <svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true">
+              <path d="M1 1 6 4 1 7Z M11 1 6 4 11 7Z" fill="currentColor" />
+            </svg>
           </button>
         );
       })}

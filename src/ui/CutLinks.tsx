@@ -4,7 +4,20 @@ import type { Seam } from "../document/moves";
 import type { El } from "../document/types";
 import { pickCut, usePickedCut } from "./pickedCut";
 import { toggleCutMenu, useCutMenu } from "./CutMenu";
-import { MoveMark } from "./CutSeams";
+
+/**
+ * Half of a transition's mark, drawn as Rish drew it (#238): flat on the cut with softly rounded corners, a
+ * rounded square on the outer side, and an arrow with rounded corners pointing at the cut. Drawn four times
+ * bigger than it shows; this one faces left, and the clip going out turns it to face right.
+ */
+function HalfMark() {
+  return (
+    <svg viewBox="0 0 36 56" aria-hidden="true">
+      <path className="half-body" d="M0 8V48Q0 56 8 56C29.84 56 36 49.84 36 28C36 6.16 29.84 0 8 0Q0 0 0 8Z" />
+      <path d="M21.46 19.59L10.54 26.41Q8 28 10.54 29.59L21.46 36.41Q24 38 24 35V21Q24 18 21.46 19.59Z" fill="currentColor" />
+    </svg>
+  );
+}
 
 /** How far the faded footage past a cut tucks under the end of its clip, in pixels, so it reads as the clip carrying on. */
 const TUCK = 6;
@@ -70,7 +83,7 @@ export default function CutLinks({
               toggleCutMenu(b.id, e.currentTarget);
             }}
           >
-            <MoveMark half={side} />
+            <HalfMark />
           </button>
         );
         // the dots leave each half towards the other clip, and cross the layers between whole

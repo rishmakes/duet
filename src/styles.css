@@ -13923,61 +13923,72 @@ button.ctx-item.store-make-option:hover {
 .asset-tile[draggable="true"] {
   cursor: grab;
 }
-.cut-badge,
-.cut-half {
+.cut-badge {
   transform: translateY(-50%);
   background: var(--panel);
   color: var(--accent);
   border: 1px solid var(--accent);
 }
-.cut-badge.dip-black,
-.cut-half.dip-black {
+.cut-badge.dip-black {
   background: #111;
 }
-.cut-badge.dip-white,
-.cut-half.dip-white {
+.cut-badge.dip-white {
   background: #fff;
 }
-.cut-badge:hover,
-.cut-half:hover {
+.cut-badge:hover {
   background: var(--accent-soft);
 }
-.cut-badge.picked,
-.cut-half.picked {
+.cut-badge.picked {
   background: var(--accent);
   color: #fff;
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--accent);
 }
 /* Motion (#238): half of a transition's mark inside the end of each of its two clips, its flat side at the cut,
-   a row of dots between them. Smaller than the clip, so the clip's outline frames it */
+   a row of dots between them. Its shape is drawn (HalfMark), as Rish drew it: a rounded square on the outer side */
 .cut-half {
   position: absolute;
   top: 50%;
   z-index: 3;
-  display: grid;
-  place-items: center;
-  width: 8px;
+  width: 9px;
   height: 14px;
   padding: 0;
+  border: 0;
+  background: none;
+  transform: translateY(-50%);
+  color: var(--accent);
   cursor: pointer;
 }
-/* a half-circle, its arrow in the middle of it */
 .cut-half svg {
-  width: 4px;
-  height: 5px;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 .cut-half.out {
-  margin-left: -8px;
-  border-radius: 7px 2px 2px 7px;
+  margin-left: -9px;
 }
-.cut-half.in {
-  border-radius: 2px 7px 7px 2px;
+/* the clip going out has the same half, turned to face the cut */
+.cut-half.out svg {
+  transform: scaleX(-1);
 }
-/* picked, a half stays light: a soft fill and a brighter ring, not a solid block */
-.cut-half.picked {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+.cut-half .half-body {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 4;
+}
+.cut-half.dip-black .half-body {
+  fill: #111;
+}
+.cut-half.dip-white .half-body {
+  fill: #fff;
+}
+.cut-half:hover .half-body,
+.cut-half.picked .half-body {
+  fill: var(--accent-soft);
+}
+/* picked, a half stays light: a soft fill and a thicker ring, not a solid block */
+.cut-half.picked .half-body {
+  stroke-width: 6;
 }
 /* small round dots every 4 px, drawn from the top of each row (24 px), so they line up from one layer to the next */
 .cut-link {
