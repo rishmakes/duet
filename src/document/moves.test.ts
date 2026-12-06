@@ -404,6 +404,20 @@ describe("transitions at a cut", () => {
     expect(revealOf("b", 4.5)).toBeUndefined();
   });
 
+  it("a gradient wipe brings the next clip in from the left with a soft edge, measured across it", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "gradient-wipe" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "gradient-wipe", seconds: 1 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.5, end: 10 });
+    const r = at(d, 4).elements.b.reveal!;
+    // counted from 1 at the left edge, so the left shows first, and halfway across in the middle of the wipe
+    expect(r.along).toBe(-1);
+    expect(r.at).toBeCloseTo(0.5);
+    const luma = runCommand(scene(), "set_transition", { ids: ["b"], kind: "luma-fade" });
+    for (const t of [3.6, 4, 4.4]) expect(at(d, t).elements.b.reveal!.at).toBeCloseTo(at(luma, t).elements.b.reveal!.at, 9);
+    expect(at(luma, 4).elements.b.reveal!.along).toBeUndefined();
+    expect(at(d, 4).elements.a.reveal).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));
