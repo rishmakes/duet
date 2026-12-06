@@ -30,18 +30,17 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "gradient-wipe": "Gradient Wipe",
   "lens-warp": "Lens Warp Zoom",
   "wave-warp": "Wave Warp",
+  glitch: "RGB Split Glitch",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
 export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "wave-warp";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
-/** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
-const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom" || kind === "blur-cut" || kind === "lens-warp";
 /** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
-const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { flash: 0.4, "luma-fade": 1, "gradient-wipe": 1, "wave-warp": 0.7 };
+const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, "luma-fade": 1, "gradient-wipe": 1, "wave-warp": 0.7 };
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
-export const usualSeconds = (kind: CutMoveKind): number => USUAL_SECONDS[kind] ?? (cameraMove(kind) ? 0.4 : CUT_MOVE_SECONDS);
+export const usualSeconds = (kind: CutMoveKind): number => USUAL_SECONDS[kind] ?? (kind in STRAIGHT ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
 export const CUT_MOVE_MAX = 2;
 
@@ -310,6 +309,30 @@ function waveAt(role: "out" | "in", front: boolean, p: number): { camera: NonNul
   };
 }
 
+/** How many times a second a glitch jumps to a new pattern: every other picture, so it stutters instead of flowing. */
+const GLITCH_STEPS = 15;
+/** How many stops a glitch's flicker brightens or darkens the picture at most. */
+const GLITCH_FLICKER = 0.6;
+
+/** A number from 0 to 1 that looks random but is always the same for the same `n`. */
+const noise = (n: number) => {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/**
+ * In an RGB split glitch, how a clip breaks up `p` of the way (0 to 1) through the transition: a straight cut on the
+ * worst of it. The clip going out breaks up more and more, the clip coming in snaps back together quickly, and the
+ * pattern and a flicker of light jump to new values in steps rather than flowing.
+ */
+function glitchAt(role: "out" | "in", p: number, len: number): { camera: NonNullable<El["camera"]>; lift: number } {
+  const step = Math.floor(p * len * GLITCH_STEPS);
+  const amount = role === "out" ? clamp01(p * 2) ** 2 : (1 - clamp01(p * 2 - 1)) ** 3;
+  // jagged, not smooth: each step is a little stronger or weaker than the even rise or fall
+  const jag = amount * (0.7 + 0.3 * noise(step + 7));
+  return { camera: { scale: 1, blur: 0, glitch: { amount: jag, seed: step } }, lift: GLITCH_FLICKER * jag * (noise(step + 3) * 2 - 1) };
+}
+
 /** How wide a directional blur's streak is at the cut, as a share of the box's width. */
 const STREAK = 0.25;
 
@@ -396,6 +419,34 @@ function panAt(role: "out" | "in", p: number, len: number): NonNullable<El["came
   return { scale: 1, blur: 0, shift: [x, 0], smear: [-speed * SHUTTER, 0] };
 }
 
+/** How a clip looks in a transition that is a straight cut in the middle, on its own side of the cut. */
+interface Straight {
+  camera?: NonNullable<El["camera"]>;
+  lift?: number;
+  wash?: Wash;
+}
+
+/**
+ * The transitions that are a straight cut in the middle, hidden by what happens around it, and how a clip looks
+ * in each, `p` of the way (0 to 1) through a transition `len` seconds long. Neither clip shows past its own end.
+ */
+const STRAIGHT: Partial<Record<CutMoveKind, (role: "out" | "in", p: number, len: number) => Straight>> = {
+  "zoom-in": (role, p, len) => ({ camera: zoomAt(1, role, p, len) }),
+  "zoom-out": (role, p, len) => ({ camera: zoomAt(-1, role, p, len) }),
+  "whip-pan": (role, p, len) => ({ camera: panAt(role, p, len) }),
+  spin: (role, p, len) => ({ camera: spinAt(role, p, len) }),
+  "crash-zoom": (role, p, len) => ({ camera: crashAt(role, p, len) }),
+  "blur-cut": (_, p) => ({ camera: streakAt(p) }),
+  "lens-warp": (role, p, len) => ({ camera: warpAt(role, p, len) }),
+  glitch: (role, p, len) => glitchAt(role, p, len),
+  flash: (role, p) => {
+    const stops = flashAt(role, p);
+    // the brightest moments burn right through to white, as a dip to white covers a clip
+    return { lift: stops, wash: { color: "#ffffff", amount: (stops / FLASH_STOPS) ** 4 } };
+  },
+  "light-sweep": (_, p) => sweepAt(p),
+};
+
 /**
  * How a clip looks at one moment because of its transitions: how much of it shows (1 is all), how much a dip
  * covers it with colour, on the clip in front, how it mixes with the clip behind, how a move shifts its
@@ -419,30 +470,15 @@ export function cutLookAt(
   for (const p of s.parts) {
     if (t < p.from || t >= p.to) continue;
     const len = p.to - p.from;
-    if (cameraMove(p.kind)) {
-      // a move cuts in the middle, so each clip moves only on its own side of the cut
-      const k = (t - p.from) / len;
-      if (p.role === "out" ? k < 0.5 : k >= 0.5) camera =
-          p.kind === "whip-pan"
-            ? panAt(p.role, k, len)
-            : p.kind === "spin"
-              ? spinAt(p.role, k, len)
-              : p.kind === "crash-zoom"
-                ? crashAt(p.role, k, len)
-                : p.kind === "blur-cut"
-                  ? streakAt(k)
-                  : p.kind === "lens-warp"
-                    ? warpAt(p.role, k, len)
-                    : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
-    } else if (p.kind === "flash") {
-      // a straight cut in the middle, so each clip brightens only on its own side of it
+    const straight = STRAIGHT[p.kind];
+    if (straight) {
+      // a straight cut in the middle, so each clip changes only on its own side of the cut
       const k = (t - p.from) / len;
       if (p.role === "out" ? k < 0.5 : k >= 0.5) {
-        const stops = flashAt(p.role, k);
-        lift += stops;
-        // the brightest moments burn right through to white, as a dip to white covers a clip
-        const amount = (stops / FLASH_STOPS) ** 4;
-        if (amount > (wash?.amount ?? 0)) wash = { color: "#ffffff", amount };
+        const look = straight(p.role, k, len);
+        if (look.camera) camera = look.camera;
+        lift += look.lift ?? 0;
+        if (look.wash && look.wash.amount > (wash?.amount ?? 0)) wash = look.wash;
       }
     } else if (p.kind === "wave-warp") {
       const w = waveAt(p.role, p.front, clamp01((t - p.from) / len));
@@ -451,13 +487,6 @@ export function cutLookAt(
     } else if (p.kind === "luma-fade" || p.kind === "gradient-wipe") {
       // only the clip in front goes or comes, by its brightness or across it; the one behind stays whole, as in a dissolve
       if (p.front) reveal = revealAt(p.role, clamp01((t - p.from) / len), p.kind === "gradient-wipe");
-    } else if (p.kind === "light-sweep") {
-      const k = (t - p.from) / len;
-      if (p.role === "out" ? k < 0.5 : k >= 0.5) {
-        const s = sweepAt(k);
-        lift += s.lift;
-        wash = s.wash;
-      }
     } else if (p.kind === "push") {
       // both clips show for the whole push, side by side
       camera = pushAt(p.role, clamp01((t - p.from) / len), len);

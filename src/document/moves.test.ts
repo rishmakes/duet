@@ -451,6 +451,24 @@ describe("transitions at a cut", () => {
     expect(at(d, 4).elements.a.opacity).toBe(1);
   });
 
+  it("an RGB split glitch breaks the first clip up in jumps into the cut, and the next snaps back together", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "glitch" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "glitch", seconds: 0.4 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
+    const gOf = (id: string, t: number) => at(d, t).elements[id]?.camera?.glitch;
+    expect(gOf("a", 3.801)!.amount).toBeLessThan(0.01);
+    expect(gOf("a", 3.999)!.amount).toBeGreaterThan(0.65);
+    expect(gOf("b", 4)!.amount).toBeGreaterThan(0.65);
+    expect(gOf("b", 4.199)!.amount).toBeLessThan(0.01);
+    expect(gOf("b", 4.2)).toBeUndefined();
+    // it holds a pattern for two pictures, then jumps to a new one
+    expect(gOf("b", 4.001)!.seed).toBe(gOf("b", 4.03)!.seed);
+    expect(gOf("b", 4.1)!.seed).not.toBe(gOf("b", 4.001)!.seed);
+    // the light flickers with it, and the clips never fade
+    expect(at(d, 4).elements.b.grade?.exposure).not.toBe(0);
+    expect(at(d, 4).elements.b.opacity).toBe(1);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

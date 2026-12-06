@@ -254,7 +254,7 @@ void main() {
   color = vec4(clamp(toScreen(light), 0.0, 1.0), min(alpha, 1.0));
 }`;
 
-// A quick camera move: the picture `scale` times as big around its middle, bent like a fisheye by `warp`, rippled by `wave`, turned `turn` degrees clockwise and
+// A quick camera move: the picture `scale` times as big around its middle, bent like a fisheye by `warp`, rippled by `wave`, broken up by `glitch`, turned `turn` degrees clockwise and
 // slid by `shift` (shares of the picture, right and down), smeared during one picture back along the way it
 // moved: the zoom down to `scale * (1 - blur)` (outward when blur is below 0), the turn back by `spin` degrees,
 // the slide back by `smear`. The edges are mirrored past
@@ -271,16 +271,26 @@ uniform float spin;
 uniform float aspect;
 uniform float warp;
 uniform vec2 wave;
+uniform vec2 glitch;
 uniform bool clear;
 uniform vec2 reveal;
 uniform float along;
 in vec2 uv;
 out vec4 color;
 vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
+float hash(float n) { return fract(sin(n * 12.9898 + glitch.y * 78.233) * 43758.5453); }
 void main() {
   vec4 sum = vec4(0.0);
   // water ripples: three waves across the picture each way, the same size both ways on a wide or a tall picture
   vec2 p = uv + wave.x * vec2(sin(uv.y * 18.85 + wave.y), 0.6 * sin(uv.x * aspect * 18.85 + wave.y * 1.3));
+  // a bad signal: some of 24 slices across the picture jump sideways, more of them the stronger it is, and red
+  // and blue are pulled apart; split is how far, as a share of the width
+  float split = 0.0;
+  if (glitch.x > 0.0) {
+    float row = floor(uv.y * 24.0);
+    if (hash(row) < glitch.x * 0.6) p.x += (hash(row + 50.0) - 0.5) * 0.25 * glitch.x;
+    split = 0.02 * glitch.x;
+  }
   const int TAPS = 32;
   for (int i = 0; i < TAPS; i++) {
     float k = float(i) / float(TAPS - 1);
@@ -296,6 +306,10 @@ void main() {
     vec2 at = 0.5 + q / vec2(aspect, 1.0) / s;
     bool out_ = any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)));
     vec4 c = clear && out_ ? vec4(0.0) : texture(src, mirrored(at));
+    if (split > 0.0) {
+      c.r = texture(src, mirrored(at + vec2(split, 0.0))).r;
+      c.b = texture(src, mirrored(at - vec2(split, 0.0))).b;
+    }
     // added up by its light, so a streak into see-through fades out without going dark
     sum += vec4(c.rgb * c.a, c.a);
   }
@@ -822,6 +836,7 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "aspect"), pic.width / pic.height);
     g.uniform1f(g.getUniformLocation(progCamera, "warp"), cam.warp ?? 0);
     g.uniform2f(g.getUniformLocation(progCamera, "wave"), cam.wave?.amount ?? 0, cam.wave?.phase ?? 0);
+    g.uniform2f(g.getUniformLocation(progCamera, "glitch"), cam.glitch?.amount ?? 0, cam.glitch?.seed ?? 0);
     g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
     g.uniform2f(g.getUniformLocation(progCamera, "reveal"), reveal?.at ?? 0, reveal?.soft ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "along"), reveal?.along ?? 0);
