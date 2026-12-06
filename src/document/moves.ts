@@ -18,6 +18,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "dip-black": "Dip to Black",
   "dip-white": "Dip to White",
   "zoom-in": "Smooth Zoom In",
+  "zoom-out": "Smooth Zoom Out",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -25,7 +26,7 @@ export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || 
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
-export const usualSeconds = (kind: CutMoveKind): number => (kind === "zoom-in" ? 0.4 : CUT_MOVE_SECONDS);
+export const usualSeconds = (kind: CutMoveKind): number => (kind === "zoom-in" || kind === "zoom-out" ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
 export const CUT_MOVE_MAX = 2;
 
@@ -211,16 +212,16 @@ const rush = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - 4 * (1 - p) ** 3);
 const rushSpeed = (p: number) => 12 * Math.min(p, 1 - p) ** 2;
 
 /**
- * In a smooth zoom in, how big a clip's picture is, and how much it smears, `p` of the way (0 to 1) through the
- * transition. One zoom runs through the cut: the clip going out grows from whole to ZOOM_REACH, and the clip coming
- * in carries on from one over ZOOM_REACH back to whole. It counts in steps of size, not of pixels, so each picture
- * grows by the same share, as a camera pushing in does.
+ * In a smooth zoom, how big a clip's picture is, and how much it smears, `p` of the way (0 to 1) through the
+ * transition. One zoom runs through the cut. Zooming in, the clip going out grows from whole to ZOOM_REACH, and the
+ * clip coming in carries on from one over ZOOM_REACH back to whole; zooming out runs the other way. It counts in
+ * steps of size, not of pixels, so each picture changes by the same share, as a camera pushing in or pulling out does.
  */
-function zoomAt(role: "out" | "in", p: number, len: number): NonNullable<El["zoom"]> {
+function zoomAt(dir: 1 | -1, role: "out" | "in", p: number, len: number): NonNullable<El["zoom"]> {
   const reach = 2 * Math.log(ZOOM_REACH);
-  const k = reach * rush(p) - (role === "in" ? reach : 0);
+  const k = dir * (reach * rush(p) - (role === "in" ? reach : 0));
   const speed = (reach * rushSpeed(p)) / len;
-  return { scale: Math.exp(k), blur: 1 - Math.exp(-speed * SHUTTER) };
+  return { scale: Math.exp(k), blur: 1 - Math.exp(-dir * speed * SHUTTER) };
 }
 
 /**
@@ -244,10 +245,10 @@ export function cutLookAt(
   for (const p of s.parts) {
     if (t < p.from || t >= p.to) continue;
     const len = p.to - p.from;
-    if (p.kind === "zoom-in") {
+    if (p.kind === "zoom-in" || p.kind === "zoom-out") {
       // a move cuts in the middle, so each clip zooms only on its own side of the cut
       const k = (t - p.from) / len;
-      if (p.role === "out" ? k < 0.5 : k >= 0.5) zoom = zoomAt(p.role, k, len);
+      if (p.role === "out" ? k < 0.5 : k >= 0.5) zoom = zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
     } else if (p.kind === "dissolve") {
       // only the clip in front fades; the one behind stays whole, so the picture never dims in the middle
       const k = smooth(clamp01((t - p.from) / len));

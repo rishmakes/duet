@@ -255,7 +255,8 @@ void main() {
 }`;
 
 // A smooth zoom: the picture `scale` times as big around its middle, smeared toward the middle down to
-// `scale * (1 - blur)` the way a quick zoom smears during one picture, with the edges mirrored past the picture
+// `scale * (1 - blur)` (outward when blur is below 0) the way a quick zoom smears during one picture, with the
+// edges mirrored past the picture
 const FRAG_ZOOM = `#version 300 es
 precision highp float;
 uniform sampler2D src;

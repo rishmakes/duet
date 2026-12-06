@@ -74,7 +74,7 @@ export interface Key {
 }
 
 /** The ready-made ways the picture can change at a cut. A plain cut has none. */
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
@@ -292,8 +292,8 @@ export interface El {
   /**
    * Never saved: set only on the design as it looks at one moment, while a transition zooms a clip's picture
    * inside its box, around its middle. `scale` is how big the picture is (1 is as it is). `blur` is how far the
-   * zoom moves while one picture is taken, as a share of the scale: the picture is smeared from `scale` down to
-   * `scale * (1 - blur)` toward its middle.
+   * zoom moves while one picture is taken, as a share of the scale: the picture is smeared from `scale` to
+   * `scale * (1 - blur)`, toward its middle while it grows, and outward (blur below 0) while it shrinks.
    */
   zoom?: { scale: number; blur: number };
   childIds: string[];

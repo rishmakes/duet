@@ -199,6 +199,26 @@ describe("transitions at a cut", () => {
     for (const t of [3.9, 4, 4.1]) expect(at(d, t).elements.b.opacity).toBe(1);
   });
 
+  it("a smooth zoom out is the same zoom the other way: the first clip shrinks into a blur, the next comes in big and settles", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "zoom-out" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "zoom-out", seconds: 0.4 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
+    const zoomOf = (id: string, t: number) => at(d, t).elements[id]?.zoom;
+    const inward = runCommand(scene(), "set_transition", { ids: ["b"], kind: "zoom-in" });
+    for (const [id, t] of [["a", 3.9], ["a", 3.999], ["b", 4], ["b", 4.1]] as const) {
+      const z = zoomOf(id, t)!;
+      const mirror = at(inward, t).elements[id].zoom!;
+      // exactly the zoom in turned round: one over its size, and its smear pointing outward
+      expect(z.scale).toBeCloseTo(1 / mirror.scale, 6);
+      expect(Math.log(1 - z.blur)).toBeCloseTo(-Math.log(1 - mirror.blur), 6);
+      expect(z.blur).toBeLessThan(0);
+    }
+    expect(zoomOf("a", 3.999)!.scale).toBeCloseTo(0.4, 1);
+    expect(zoomOf("b", 4)!.scale).toBeCloseTo(2.5);
+    expect(zoomOf("b", 4.199)!.scale).toBeCloseTo(1, 3);
+    expect(zoomOf("b", 4.2)).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));
