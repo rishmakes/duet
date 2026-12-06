@@ -451,6 +451,10 @@ async function writePreview(path: string, doc: Doc, file?: string) {
       offScreenThumbs.set(file, thumb);
       // and its file is packed again, so the picture is inside it even if no change comes after
       await enqueue(() => (isParked(file) ? invoke("pack_project", { dir: path, file, fresh: false }) : Promise.resolve()));
+    } else if (getState().project.path === path) {
+      // the picture is drawn after the save that packed the file, so the file is packed again to hold it:
+      // the Trash and a project not open show the picture from inside the file (#475)
+      schedulePack();
     }
     window.dispatchEvent(new Event("duet:recents"));
   } catch (e) {
