@@ -336,6 +336,34 @@ describe("transitions at a cut", () => {
     expect(camOf("b", 4.2)).toBeUndefined();
   });
 
+  it("an exposure flash burns the first clip up to white fast and brings the next back out of it slower, on its own colour", () => {
+    let d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "flash" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "flash", seconds: 0.4 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
+    const expOf = (dd: typeof d, id: string, t: number) => at(dd, t).elements[id]?.grade?.exposure;
+    // untouched before it starts and after it ends
+    expect(expOf(d, "a", 3.79)).toBeUndefined();
+    expect(expOf(d, "b", 4.2)).toBeUndefined();
+    // rises faster and faster to five stops on the cut, then falls back
+    const up = [3.85, 3.9, 3.95, 3.999].map((t) => expOf(d, "a", t)!);
+    for (let i = 1; i < up.length; i++) expect(up[i]).toBeGreaterThan(up[i - 1]);
+    expect(up[0]).toBeLessThan(0.2);
+    expect(up[3]).toBeGreaterThan(4.8);
+    expect(expOf(d, "b", 4)).toBeCloseTo(5);
+    // and the cut itself is pure white, the white gone again soon after
+    expect(at(d, 4).elements.b.wash).toEqual({ color: "#ffffff", amount: 1 });
+    expect(at(d, 4.1).elements.b.wash!.amount).toBeLessThan(0.1);
+    // the fade is slower than the rise: a quarter of the way out it is brighter than a quarter of the way in
+    expect(expOf(d, "b", 4.05)!).toBeGreaterThan(expOf(d, "a", 3.95)!);
+    expect(expOf(d, "b", 4.199)!).toBeLessThan(0.01);
+    // never dimmed, and a clip's own colour is kept under the flash
+    expect(at(d, 4.1).elements.b.opacity).toBe(1);
+    d = runCommand(d, "set_grade", { ids: ["b"], grade: { exposure: 1, contrast: 20 } });
+    expect(at(d, 4.1).elements.b.grade!.exposure).toBeCloseTo(1 + expOf(runCommand(scene(), "set_transition", { ids: ["b"], kind: "flash" }), "b", 4.1)!);
+    expect(at(d, 4.1).elements.b.grade!.contrast).toBe(20);
+    expect(d.elements.b.grade!.exposure).toBe(1);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

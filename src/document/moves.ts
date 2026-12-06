@@ -24,6 +24,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   spin: "Smooth Spin",
   "crash-zoom": "Crash Zoom",
   "blur-cut": "Directional Blur",
+  flash: "Exposure Flash",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -33,7 +34,7 @@ export const CUT_MOVE_SECONDS = 0.5;
 /** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
 const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom" || kind === "blur-cut";
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
-export const usualSeconds = (kind: CutMoveKind): number => (cameraMove(kind) ? 0.4 : CUT_MOVE_SECONDS);
+export const usualSeconds = (kind: CutMoveKind): number => (cameraMove(kind) || kind === "flash" ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
 export const CUT_MOVE_MAX = 2;
 
@@ -282,6 +283,18 @@ function streakAt(p: number): NonNullable<El["camera"]> {
   return { scale: 1, blur: 0, shift: [w / 2, 0], smear: [w, 0] };
 }
 
+/** How much an exposure flash brightens the clips at the cut, in stops of light: enough to burn the picture to white. */
+const FLASH_STOPS = 5;
+
+/**
+ * In an exposure flash, how much a clip is brightened, in stops, `p` of the way (0 to 1) through the transition.
+ * A straight cut on the brightest moment: the clip going out burns up to white quickly, like a camera flash
+ * going off, and the clip coming in comes back out of the white more slowly, the way a flash fades.
+ */
+function flashAt(role: "out" | "in", p: number): number {
+  return FLASH_STOPS * (role === "out" ? clamp01(p * 2) ** 3 : (1 - clamp01(p * 2 - 1)) ** 2);
+}
+
 /** How far a smooth spin turns the pictures in all, in degrees: each clip a quarter turn on its side of the cut. */
 const SPIN_TURN = 180;
 /** How much bigger a smooth spin makes the pictures at the cut, so the turned corners show less of the mirrored edges. */
@@ -315,15 +328,15 @@ function panAt(role: "out" | "in", p: number, len: number): NonNullable<El["came
 
 /**
  * How a clip looks at one moment because of its transitions: how much of it shows (1 is all), how much a dip
- * covers it with colour, on the clip in front, how it mixes with the clip behind, and how a move shifts its
- * picture. Null when no transition touches it then.
+ * covers it with colour, on the clip in front, how it mixes with the clip behind, how a move shifts its
+ * picture, and how many stops a flash brightens it (`lift`). Null when no transition touches it then.
  */
 export function cutLookAt(
   doc: Doc,
   el: El,
   scene: El,
   t: number,
-): { show: number; wash?: { color: string; amount: number }; mix?: NonNullable<El["mix"]>; camera?: NonNullable<El["camera"]> } | null {
+): { show: number; wash?: { color: string; amount: number }; mix?: NonNullable<El["mix"]>; camera?: NonNullable<El["camera"]>; lift?: number } | null {
   if (el.type !== "video") return null;
   const s = planOf(doc, scene).get(el.id);
   if (!s) return null;
@@ -331,6 +344,7 @@ export function cutLookAt(
   let wash: { color: string; amount: number } | undefined;
   let mix: El["mix"];
   let camera: El["camera"];
+  let lift = 0;
   for (const p of s.parts) {
     if (t < p.from || t >= p.to) continue;
     const len = p.to - p.from;
@@ -347,6 +361,16 @@ export function cutLookAt(
                 : p.kind === "blur-cut"
                   ? streakAt(k)
                   : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
+    } else if (p.kind === "flash") {
+      // a straight cut in the middle, so each clip brightens only on its own side of it
+      const k = (t - p.from) / len;
+      if (p.role === "out" ? k < 0.5 : k >= 0.5) {
+        const stops = flashAt(p.role, k);
+        lift += stops;
+        // the brightest moments burn right through to white, as a dip to white covers a clip
+        const amount = (stops / FLASH_STOPS) ** 4;
+        if (amount > (wash?.amount ?? 0)) wash = { color: "#ffffff", amount };
+      }
     } else if (p.kind === "push") {
       // both clips show for the whole push, side by side
       camera = pushAt(p.role, clamp01((t - p.from) / len), len);
@@ -370,7 +394,7 @@ export function cutLookAt(
       if (amount > (wash?.amount ?? 0)) wash = { color: p.kind === "dip-white" ? "#ffffff" : "#000000", amount };
     }
   }
-  return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}), ...(camera ? { camera } : {}) };
+  return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}), ...(camera ? { camera } : {}), ...(lift ? { lift } : {}) };
 }
 
 /**
