@@ -189,7 +189,7 @@ export function docAt(doc: Doc, sceneId: string, t: number): Doc {
       let now = litAt(elAt(doc.elements[c], t), t - spanOf(doc.elements[c], scene).start);
       // a clip in a transition shows partly, or under a colour
       const look = cutLookAt(doc, doc.elements[c], scene, t);
-      if (look && (look.show < 1 || look.wash)) now = { ...now, opacity: now.opacity * look.show, ...(look.wash ? { wash: look.wash } : {}) };
+      if (look && (look.show < 1 || look.wash || look.mix)) now = { ...now, opacity: now.opacity * look.show, ...(look.wash ? { wash: look.wash } : {}), ...(look.mix ? { mix: look.mix } : {}) };
       elements[c] = now;
       walk(c);
     }

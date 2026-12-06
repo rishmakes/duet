@@ -405,7 +405,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "set_transition",
     description:
-      "A transition at a cut in a video: where one clip ends and the next clip starts on the same track. ids are the clips coming in (the one after each cut). kind is dissolve, dip-black, dip-white, or cut to take a transition away. seconds is how long it lasts, half before the cut and half after, 0.5 if left out, from 0.1 to 2. The clips keep their places; a dissolve uses the footage past each end of the cut. Only the picture changes, not the sound. The outline marks a clip with a cut before it as \"cut before\" and shows its transition.",
+      "A transition at a cut in a video: where one clip ends and the next clip starts on the same track. ids are the clips coming in (the one after each cut). kind is dissolve, dissolve-add (an additive dissolve: both pictures added together, with a bright flash in the middle), dip-black, dip-white, or cut to take a transition away. seconds is how long it lasts, half before the cut and half after, 0.5 if left out, from 0.1 to 2. The clips keep their places; both dissolves use the footage past each end of the cut. Only the picture changes, not the sound. The outline marks a clip with a cut before it as \"cut before\" and shows its transition.",
     inputSchema: { type: "object", properties: { ids, kind: str, seconds: num }, required: ["ids", "kind"] },
   },
   {

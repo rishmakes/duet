@@ -117,6 +117,44 @@ describe("transitions at a cut", () => {
     expect(cutLookAt(d, d.elements.c, d.elements.s, 4)).toBeNull();
   });
 
+  it("an additive dissolve adds the clip coming in onto the one going out, both whole at the cut, then the first sinks away", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
+    // both clips show around the cut, from the footage past each end, and the clips keep their places
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4.5 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.5, end: 10 });
+    expect(holdsStill(d, d.elements.b, d.elements.s, (src) => (src === "a.mp4" ? 5.2 : 20))).toBe(true);
+    // b is in front, so b carries the mix and draws a with it; a carries nothing and never fades on its own
+    const mixAt = (t: number) => at(d, t).elements.b.mix;
+    expect(mixAt(3.5)).toEqual({ with: "a", own: 0, other: 1 });
+    expect(mixAt(3.75)).toEqual({ with: "a", own: 0.5, other: 1 });
+    expect(mixAt(4)).toEqual({ with: "a", own: 1, other: 1 });
+    expect(mixAt(4.25)?.other).toBeCloseTo(0.5);
+    expect(mixAt(4.25)?.own).toBe(1);
+    expect(mixAt(4.499)?.other).toBeCloseTo(0, 3);
+    // past the transition a plain picture again; neither clip ever dims through its opacity
+    expect(mixAt(4.5)).toBeUndefined();
+    expect(mixAt(3.4)).toBeUndefined();
+    for (const t of [3.5, 3.75, 4, 4.25]) {
+      expect(at(d, t).elements.a.mix).toBeUndefined();
+      expect(at(d, t).elements.a.opacity).toBe(1);
+      expect(at(d, t).elements.b.opacity).toBe(1);
+    }
+  });
+
+  it("in an additive dissolve the clip in front carries the mix, whichever side of the cut it is", () => {
+    let d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
+    d = { ...d, elements: { ...d.elements, s: { ...d.elements.s, childIds: ["b", "a", "c"] } } };
+    expect(at(d, 3.75).elements.a.mix).toEqual({ with: "b", own: 1, other: 0.5 });
+    expect(at(d, 3.75).elements.b.mix).toBeUndefined();
+  });
+
+  it("the mix of a moment is never saved", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
+    const back = parseDoc(serializeDoc(at(d, 4)));
+    expect(back.elements.b.mix).toBeUndefined();
+    expect(back.elements.b.cutIn).toEqual({ kind: "dissolve-add", seconds: 1 });
+  });
+
   it("a transition whose clips no longer touch does nothing", () => {
     let d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve" });
     d = { ...d, elements: { ...d.elements, b: { ...d.elements.b, start: 5 } } };

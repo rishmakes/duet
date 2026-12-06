@@ -254,6 +254,7 @@ export function parseDoc(text: string): Doc {
     const move = elements[id].cutIn;
     if (move !== undefined && !(move && (CUT_MOVES as readonly string[]).includes(move.kind) && Number.isFinite(move.seconds) && move.seconds > 0)) delete elements[id].cutIn;
     delete elements[id].wash;
+    delete elements[id].mix;
   }
   for (const id of r.rootIds) if (!elements[id]) throw new DesignFileError(`Page lists ${id}, but it does not exist.`);
   for (const el of Object.values(elements)) {

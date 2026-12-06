@@ -74,7 +74,7 @@ export interface Key {
 }
 
 /** The ready-made ways the picture can change at a cut. A plain cut has none. */
-export const CUT_MOVES = ["dissolve", "dip-black", "dip-white"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-add", "dip-black", "dip-white"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
@@ -283,6 +283,11 @@ export interface El {
   cutIn?: CutMove;
   /** Never saved: set only on the design as it looks at one moment, while a dip covers a clip with a colour, from 0 (none) to 1 (all colour). */
   wash?: { color: string; amount: number };
+  /**
+   * Never saved: set only on the design as it looks at one moment, on the clip in front while a transition mixes
+   * it with the clip behind (`with`). Both pictures are added together, the one behind at `other` and this one at `own`.
+   */
+  mix?: { with: string; own: number; other: number };
   childIds: string[];
 }
 

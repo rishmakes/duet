@@ -356,6 +356,47 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
   ctx.restore();
 }
 
+/**
+ * A clip mixed with the clip behind it in a transition (`el.mix`): both pictures added together on black, so
+ * each counts for exactly its share and bright parts can glow past white. The clip behind is drawn only here.
+ */
+function drawMix(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: number, y: number) {
+  const mix = el.mix!;
+  const back = doc.elements[mix.with];
+  if (!back || hiddenHere(doc, back)) return drawClip(ctx, el, x, y);
+  const bx = x - el.x + back.x;
+  const by = y - el.y + back.y;
+  const alpha = ctx.globalAlpha;
+  ctx.save();
+  ctx.fillStyle = "#000000";
+  for (const [c, cx, cy] of [[back, bx, by], [el, x, y]] as const) {
+    roundedPath(ctx, cx, cy, c.width, c.height, c.radius);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = alpha * mix.other;
+  drawClip(ctx, back, bx, by);
+  ctx.globalAlpha = alpha * mix.own;
+  drawClip(ctx, el, x, y);
+  ctx.restore();
+}
+
+/**
+ * Draw the things inside something, in order, leaving out its mask shape (`skip`) and any clip that another
+ * clip's mix already draws. x and y are where their parent sits.
+ */
+function drawChildren(ctx: CanvasRenderingContext2D, doc: Doc, childIds: string[], x: number, y: number, skip?: El | null) {
+  const away = new Set<string>();
+  for (const id of childIds) {
+    const c = doc.elements[id];
+    if (c?.mix && !hiddenHere(doc, c)) away.add(c.mix.with);
+  }
+  for (const id of childIds) {
+    const child = doc.elements[id];
+    if (child && child !== skip && !away.has(id)) drawElement(ctx, doc, child, x, y);
+  }
+}
+
 /** From here on, draw only inside a shape. ox and oy are where the shape's parent sits. */
 function clipTo(ctx: CanvasRenderingContext2D, shape: El, ox: number, oy: number) {
   const x = ox + shape.x;
@@ -429,10 +470,7 @@ function drawSoftMask(ctx: CanvasRenderingContext2D, doc: Doc, group: El, mask: 
     lctx.setTransform(1, 0, 0, 1, 0, 0);
     lctx.clearRect(0, 0, w, h);
     lctx.setTransform(t);
-    for (const id of group.childIds) {
-      const child = doc.elements[id];
-      if (child && child !== mask) drawElement(lctx, doc, child, x, y);
-    }
+    drawChildren(lctx, doc, group.childIds, x, y, mask);
     // the shape alone, grown or shrunk
     sctx.setTransform(1, 0, 0, 1, 0, 0);
     sctx.clearRect(0, 0, w, h);
@@ -715,10 +753,7 @@ function drawElementBody(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: num
       return;
     }
     if (mask) clipTo(ctx, mask, x, y);
-    for (const id of el.childIds) {
-      const child = doc.elements[id];
-      if (child && child !== mask) drawElement(ctx, doc, child, x, y);
-    }
+    drawChildren(ctx, doc, el.childIds, x, y, mask);
     return;
   }
 
@@ -733,7 +768,8 @@ function drawElementBody(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: num
   }
 
   if (el.type === "video") {
-    drawClip(ctx, el, x, y);
+    if (el.mix) drawMix(ctx, doc, el, x, y);
+    else drawClip(ctx, el, x, y);
     return;
   }
 
@@ -767,10 +803,7 @@ function drawElementBody(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: num
     ctx.clip();
     const scrolled = presentScroll[el.id] ?? 0;
     if (scrolled) ctx.translate(0, -scrolled);
-    for (const id of el.childIds) {
-      const child = doc.elements[id];
-      if (child) drawElement(ctx, doc, child, x, y);
-    }
+    drawChildren(ctx, doc, el.childIds, x, y);
     ctx.restore();
   }
 }

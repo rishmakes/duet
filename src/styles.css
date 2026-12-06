@@ -4793,6 +4793,31 @@ option {
   background: linear-gradient(135deg, #7fb2d9, #34607f);
   animation-name: cut-fade;
 }
+/* Additive dissolve: the next shot is added onto the first, glowing bright in the middle, then the first sinks away */
+.cut-preview-dissolve-add::before,
+.cut-preview-dissolve-add::after {
+  background: linear-gradient(135deg, #7fb2d9, #34607f);
+}
+.cut-preview-dissolve-add::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: cut-add-under 2.4s ease-in-out infinite alternate;
+}
+.cut-preview-dissolve-add::after {
+  mix-blend-mode: plus-lighter;
+  animation-name: cut-add;
+}
+@keyframes cut-add {
+  0%, 20% { opacity: 0; }
+  50% { opacity: 1; }
+  80%, 100% { opacity: 0; }
+}
+@keyframes cut-add-under {
+  0%, 50% { opacity: 0; }
+  80%, 100% { opacity: 1; }
+}
 /* Dip to black and Dip to white: the picture goes to the colour and comes back as the next shot */
 .cut-preview-dip-black::after {
   background: #000;
@@ -4815,6 +4840,9 @@ option {
   .cut-preview::after {
     animation: none;
     opacity: 0.5;
+  }
+  .cut-preview-dissolve-add::before {
+    animation: none;
   }
 }
 .ctx-line {
@@ -13160,6 +13188,15 @@ button.ctx-item.store-make-option:hover {
 }
 .asset-tile:hover .cut-preview-dissolve::after {
   animation-name: cut-fade;
+}
+.asset-tile-face.cut-preview-dissolve-add::before {
+  animation-name: none;
+}
+.asset-tile:hover .cut-preview-dissolve-add::after {
+  animation-name: cut-add;
+}
+.asset-tile:hover .cut-preview-dissolve-add::before {
+  animation-name: cut-add-under;
 }
 .asset-tile:hover .cut-preview-dip-black::after,
 .asset-tile:hover .cut-preview-dip-white::after {

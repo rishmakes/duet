@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { CUT_MOVE_NAMES, moveLength, moveSpan } from "../document/moves";
+import { CUT_MOVE_NAMES, moveLength, moveSpan, showsBoth } from "../document/moves";
 import type { Seam } from "../document/moves";
 import type { El } from "../document/types";
 import { pickCut, usePickedCut } from "./pickedCut";
@@ -64,8 +64,8 @@ export default function CutLinks({
           return (
             <Fragment key={b.id}>
               <i className={`cut-glow ${ri === top ? "first" : ""} ${ri === bottom ? "last" : ""}`} style={{ left: from * pps, width: (to - from) * pps }} />
-              {move.kind === "dissolve" && ri === ra && <i className="cut-reach" style={{ left: x - TUCK, width: (to - at) * pps + TUCK }} />}
-              {move.kind === "dissolve" && ri === rb && <i className="cut-reach" style={{ left: from * pps, width: (at - from) * pps + TUCK }} />}
+              {showsBoth(move.kind) && ri === ra && <i className="cut-reach" style={{ left: x - TUCK, width: (to - at) * pps + TUCK }} />}
+              {showsBoth(move.kind) && ri === rb && <i className="cut-reach" style={{ left: from * pps, width: (at - from) * pps + TUCK }} />}
             </Fragment>
           );
         }
