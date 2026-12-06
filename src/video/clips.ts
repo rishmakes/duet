@@ -282,7 +282,10 @@ export function clipState(src: string, id?: string): string {
   const v = (id && clipPlayers.get(id)) || players.get(src);
   if (!v) return "no player";
   if (v.error) return `failed (${v.error.code})`;
-  return `${v.paused ? "paused" : "playing"} at ${Math.round(v.currentTime * 100) / 100}s, ready ${v.readyState}`;
+  // the same test clipShownOf makes: when it fails, the canvas shows the last picture it kept
+  const live = !(v instanceof HTMLVideoElement) || (v.readyState >= 2 && !v.seeking && v.videoWidth > 0);
+  const kept = v instanceof HTMLVideoElement ? lastShown.get(v)?.at : undefined;
+  return `${v.paused ? "paused" : "playing"} at ${Math.round(v.currentTime * 100) / 100}s, ready ${v.readyState}${v.seeking ? ", jumping" : ""}${live ? "" : kept === undefined ? ", shows nothing" : `, shows kept picture from ${Math.round(kept * 100) / 100}s`}`;
 }
 
 /** How long a clip's file is, in seconds, or 0 while that is not known yet. */

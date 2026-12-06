@@ -11,7 +11,7 @@ import { seek } from "../video/play";
 import { getLayout, setLayout } from "../ui/layout";
 import { fileTimeAt, spanOf } from "../document/time";
 import { trackRows } from "../document/tracks";
-import { CUT_MOVE_NAMES } from "../document/moves";
+import { CUT_MOVE_NAMES, shownSpanOf } from "../document/moves";
 import { defaultChoice, exportScene } from "../video/scene";
 import { addClip, getCut, emptyCut, setCut, sizeOf } from "../video/cut";
 import type { Info } from "../video/cut";
@@ -268,11 +268,14 @@ function pictureGaps(): string {
   const t = heard ?? s.clock.t;
   const lines = clipsIn(doc, scene.id).flatMap((id) => {
     const el = doc.elements[id];
-    const { start, end } = spanOf(el, scene);
-    if (el.type !== "video" || t < start || t >= end) return [];
+    const { start } = spanOf(el, scene);
+    // a clip inside a transition is on screen past its own span, so it is reported there too
+    const shown = shownSpanOf(doc, el, scene);
+    if (el.type !== "video" || t < shown.start || t >= shown.end) return [];
+    const state = clipState(el.src, el.id);
     const v = clipPictureOf(el);
-    if (!v) return [`${el.name}: picture not ready`];
-    return [`${el.name}: picture ${Math.round((v.currentTime - fileTimeAt(el, start, t)) * 1000)} ms from the ${heard === null ? "playhead (old way)" : "audio clock"}`];
+    if (!v) return [`${el.name}: picture not ready (${state})`];
+    return [`${el.name}: picture ${Math.round((v.currentTime - fileTimeAt(el, start, t)) * 1000)} ms from the ${heard === null ? "playhead (old way)" : "audio clock"} (${state})`];
   });
   return `${s.clock.playing ? "playing" : "paused"} at ${t.toFixed(2)} s\n${lines.join("\n") || "no picture here"}`;
 }
