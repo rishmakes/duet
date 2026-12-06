@@ -74,7 +74,7 @@ export interface Key {
 }
 
 /** The ready-made ways the picture can change at a cut. A plain cut has none. */
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */

@@ -23,6 +23,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   push: "Push",
   spin: "Smooth Spin",
   "crash-zoom": "Crash Zoom",
+  "blur-cut": "Directional Blur",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -30,7 +31,7 @@ export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || 
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
-const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom";
+const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom" || kind === "blur-cut";
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
 export const usualSeconds = (kind: CutMoveKind): number => (cameraMove(kind) ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
@@ -269,6 +270,18 @@ function crashAt(role: "out" | "in", p: number, len: number): NonNullable<El["ca
   return { scale: 1 + 0.08 * (1 - q) ** 2, blur: 0, shift, smear: [shift[0] - was[0], shift[1] - was[1]] };
 }
 
+/** How wide a directional blur's streak is at the cut, as a share of the box's width. */
+const STREAK = 0.25;
+
+/**
+ * In a directional blur, how a clip's picture streaks `p` of the way (0 to 1) through the transition: sideways,
+ * both ways evenly, so the picture stays where it is. The streak grows into the cut and fades after it.
+ */
+function streakAt(p: number): NonNullable<El["camera"]> {
+  const w = (STREAK * rushSpeed(p)) / 3;
+  return { scale: 1, blur: 0, shift: [w / 2, 0], smear: [w, 0] };
+}
+
 /** How far a smooth spin turns the pictures in all, in degrees: each clip a quarter turn on its side of the cut. */
 const SPIN_TURN = 180;
 /** How much bigger a smooth spin makes the pictures at the cut, so the turned corners show less of the mirrored edges. */
@@ -331,7 +344,9 @@ export function cutLookAt(
               ? spinAt(p.role, k, len)
               : p.kind === "crash-zoom"
                 ? crashAt(p.role, k, len)
-                : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
+                : p.kind === "blur-cut"
+                  ? streakAt(k)
+                  : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
     } else if (p.kind === "push") {
       // both clips show for the whole push, side by side
       camera = pushAt(p.role, clamp01((t - p.from) / len), len);

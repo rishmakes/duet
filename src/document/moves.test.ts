@@ -319,6 +319,23 @@ describe("transitions at a cut", () => {
     expect(camOf("b", 4.2)).toBeUndefined();
   });
 
+  it("a directional blur streaks both clips sideways into and out of the cut without moving them", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "blur-cut" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "blur-cut", seconds: 0.4 });
+    const camOf = (id: string, t: number) => at(d, t).elements[id]?.camera;
+    for (const [id, t] of [["a", 3.85], ["a", 3.999], ["b", 4], ["b", 4.15]] as const) {
+      const c = camOf(id, t)!;
+      // smeared evenly both ways, so the middle of the streak is where the picture always is
+      expect(c.shift![0]).toBeCloseTo(c.smear![0] / 2, 9);
+      expect(c.scale).toBe(1);
+    }
+    expect(camOf("a", 3.801)!.smear![0]).toBeCloseTo(0, 4);
+    expect(camOf("a", 3.999)!.smear![0]).toBeGreaterThan(camOf("a", 3.9)!.smear![0]);
+    expect(camOf("b", 4)!.smear![0]).toBeCloseTo(0.25, 2);
+    expect(camOf("b", 4.199)!.smear![0]).toBeCloseTo(0, 4);
+    expect(camOf("b", 4.2)).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));
