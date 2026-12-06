@@ -13956,22 +13956,28 @@ button.ctx-item.store-make-option:hover {
   z-index: 3;
   display: grid;
   place-items: center;
-  width: 9px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   cursor: pointer;
 }
+/* the arrow sits a little towards the cut, as in the drawing Rish picked */
 .cut-half svg {
-  width: 4px;
-  height: 6px;
+  width: 5.5px;
+  height: 7px;
 }
 .cut-half.out {
-  margin-left: -10px;
-  border-radius: 6px 2px 2px 6px;
+  margin-left: -14px;
+  border-radius: 7px 0 0 7px;
+}
+.cut-half.out svg {
+  transform: translateX(1px);
 }
 .cut-half.in {
-  margin-left: 1px;
-  border-radius: 2px 6px 6px 2px;
+  border-radius: 0 7px 7px 0;
+}
+.cut-half.in svg {
+  transform: translateX(-1px);
 }
 /* picked, a half stays light: a soft fill and a brighter ring, not a solid block */
 .cut-half.picked {
@@ -13979,7 +13985,7 @@ button.ctx-item.store-make-option:hover {
   color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
-/* round dots every 6 px, drawn from the top of each row (24 px), so they line up from one layer to the next */
+/* small round dots every 4 px, drawn from the top of each row (24 px), so they line up from one layer to the next */
 .cut-link {
   position: absolute;
   top: 0;
@@ -13987,15 +13993,15 @@ button.ctx-item.store-make-option:hover {
   z-index: 2;
   width: 2px;
   margin-left: -1px;
-  background: radial-gradient(circle, var(--accent) 0.9px, transparent 1.1px) 0 0 / 2px 6px repeat-y;
+  background: radial-gradient(circle, var(--accent) 0.8px, transparent 1px) 0 0 / 2px 4px repeat-y;
   pointer-events: none;
 }
-/* a Motion row is 24 px and a half 12 px: the dots leave a half 18 px from the row's top, on the pattern */
+/* a Motion row is 24 px and a half 14 px: the dots leave a half just past its edge, on the pattern */
 .cut-link.down {
-  top: 18px;
+  top: 20px;
 }
 .cut-link.up {
-  bottom: 18px;
+  bottom: 20px;
 }
 .cut-glow {
   position: absolute;
