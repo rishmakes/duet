@@ -418,6 +418,21 @@ describe("transitions at a cut", () => {
     expect(at(d, 4).elements.a.reveal).toBeUndefined();
   });
 
+  it("a lens warp zoom is the smooth zoom in, bending like a fisheye into the cut and flat again at its ends", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "lens-warp" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "lens-warp", seconds: 0.4 });
+    const zoom = runCommand(scene(), "set_transition", { ids: ["b"], kind: "zoom-in" });
+    const camOf = (dd: typeof d, id: string, t: number) => at(dd, t).elements[id]?.camera;
+    for (const [id, t] of [["a", 3.9], ["b", 4], ["b", 4.1]] as const) {
+      expect(camOf(d, id, t)!.scale).toBeCloseTo(camOf(zoom, id, t)!.scale, 9);
+      expect(camOf(d, id, t)!.blur).toBeCloseTo(camOf(zoom, id, t)!.blur, 9);
+    }
+    expect(camOf(d, "a", 3.801)!.warp).toBeCloseTo(0, 3);
+    expect(camOf(d, "a", 3.95)!.warp!).toBeGreaterThan(camOf(d, "a", 3.9)!.warp!);
+    expect(camOf(d, "b", 4)!.warp).toBeCloseTo(1);
+    expect(camOf(d, "b", 4.199)!.warp).toBeCloseTo(0, 3);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

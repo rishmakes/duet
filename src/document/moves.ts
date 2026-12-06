@@ -28,6 +28,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "light-sweep": "Light Sweep",
   "luma-fade": "Luma Fade",
   "gradient-wipe": "Gradient Wipe",
+  "lens-warp": "Lens Warp Zoom",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -35,7 +36,7 @@ export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || 
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
-const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom" || kind === "blur-cut";
+const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom" || kind === "blur-cut" || kind === "lens-warp";
 /** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
 const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { flash: 0.4, "luma-fade": 1, "gradient-wipe": 1 };
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
@@ -276,6 +277,18 @@ function crashAt(role: "out" | "in", p: number, len: number): NonNullable<El["ca
   return { scale: 1 + 0.08 * (1 - q) ** 2, blur: 0, shift, smear: [shift[0] - was[0], shift[1] - was[1]] };
 }
 
+/** How far a lens warp zoom bends the pictures at the cut: the corners reach out to about twice as far. */
+const WARP = 1;
+
+/**
+ * In a lens warp zoom, a smooth zoom in whose pictures also bend like a fisheye, `p` of the way (0 to 1) through
+ * the transition: the bend grows with the zoom into the cut and unwinds with it after, so both clips are flat at
+ * their ends.
+ */
+function warpAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  return { ...zoomAt(1, role, p, len), warp: WARP * 2 * (role === "out" ? rush(p) : 1 - rush(p)) };
+}
+
 /** How wide a directional blur's streak is at the cut, as a share of the box's width. */
 const STREAK = 0.25;
 
@@ -397,7 +410,9 @@ export function cutLookAt(
                 ? crashAt(p.role, k, len)
                 : p.kind === "blur-cut"
                   ? streakAt(k)
-                  : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
+                  : p.kind === "lens-warp"
+                    ? warpAt(p.role, k, len)
+                    : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
     } else if (p.kind === "flash") {
       // a straight cut in the middle, so each clip brightens only on its own side of it
       const k = (t - p.from) / len;
