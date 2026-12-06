@@ -38,14 +38,15 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "film-roll": "Film Roll",
   static: "Scanline Static",
   circle: "Circle",
+  strobe: "Strobe",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
-export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "film-roll" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "circle" || kind === "wave-warp" || kind === "melt";
+export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "film-roll" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "circle" || kind === "strobe" || kind === "wave-warp" || kind === "melt";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
-const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, flicker: 0.3, "luma-fade": 1, "gradient-wipe": 1, "split-panels": 0.8, circle: 0.7, "wave-warp": 0.7, melt: 0.8 };
+const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, flicker: 0.3, "luma-fade": 1, "gradient-wipe": 1, "split-panels": 0.8, circle: 0.7, strobe: 0.6, "wave-warp": 0.7, melt: 0.8 };
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
 export const usualSeconds = (kind: CutMoveKind): number => USUAL_SECONDS[kind] ?? (kind in STRAIGHT ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
@@ -414,6 +415,23 @@ function elasticAt(role: "out" | "in", p: number, len: number): NonNullable<El["
   return { scale: 1, blur: 0, shift: [ELASTIC_PULL * (1 - springOut(q)), 0], stretch: 1 + ELASTIC_STRETCH * (1 - q) ** 3 };
 }
 
+/** How bright a strobe's flashes are at their brightest, as a share of white. */
+const STROBE_FLASH = 0.75;
+
+/**
+ * In a strobe, how a clip looks `p` of the way (0 to 1) through a transition `len` seconds long: the picture snaps
+ * between the two clips on every picture, more and more often the clip coming in, under flashes of white on every
+ * other picture that are brightest in the middle. Both clips are there the whole time; the one in front shows or
+ * hides.
+ */
+function strobeAt(role: "out" | "in", front: boolean, p: number, len: number): { show: number; wash?: Wash } {
+  const step = Math.floor(p * len * FLICKER_STEPS);
+  const next = noise(step + 5) < p * 1.4 - 0.2;
+  const show = !front ? 1 : (role === "in") === next ? 1 : 0;
+  const glow = Math.sin(Math.PI * p);
+  return { show, ...(step % 2 === 0 && glow > 0.3 ? { wash: { color: "#ffffff", amount: STROBE_FLASH * glow } } : {}) };
+}
+
 /** How wide a directional blur's streak is at the cut, as a share of the box's width. */
 const STREAK = 0.25;
 
@@ -571,6 +589,10 @@ export function cutLookAt(
         lift += look.lift ?? 0;
         if (look.wash && look.wash.amount > (wash?.amount ?? 0)) wash = look.wash;
       }
+    } else if (p.kind === "strobe") {
+      const s = strobeAt(p.role, p.front, clamp01((t - p.from) / len), len);
+      show *= s.show;
+      if (s.wash && s.wash.amount > (wash?.amount ?? 0)) wash = s.wash;
     } else if (p.kind === "wave-warp" || p.kind === "melt") {
       const w = liquidAt(p.kind, p.role, p.front, clamp01((t - p.from) / len));
       camera = w.camera;

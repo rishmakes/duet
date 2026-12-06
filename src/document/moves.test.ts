@@ -582,6 +582,29 @@ describe("transitions at a cut", () => {
     expect(at(d, 4.3499).elements.b.reveal!.at).toBeLessThan(0);
   });
 
+  it("a strobe snaps between the two clips under white flashes, more and more often the next one", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "strobe" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "strobe", seconds: 0.6 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.7, end: 10 });
+    // one picture at a time, every 30th of a second, across the strobe
+    const frames = Array.from({ length: 18 }, (_, i) => 3.7 + (i + 0.5) / 30);
+    const next = frames.map((t) => at(d, t).elements.b.opacity);
+    for (const o of next) expect([0, 1]).toContain(o);
+    const firstHalf = next.slice(0, 9).reduce((a, b) => a + b, 0);
+    const secondHalf = next.slice(9).reduce((a, b) => a + b, 0);
+    expect(secondHalf).toBeGreaterThan(firstHalf);
+    // it switches back and forth, not just once
+    let switches = 0;
+    for (let i = 1; i < next.length; i++) if (next[i] !== next[i - 1]) switches++;
+    expect(switches).toBeGreaterThan(2);
+    // flashes on every other picture in the middle
+    const flashes = frames.filter((t) => (at(d, t).elements.b.wash?.amount ?? 0) > 0.3).length;
+    expect(flashes).toBeGreaterThan(3);
+    expect(flashes).toBeLessThan(12);
+    expect(at(d, 4.3).elements.b.wash).toBeUndefined();
+    expect(at(d, 4.3).elements.b.opacity).toBe(1);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

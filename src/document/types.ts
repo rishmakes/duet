@@ -81,7 +81,7 @@ export interface Wash {
   band?: { at: number; width: number };
 }
 
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker", "split-panels", "elastic", "melt", "film-roll", "static", "circle"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker", "split-panels", "elastic", "melt", "film-roll", "static", "circle", "strobe"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
