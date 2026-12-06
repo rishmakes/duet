@@ -13,13 +13,14 @@ import type { CutMove, CutMoveKind, Doc, El } from "./types";
 
 export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   dissolve: "Dissolve",
+  "dissolve-film": "Film Dissolve",
   "dissolve-add": "Additive Dissolve",
   "dip-black": "Dip to Black",
   "dip-white": "Dip to White",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
-export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-add";
+export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 export const CUT_MOVE_MIN = 0.1;
@@ -217,6 +218,11 @@ export function cutLookAt(doc: Doc, el: El, scene: El, t: number): { show: numbe
       // only the clip in front fades; the one behind stays whole, so the picture never dims in the middle
       const k = smooth(clamp01((t - p.from) / len));
       if (p.front) show *= p.role === "in" ? k : 1 - k;
+    } else if (p.kind === "dissolve-film") {
+      // as a dissolve, but the two pictures are mixed as light, so the middle stays bright instead of going muddy
+      const k = smooth(clamp01((t - p.from) / len));
+      const own = p.role === "in" ? k : 1 - k;
+      if (p.front) mix = { with: p.other, own, other: 1 - own, light: true };
     } else if (p.kind === "dissolve-add") {
       // the clip in front carries the mix and draws the one behind with it
       const k = (t - p.from) / len;

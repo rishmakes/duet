@@ -230,6 +230,30 @@ void main() {
   color = mix(orig, eff, m);
 }`;
 
+/**
+ * Two pictures mixed as light (a film dissolve): each is turned from screen values into amounts of light, the
+ * amounts are mixed by their shares (`wa`, `wb`) and turned back. Where a picture is see-through it counts less.
+ */
+const FRAG_LIGHT_MIX = `#version 300 es
+precision highp float;
+uniform sampler2D a;
+uniform sampler2D b;
+uniform float wa;
+uniform float wb;
+in vec2 uv;
+out vec4 color;
+vec3 toLight(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 toScreen(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+void main() {
+  vec4 pa = texture(a, uv);
+  vec4 pb = texture(b, uv);
+  float ka = pa.a * wa;
+  float kb = pb.a * wb;
+  float alpha = ka + kb;
+  vec3 light = alpha > 0.0 ? (toLight(pa.rgb) * ka + toLight(pb.rgb) * kb) / alpha : vec3(0.0);
+  color = vec4(clamp(toScreen(light), 0.0, 1.0), min(alpha, 1.0));
+}`;
+
 let gl: WebGL2RenderingContext | null | undefined;
 let sheet: HTMLCanvasElement;
 let quadBuffer: WebGLBuffer;
@@ -242,6 +266,7 @@ let progGlowExtract: WebGLProgram;
 let progGlowComposite: WebGLProgram;
 let progPixelate: WebGLProgram;
 let progMaskMix: WebGLProgram;
+let progLightMix: WebGLProgram;
 
 let texA: WebGLTexture;
 let texB: WebGLTexture;
@@ -303,6 +328,7 @@ function initContext(): WebGL2RenderingContext | null {
     progGlowComposite = createProgram(g, FRAG_GLOW_COMPOSITE);
     progPixelate = createProgram(g, FRAG_PIXELATE);
     progMaskMix = createProgram(g, FRAG_MASK_MIX);
+    progLightMix = createProgram(g, FRAG_LIGHT_MIX);
 
     texA = g.createTexture()!;
     texB = g.createTexture()!;
@@ -680,5 +706,37 @@ export function applyEffects(
   } catch (e) {
     logError("effects render", e);
     return pic;
+  }
+}
+
+/**
+ * Two pictures of the same size mixed as light, `a` at share `wa` and `b` at `wb`, for a film dissolve. Null when
+ * this computer cannot do it, so the caller mixes them plainly instead.
+ */
+export function mixInLight(a: HTMLCanvasElement, b: HTMLCanvasElement, wa: number, wb: number): HTMLCanvasElement | null {
+  const g = initContext();
+  if (!g) return null;
+  try {
+    ensureBuffers(g, a.width, a.height);
+    g.viewport(0, 0, a.width, a.height);
+    g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true);
+    g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    for (const [unit, tex, pic] of [[0, texA, a], [1, texOrig, b]] as const) {
+      g.activeTexture(g.TEXTURE0 + unit);
+      g.bindTexture(g.TEXTURE_2D, tex);
+      g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, pic);
+    }
+    setupQuad(g, progLightMix);
+    g.uniform1i(g.getUniformLocation(progLightMix, "a"), 0);
+    g.uniform1i(g.getUniformLocation(progLightMix, "b"), 1);
+    g.uniform1f(g.getUniformLocation(progLightMix, "wa"), wa);
+    g.uniform1f(g.getUniformLocation(progLightMix, "wb"), wb);
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    g.activeTexture(g.TEXTURE0);
+    return sheet;
+  } catch (e) {
+    logError("mix in light", e);
+    return null;
   }
 }

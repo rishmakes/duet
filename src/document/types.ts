@@ -74,7 +74,7 @@ export interface Key {
 }
 
 /** The ready-made ways the picture can change at a cut. A plain cut has none. */
-export const CUT_MOVES = ["dissolve", "dissolve-add", "dip-black", "dip-white"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
@@ -285,9 +285,10 @@ export interface El {
   wash?: { color: string; amount: number };
   /**
    * Never saved: set only on the design as it looks at one moment, on the clip in front while a transition mixes
-   * it with the clip behind (`with`). Both pictures are added together, the one behind at `other` and this one at `own`.
+   * it with the clip behind (`with`). Both pictures are added together, the one behind at `other` and this one at
+   * `own`: as the screen shows them, or with `light`, as amounts of light, the way light mixes on film.
    */
-  mix?: { with: string; own: number; other: number };
+  mix?: { with: string; own: number; other: number; light?: boolean };
   childIds: string[];
 }
 

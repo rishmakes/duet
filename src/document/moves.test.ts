@@ -148,6 +148,24 @@ describe("transitions at a cut", () => {
     expect(at(d, 3.75).elements.b.mix).toBeUndefined();
   });
 
+  it("a film dissolve mixes the two clips as light, by shares that always add up to the whole picture", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-film", seconds: 1 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4.5 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.5, end: 10 });
+    const mixAt = (t: number) => at(d, t).elements.b.mix;
+    expect(mixAt(3.5)).toEqual({ with: "a", own: 0, other: 1, light: true });
+    expect(mixAt(4)).toEqual({ with: "a", own: 0.5, other: 0.5, light: true });
+    // the same easing as a dissolve: slow at both ends
+    expect(mixAt(3.75)?.own).toBeLessThan(0.25);
+    for (const t of [3.6, 3.75, 4.1, 4.4]) {
+      const m = mixAt(t)!;
+      expect(m.own + m.other).toBeCloseTo(1);
+      expect(at(d, t).elements.a.mix).toBeUndefined();
+      expect(at(d, t).elements.b.opacity).toBe(1);
+    }
+    expect(mixAt(4.5)).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

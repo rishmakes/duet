@@ -4788,8 +4788,9 @@ option {
   inset: 0;
   animation: 2.4s ease-in-out infinite alternate;
 }
-/* Dissolve: the next shot shows through the first */
-.cut-preview-dissolve::after {
+/* Dissolve and Film Dissolve: the next shot shows through the first */
+.cut-preview-dissolve::after,
+.cut-preview-dissolve-film::after {
   background: linear-gradient(135deg, #7fb2d9, #34607f);
   animation-name: cut-fade;
 }
@@ -13186,7 +13187,8 @@ button.ctx-item.store-make-option:hover {
   -webkit-mask-image: none;
   mask-image: none;
 }
-.asset-tile:hover .cut-preview-dissolve::after {
+.asset-tile:hover .cut-preview-dissolve::after,
+.asset-tile:hover .cut-preview-dissolve-film::after {
   animation-name: cut-fade;
 }
 .asset-tile-face.cut-preview-dissolve-add::before {

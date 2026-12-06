@@ -9,7 +9,7 @@ import { getPicture, isLivePicture, paintKey, pictureOf, pictureSize } from "../
 import type { Picture } from "../project/assets";
 import { clipShownOf, drawingVideoNow, madePicture } from "../video/clips";
 import { graded } from "./grade";
-import { applyEffects } from "./effects";
+import { applyEffects, mixInLight } from "./effects";
 import { getChat } from "../ai/chat";
 import { nameOf } from "../ai/names";
 import { HANDLES, typingBox } from "./handles";
@@ -357,8 +357,10 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
 }
 
 /**
- * A clip mixed with the clip behind it in a transition (`el.mix`): both pictures added together on black, so
- * each counts for exactly its share and bright parts can glow past white. The clip behind is drawn only here.
+ * A clip mixed with the clip behind it in a transition (`el.mix`): both pictures added together, each counting
+ * for exactly its share. As the screen shows them, they are added on black, so bright parts can glow past white;
+ * mixed as light, the graphics chip does it, and where it cannot, they are added as the screen shows them, which is
+ * a plain dissolve. The clip behind is drawn only here.
  */
 function drawMix(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: number, y: number) {
   const mix = el.mix!;
@@ -366,6 +368,7 @@ function drawMix(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: number, y: 
   if (!back || hiddenHere(doc, back)) return drawClip(ctx, el, x, y);
   const bx = x - el.x + back.x;
   const by = y - el.y + back.y;
+  if (mix.light && drawInLight(ctx, el, x, y, back, bx, by)) return;
   const alpha = ctx.globalAlpha;
   ctx.save();
   ctx.fillStyle = "#000000";
@@ -379,6 +382,46 @@ function drawMix(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: number, y: 
   ctx.globalAlpha = alpha * mix.own;
   drawClip(ctx, el, x, y);
   ctx.restore();
+}
+
+/** The two pictures of a mix as light, each drawn on its own sheet first. */
+let lightSheets: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+/** The longest side a mix as light is worked out at, in pixels. */
+const LIGHT_SIDE = 4096;
+
+/** Draw a clip mixed as light with the clip behind it. False when it cannot be done here, to mix them plainly. */
+function drawInLight(ctx: CanvasRenderingContext2D, el: El, x: number, y: number, back: El, bx: number, by: number): boolean {
+  const m = ctx.getTransform();
+  if (m.b || m.c) return false;
+  const mix = el.mix!;
+  // both pictures are drawn at the size they show on screen, over the box that holds them both
+  const ux = Math.min(x, bx);
+  const uy = Math.min(y, by);
+  const uw = Math.max(x + el.width, bx + back.width) - ux;
+  const uh = Math.max(y + el.height, by + back.height) - uy;
+  const k = Math.min(1, LIGHT_SIDE / Math.max(1, uw * Math.abs(m.a), uh * Math.abs(m.d)));
+  const sx = Math.abs(m.a) * k;
+  const sy = Math.abs(m.d) * k;
+  const w = Math.max(1, Math.round(uw * sx));
+  const h = Math.max(1, Math.round(uh * sy));
+  const sheets = (lightSheets ??= [document.createElement("canvas"), document.createElement("canvas")]);
+  for (const [i, c, cx, cy] of [[0, back, bx, by], [1, el, x, y]] as const) {
+    const sheet = sheets[i];
+    if (sheet.width !== w || sheet.height !== h) {
+      sheet.width = w;
+      sheet.height = h;
+    }
+    const g = sheet.getContext("2d");
+    if (!g) return false;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, h);
+    g.setTransform(sx, 0, 0, sy, -ux * sx, -uy * sy);
+    drawClip(g, c, cx, cy);
+  }
+  const mixed = mixInLight(sheets[0], sheets[1], mix.other, mix.own);
+  if (!mixed) return false;
+  ctx.drawImage(mixed, ux, uy, uw, uh);
+  return true;
 }
 
 /**
