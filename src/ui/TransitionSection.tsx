@@ -44,7 +44,7 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
         </select>
       </label>
       <div className="gap" />
-      <div className="grade-row moved">
+      <div className="grade-row unit moved">
         <span className="grade-name" title="Double click for the usual length" onDoubleClick={() => done(CUT_MOVE_SECONDS)}>
           Length
         </span>

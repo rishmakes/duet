@@ -30,7 +30,7 @@ function Row({ ids, kind, label, value, max, unit, hint }: { ids: string[]; kind
     else setText(shown(kind, v));
   };
   return (
-    <div className={`grade-row sound-${kind}${v !== rest ? " moved" : ""}`} title={hint}>
+    <div className={`grade-row unit sound-${kind}${v !== rest ? " moved" : ""}`} title={hint}>
       <span className="grade-name" title="Double click to put it back" onDoubleClick={() => done(rest)}>
         {label}
       </span>
@@ -64,7 +64,7 @@ export default function SoundSection({ els, scene }: { els: El[]; scene: El | nu
   const longest = scene ? Math.min(...els.map((e) => spanOf(e, scene).end - spanOf(e, scene).start)) : 10;
   const most = Math.max(0.5, Math.min(10, Math.floor(longest * 5) / 10));
   return (
-    <div className="sec sound-sec">
+    <div className="sec">
       <h4>Sound</h4>
       <div className="grade-top">
         <button className="mini" data-name="reset-sound" disabled={!els.some(soundChanged)} onClick={() => dispatch("reset_sound", { ids })}>

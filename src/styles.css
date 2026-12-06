@@ -6513,6 +6513,9 @@ button.agent-perm {
   padding: 3px 4px;
   font-size: 12px;
   text-align: right;
+  /* one line and even-width digits, so the row never grows or jumps while a slider moves (#462) */
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
   background: var(--panel-2);
   border: 1px solid transparent;
@@ -11380,9 +11383,12 @@ button.ctx-item.store-make-option:hover {
   }
 }
 
-/* Sound section: the number keeps its unit beside it */
-.sound-sec .grade-row {
+/* a slider whose number keeps its unit beside it, such as 0.95 s or 60 % */
+.grade-row.unit {
   grid-template-columns: 76px 1fr 58px;
+}
+.grade-row.unit > .grade-num {
+  width: auto;
 }
 .sound-num {
   display: flex;
