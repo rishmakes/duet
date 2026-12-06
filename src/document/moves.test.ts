@@ -73,6 +73,31 @@ describe("transitions at a cut", () => {
     expect(at(d, 5).elements.b.opacity).toBe(1);
   });
 
+  it("a layer drawn between two clips splits their cut in Edit, so the transition stops everywhere, and comes back when it moves away (#238)", () => {
+    let d = scene();
+    d = runCommand(d, "set_transition", { ids: ["b"], kind: "dissolve" });
+    d = runCommand(d, "create_element", { id: "t", type: "text", parentId: "s", x: 0, y: 0, width: 100, height: 20, props: { text: "Title" } });
+    const el = structuredClone(d.elements);
+    el.s.tracks = [
+      { id: "t1", name: "Track 1" },
+      { id: "t2", name: "Track 2" },
+    ];
+    Object.assign(el.a, { track: "t1" });
+    Object.assign(el.b, { track: "t1" });
+    Object.assign(el.c, { track: "t1", start: 0, end: 0.1 });
+    Object.assign(el.t, { track: "t2", start: 0, end: 10 });
+    // drawn over the clip going out and under the one coming in: one track cannot hold both, so Edit splits them
+    el.s.childIds = ["a", "t", "b", "c"];
+    const split = { ...d, elements: el };
+    expect(clipBefore(split, split.elements.b, split.elements.s)).toBeNull();
+    expect(cutsIn(split, split.elements.s)).not.toContain("b");
+    expect(cutLookAt(split, split.elements.a, split.elements.s, 4.1)).toBeNull();
+    // the title back in front of both: the cut and its transition return
+    const back: Doc = { ...split, elements: { ...split.elements, s: { ...split.elements.s, childIds: ["a", "b", "c", "t"] } } };
+    expect(clipBefore(back, back.elements.b, back.elements.s)?.id).toBe("a");
+    expect(back.elements.b.cutIn?.kind).toBe("dissolve");
+  });
+
   it("a dissolve is never longer than the shorter clip", () => {
     let d = scene();
     d = { ...d, elements: { ...d.elements, b: { ...d.elements.b, end: 4.6 } } };

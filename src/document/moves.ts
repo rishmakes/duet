@@ -1,4 +1,5 @@
 import { fileTimeAt, spanOf } from "./time";
+import { trackRows } from "./tracks";
 import type { CutMove, CutMoveKind, Doc, El } from "./types";
 
 /**
@@ -23,17 +24,38 @@ export const CUT_MOVE_MAX = 2;
 /** How close the end of one clip and the start of the next must be to count as a cut, in seconds: under a picture. */
 const TOUCH = 0.02;
 
-/** The clip that ends where this one starts, on the same track: the other side of its cut. */
+const rowCache = new WeakMap<Doc, Map<string, Map<string, number>>>();
+
+/**
+ * The row each thing of a frame with tracks sits on in Edit. Edit moves a clip off its saved track when the
+ * layers say it is drawn on the other side of something (#238), so the rows Edit shows, not the saved
+ * track, say which clips share a track. Null for a frame without tracks.
+ */
+function editRows(doc: Doc, parent: El): Map<string, number> | null {
+  if (!parent.tracks?.length) return null;
+  let byParent = rowCache.get(doc);
+  if (!byParent) rowCache.set(doc, (byParent = new Map()));
+  let rows = byParent.get(parent.id);
+  if (!rows) {
+    rows = new Map(trackRows(doc, parent).flatMap((row, i) => row.items.map((it) => [it.id, i] as const)));
+    byParent.set(parent.id, rows);
+  }
+  return rows;
+}
+
+/** The clip that ends where this one starts, on the same track as Edit shows it: the other side of its cut. */
 export function clipBefore(doc: Doc, el: El, scene: El): El | null {
   if (el.type !== "video" || !el.parentId) return null;
   const parent = doc.elements[el.parentId];
   if (!parent) return null;
+  const rows = editRows(doc, parent);
+  const sameTrack = (o: El) => (rows ? rows.get(o.id) === rows.get(el.id) : (o.track ?? "") === (el.track ?? ""));
   const at = spanOf(el, scene).start;
   let best: El | null = null;
   let gap = TOUCH;
   for (const id of parent.childIds) {
     const o = doc.elements[id];
-    if (!o || o.id === el.id || o.type !== "video" || (o.track ?? "") !== (el.track ?? "")) continue;
+    if (!o || o.id === el.id || o.type !== "video" || !sameTrack(o)) continue;
     const s = spanOf(o, scene);
     if (s.start >= at) continue;
     const d = Math.abs(s.end - at);

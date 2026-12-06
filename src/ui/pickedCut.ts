@@ -134,11 +134,12 @@ if (typeof window !== "undefined")
     true,
   );
 
-const watch = (w: () => void) => {
+/** Be told each time the picked cut changes. */
+export const watchPickedCut = (w: () => void) => {
   watchers.add(w);
   return () => void watchers.delete(w);
 };
 
 /** The clip coming in at the picked transition, or null. */
 export const usePickedCut = (): string | null =>
-  useSyncExternalStore(watch, getPickedCut);
+  useSyncExternalStore(watchPickedCut, getPickedCut);

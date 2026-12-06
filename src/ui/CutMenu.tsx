@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { CUT_MOVE_NAMES } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind, Doc } from "../document/types";
-import { copyCut, getCopiedCut, pasteCut, putTransition, recentKinds } from "./pickedCut";
+import { copyCut, getCopiedCut, getPickedCut, pasteCut, putTransition, recentKinds, watchPickedCut } from "./pickedCut";
 import { useDismiss } from "./useDismiss";
 import { faveOf, useFavourites } from "./favourites";
 import { setAssetsChip } from "./assetsFind";
@@ -41,12 +41,18 @@ export function closeCutMenu() {
   tell();
 }
 
+// the menu belongs to the picked cut: when the cut is let go (Escape, Delete, a click on empty room), it closes
+watchPickedCut(() => {
+  if (!getPickedCut()) closeCutMenu();
+});
+
 const watch = (w: () => void) => {
   watchers.add(w);
   return () => void watchers.delete(w);
 };
 /** The clip whose cut has its menu open, if any. */
-export const useCutMenu = () => useSyncExternalStore(watch, () => open?.id ?? null);
+export const getCutMenu = () => open?.id ?? null;
+export const useCutMenu = () => useSyncExternalStore(watch, getCutMenu);
 
 /** What opens the menu: clicks on these leave it alone, so a second click on the same one closes it. */
 const OPENERS = ".cut-menu, .cut-plus, .cut-badge, .cut-half";
