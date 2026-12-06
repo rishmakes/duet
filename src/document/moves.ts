@@ -21,6 +21,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "zoom-out": "Smooth Zoom Out",
   "whip-pan": "Whip Pan",
   push: "Push",
+  spin: "Smooth Spin",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -28,7 +29,7 @@ export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || 
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
-const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan";
+const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin";
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
 export const usualSeconds = (kind: CutMoveKind): number => (cameraMove(kind) ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
@@ -239,6 +240,23 @@ function pushAt(role: "out" | "in", p: number, len: number): NonNullable<El["cam
   return { scale: 1, blur: 0, shift: [x, 0], smear: [-speed * SHUTTER, 0], clear: true };
 }
 
+/** How far a smooth spin turns the pictures in all, in degrees: each clip a quarter turn on its side of the cut. */
+const SPIN_TURN = 180;
+/** How much bigger a smooth spin makes the pictures at the cut, so the turned corners show less of the mirrored edges. */
+const SPIN_GROW = 0.15;
+
+/**
+ * In a smooth spin, how far a clip's picture has turned, and how much it smears, `p` of the way (0 to 1) through
+ * the transition. One spin runs clockwise through the cut: the clip going out turns faster and faster, and the
+ * clip coming in carries on from a quarter turn back, slowing until it is upright. Both grow a little toward the cut.
+ */
+function spinAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  const turn = SPIN_TURN * rush(p) - (role === "in" ? SPIN_TURN : 0);
+  const speed = (SPIN_TURN * rushSpeed(p)) / len;
+  const grow = role === "out" ? rush(p) : 1 - rush(p);
+  return { scale: 1 + 2 * SPIN_GROW * grow, blur: 0, turn, spin: speed * SHUTTER };
+}
+
 /** How far a whip pan slides the pictures in all, in widths of the box: each clip slides one width on its side of the cut. */
 const PAN_TRAVEL = 2;
 
@@ -277,7 +295,8 @@ export function cutLookAt(
     if (cameraMove(p.kind)) {
       // a move cuts in the middle, so each clip moves only on its own side of the cut
       const k = (t - p.from) / len;
-      if (p.role === "out" ? k < 0.5 : k >= 0.5) camera = p.kind === "whip-pan" ? panAt(p.role, k, len) : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
+      if (p.role === "out" ? k < 0.5 : k >= 0.5) camera =
+          p.kind === "whip-pan" ? panAt(p.role, k, len) : p.kind === "spin" ? spinAt(p.role, k, len) : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
     } else if (p.kind === "push") {
       // both clips show for the whole push, side by side
       camera = pushAt(p.role, clamp01((t - p.from) / len), len);

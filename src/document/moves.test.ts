@@ -273,6 +273,32 @@ describe("transitions at a cut", () => {
     expect(at(d, 4.25).elements.b.camera).toBeUndefined();
   });
 
+  it("a smooth spin is one clockwise turn through the cut, growing a little toward it, settling upright", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "spin" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "spin", seconds: 0.4 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
+    const camOf = (id: string, t: number) => at(d, t).elements[id]?.camera;
+    expect(camOf("a", 3.801)!.turn).toBeCloseTo(0, 3);
+    expect(camOf("a", 3.801)!.scale).toBeCloseTo(1, 3);
+    expect(camOf("b", 3.9)).toBeUndefined();
+    const out = [3.85, 3.9, 3.95, 3.999].map((t) => camOf("a", t)!);
+    for (let i = 1; i < out.length; i++) {
+      expect(out[i].turn!).toBeGreaterThan(out[i - 1].turn!);
+      expect(out[i].spin!).toBeGreaterThan(out[i - 1].spin!);
+      expect(out[i].scale).toBeGreaterThan(out[i - 1].scale);
+    }
+    expect(out[3].turn!).toBeGreaterThan(88);
+    expect(out[3].scale).toBeCloseTo(1.15, 2);
+    // the next clip carries on clockwise from a quarter turn back, at the same speed, and comes upright
+    const cut = camOf("b", 4)!;
+    expect(cut.turn!).toBeCloseTo(-90);
+    expect(cut.spin!).toBeCloseTo(out[3].spin!, -1);
+    expect(camOf("b", 4.1)!.turn!).toBeGreaterThan(cut.turn!);
+    expect(camOf("b", 4.199)!.turn!).toBeCloseTo(0, 1);
+    expect(camOf("b", 4.199)!.scale).toBeCloseTo(1, 3);
+    expect(camOf("b", 4.2)).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));
@@ -300,7 +326,7 @@ describe("transitions at a cut", () => {
     expect(back.elements.b.cutIn).toEqual({ kind: "dip-black", seconds: 0.8 });
     expect(serializeDoc(scene())).not.toContain("cutIn");
     const raw = JSON.parse(serializeDoc(d));
-    raw.elements.b.cutIn = { kind: "spin", seconds: 1 };
+    raw.elements.b.cutIn = { kind: "page-curl", seconds: 1 };
     expect(parseDoc(JSON.stringify(raw)).elements.b.cutIn).toBeUndefined();
   });
 });

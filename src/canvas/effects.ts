@@ -254,9 +254,10 @@ void main() {
   color = vec4(clamp(toScreen(light), 0.0, 1.0), min(alpha, 1.0));
 }`;
 
-// A quick camera move: the picture `scale` times as big around its middle and slid by `shift` (shares of the
-// picture, right and down), smeared during one picture back along the way it moved: the zoom down to
-// `scale * (1 - blur)` (outward when blur is below 0), the slide back by `smear`. The edges are mirrored past
+// A quick camera move: the picture `scale` times as big around its middle, turned `turn` degrees clockwise and
+// slid by `shift` (shares of the picture, right and down), smeared during one picture back along the way it
+// moved: the zoom down to `scale * (1 - blur)` (outward when blur is below 0), the turn back by `spin` degrees,
+// the slide back by `smear`. The edges are mirrored past
 // the picture, so a move never shows black, or see-through with `clear` where another clip shows there
 const FRAG_CAMERA = `#version 300 es
 precision highp float;
@@ -265,6 +266,9 @@ uniform float scale;
 uniform float blur;
 uniform vec2 shift;
 uniform vec2 smear;
+uniform float turn;
+uniform float spin;
+uniform float aspect;
 uniform bool clear;
 in vec2 uv;
 out vec4 color;
@@ -277,7 +281,11 @@ void main() {
     float s = scale * (1.0 - blur * k);
     // the picture is drawn upside down here, so down is minus
     vec2 o = (shift - smear * k) * vec2(1.0, -1.0);
-    vec2 at = 0.5 + (uv - 0.5 - o) / s;
+    // turned in pixels, not in shares, so a wide picture keeps its shape; up is plus here, so clockwise is plus too
+    float a = radians(turn - spin * k);
+    vec2 q = (uv - 0.5 - o) * vec2(aspect, 1.0);
+    q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+    vec2 at = 0.5 + q / vec2(aspect, 1.0) / s;
     bool out_ = any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)));
     vec4 c = clear && out_ ? vec4(0.0) : texture(src, mirrored(at));
     // added up by its light, so a streak into see-through fades out without going dark
@@ -796,6 +804,9 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "blur"), cam.blur);
     g.uniform2f(g.getUniformLocation(progCamera, "shift"), ...(cam.shift ?? [0, 0]));
     g.uniform2f(g.getUniformLocation(progCamera, "smear"), ...(cam.smear ?? [0, 0]));
+    g.uniform1f(g.getUniformLocation(progCamera, "turn"), cam.turn ?? 0);
+    g.uniform1f(g.getUniformLocation(progCamera, "spin"), cam.spin ?? 0);
+    g.uniform1f(g.getUniformLocation(progCamera, "aspect"), pic.width / pic.height);
     g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
