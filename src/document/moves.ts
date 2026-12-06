@@ -35,10 +35,11 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "split-panels": "Split Panels",
   elastic: "Elastic Stretch",
   melt: "Liquid Melt",
+  "film-roll": "Film Roll",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
-export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "wave-warp" || kind === "melt";
+export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "film-roll" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "wave-warp" || kind === "melt";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
@@ -245,15 +246,21 @@ function zoomAt(dir: 1 | -1, role: "out" | "in", p: number, len: number, grow = 
   return { scale: Math.exp(k), blur: 1 - Math.exp(-dir * speed * SHUTTER) };
 }
 
+/** The dark line between two pictures of a film roll, as a share of the height, like the gap between frames on film. */
+const FILM_GAP = 0.06;
+
 /**
- * In a push, where a clip's picture has slid to, and how much it streaks, `p` of the way (0 to 1) through the
- * transition. The two clips sit side by side and slide left together by one width, slow at both ends and
- * quickest as the seam between them crosses the middle, so the clip coming in pushes the one going out away.
+ * In a push or a film roll, where a clip's picture has slid to, and how much it streaks, `p` of the way (0 to 1)
+ * through the transition. The two clips sit side by side, or one under the other with a dark line between them
+ * for a film roll, and slide together, slow at both ends and quickest as the seam between them crosses the
+ * middle, so the clip coming in pushes the one going out away: to the left for a push, up for a film roll.
  */
-function pushAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
-  const x = -smooth(p) + (role === "in" ? 1 : 0);
-  const speed = (6 * p * (1 - p)) / len;
-  return { scale: 1, blur: 0, shift: [x, 0], smear: [-speed * SHUTTER, 0], clear: true };
+function slideAt(kind: "push" | "film-roll", role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  const reach = kind === "film-roll" ? 1 + FILM_GAP : 1;
+  const d = -reach * smooth(p) + (role === "in" ? reach : 0);
+  const speed = (reach * 6 * p * (1 - p)) / len;
+  const along = (v: number): [number, number] => (kind === "film-roll" ? [0, v] : [v, 0]);
+  return { scale: 1, blur: 0, shift: along(d), smear: along(-speed * SHUTTER), clear: true };
 }
 
 /** How big a crash zoom punches the clip going out at the cut: harder than a smooth zoom. */
@@ -558,9 +565,9 @@ export function cutLookAt(
       // only the clip in front goes or comes, by its brightness or across it; the one behind stays whole, as in a dissolve
       const by = p.kind === "gradient-wipe" ? "across" : p.kind === "split-panels" ? "panels" : undefined;
       if (p.front) reveal = revealAt(p.role, clamp01((t - p.from) / len), by);
-    } else if (p.kind === "push") {
-      // both clips show for the whole push, side by side
-      camera = pushAt(p.role, clamp01((t - p.from) / len), len);
+    } else if (p.kind === "push" || p.kind === "film-roll") {
+      // both clips show for the whole slide, side by side
+      camera = slideAt(p.kind, p.role, clamp01((t - p.from) / len), len);
     } else if (p.kind === "dissolve") {
       // only the clip in front fades; the one behind stays whole, so the picture never dims in the middle
       const k = smooth(clamp01((t - p.from) / len));

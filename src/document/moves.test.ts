@@ -544,6 +544,22 @@ describe("transitions at a cut", () => {
     expect(at(d, 4).elements.b.camera!.melt).toBeCloseTo(0.3);
   });
 
+  it("a film roll is a push upward, with a dark frame line between the two pictures", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "film-roll" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "film-roll", seconds: 0.5 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.75, end: 10 });
+    for (const t of [3.8, 4, 4.2]) {
+      const a = at(d, t).elements.a.camera!;
+      const b = at(d, t).elements.b.camera!;
+      expect(a.shift![0]).toBe(0);
+      // the next picture sits one height and the frame line below the first, both moving up together
+      expect(b.shift![1] - a.shift![1]).toBeCloseTo(1.06, 9);
+      expect(a.smear).toEqual(b.smear);
+      expect(a.smear![1]).toBeLessThan(0);
+    }
+    expect(at(d, 4.2499).elements.b.camera!.shift![1]).toBeCloseTo(0, 3);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));
