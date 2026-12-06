@@ -513,6 +513,23 @@ describe("transitions at a cut", () => {
     expect(at(d, 4).elements.a.reveal).toBeUndefined();
   });
 
+  it("an elastic stretch pulls the first clip off wide to the left, and the next snaps in, springs past and settles", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "elastic" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "elastic", seconds: 0.4 });
+    const camOf = (id: string, t: number) => at(d, t).elements[id]!.camera!;
+    expect(camOf("a", 3.801).stretch).toBeCloseTo(1, 3);
+    expect(camOf("a", 3.999).stretch!).toBeGreaterThan(2.4);
+    expect(camOf("a", 3.999).shift![0]).toBeCloseTo(-0.6, 1);
+    expect(camOf("a", 3.95).shift![0]).toBeLessThan(camOf("a", 3.9).shift![0]);
+    // comes in from the right, wide, then springs past its place to the left before settling
+    expect(camOf("b", 4).shift![0]).toBeCloseTo(0.6);
+    expect(camOf("b", 4).stretch).toBeCloseTo(2.5);
+    const xs = [4.05, 4.1, 4.13, 4.16, 4.19].map((t) => camOf("b", t).shift![0]);
+    expect(Math.min(...xs)).toBeLessThan(-0.01);
+    expect(Math.abs(camOf("b", 4.1999).shift![0])).toBeLessThan(0.001);
+    expect(camOf("b", 4.1999).stretch).toBeCloseTo(1, 3);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

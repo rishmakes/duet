@@ -33,6 +33,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   glitch: "RGB Split Glitch",
   flicker: "Film Flicker",
   "split-panels": "Split Panels",
+  elastic: "Elastic Stretch",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -357,6 +358,30 @@ function flickerAt(p: number, len: number): Straight {
   };
 }
 
+/** How far an elastic stretch pulls each clip to the side at the cut, as a share of the width, and how much wider it gets. */
+const ELASTIC_PULL = 0.6;
+const ELASTIC_STRETCH = 1.5;
+/** How far past its place the clip coming in springs before it settles, as a share of the pull. */
+const ELASTIC_BOUNCE = 1.7;
+
+/** Quick at first, a little past the end, then back: the snap of something elastic letting go. */
+const springOut = (q: number) => 1 + (ELASTIC_BOUNCE + 1) * (q - 1) ** 3 + ELASTIC_BOUNCE * (q - 1) ** 2;
+
+/**
+ * In an elastic stretch, how a clip looks `p` of the way (0 to 1) through the transition: a straight cut in the
+ * middle. The clip going out is pulled off to the left, stretching wider faster and faster, and the clip coming in
+ * snaps in from the right, wide at first, springing a touch past its place and back as it shrinks to its own shape.
+ */
+function elasticAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  if (role === "out") {
+    const q = clamp01(p * 2) ** 3;
+    const speed = (3 * clamp01(p * 2) ** 2 * 2 * ELASTIC_PULL) / len;
+    return { scale: 1, blur: 0, shift: [-ELASTIC_PULL * q, 0], smear: [-speed * SHUTTER, 0], stretch: 1 + ELASTIC_STRETCH * q };
+  }
+  const q = clamp01(p * 2 - 1);
+  return { scale: 1, blur: 0, shift: [ELASTIC_PULL * (1 - springOut(q)), 0], stretch: 1 + ELASTIC_STRETCH * (1 - q) ** 3 };
+}
+
 /** How wide a directional blur's streak is at the cut, as a share of the box's width. */
 const STREAK = 0.25;
 
@@ -474,6 +499,7 @@ const STRAIGHT: Partial<Record<CutMoveKind, (role: "out" | "in", p: number, len:
   },
   "light-sweep": (_, p) => sweepAt(p),
   flicker: (_, p, len) => flickerAt(p, len),
+  elastic: (role, p, len) => ({ camera: elasticAt(role, p, len) }),
 };
 
 /**

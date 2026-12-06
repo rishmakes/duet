@@ -81,7 +81,7 @@ export interface Wash {
   band?: { at: number; width: number };
 }
 
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker", "split-panels"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker", "split-panels", "elastic"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
@@ -310,13 +310,14 @@ export interface El {
    * height (right and down), and `smear` is how far that slide moves while one picture is taken, back toward
    * where it came from. `turn` turns the picture around its middle, in degrees clockwise, and `spin` is how far
    * that turn moves while one picture is taken, back the way it came. `warp` bends the picture like a fisheye
-   * lens: 0 is flat, and more pushes its edges further out, the corners most. `wave` ripples it like water:
+   * lens: 0 is flat, and more pushes its edges further out, the corners most. `stretch` pulls it wider from its
+   * middle (1 is as it is, 2 twice as wide). `wave` ripples it like water:
    * `amount` is how far, as a share of the box, and `phase` moves the ripples along. `glitch` breaks the picture
    * up like a bad signal: from 0 (none) to 1, it tears it into sideways-shifted slices and pulls its red and blue
    * apart, in a pattern picked by `seed`. With `clear`, the box is see-through past the picture instead of mirrored, for a move
    * where the other clip shows there.
    */
-  camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; warp?: number; wave?: { amount: number; phase: number }; glitch?: { amount: number; seed: number }; clear?: boolean };
+  camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; warp?: number; stretch?: number; wave?: { amount: number; phase: number }; glitch?: { amount: number; seed: number }; clear?: boolean };
   /**
    * Never saved: set only on the design as it looks at one moment, while a luma fade shows a clip only where its
    * picture is brighter than `at` (0 is black, 1 is white), fading over `soft` to each side, so it goes or comes
