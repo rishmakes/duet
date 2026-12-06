@@ -32,14 +32,15 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "wave-warp": "Wave Warp",
   glitch: "RGB Split Glitch",
   flicker: "Film Flicker",
+  "split-panels": "Split Panels",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
-export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "wave-warp";
+export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "wave-warp";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
-const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, flicker: 0.3, "luma-fade": 1, "gradient-wipe": 1, "wave-warp": 0.7 };
+const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, flicker: 0.3, "luma-fade": 1, "gradient-wipe": 1, "split-panels": 0.8, "wave-warp": 0.7 };
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
 export const usualSeconds = (kind: CutMoveKind): number => USUAL_SECONDS[kind] ?? (kind in STRAIGHT ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
@@ -398,17 +399,21 @@ function sweepAt(p: number): { wash: Wash; lift: number } {
 
 /** How soft the edge of a luma fade or a gradient wipe is, in brightness or in shares of the width, to each side. */
 const LUMA_SOFT = 0.15;
+/** How soft the edges of split panels are: nearly crisp, as panels are cut, not faded. */
+const PANEL_SOFT = 0.01;
 
 /**
  * In a luma fade, the brightness above which the clip in front shows, `p` of the way (0 to 1) through the
  * transition. Going out, its darkest parts go first and its brightest last; coming in, its brightest parts come
  * first and its darkest last. A gradient wipe goes the same way across the clip instead, with a soft edge
- * moving from left to right: the clip going out goes from its left edge, and the clip coming in comes from its left.
+ * moving from left to right, and split panels in three upright panels, left first, each from the bottom up, with
+ * crisp edges. A clip going out goes in the same order as a clip coming in would come.
  */
-function revealAt(role: "out" | "in", p: number, across: boolean): NonNullable<El["reveal"]> {
+function revealAt(role: "out" | "in", p: number, by?: "across" | "panels"): NonNullable<El["reveal"]> {
+  const soft = by === "panels" ? PANEL_SOFT : LUMA_SOFT;
   const k = smooth(p);
-  const at = role === "out" ? -LUMA_SOFT + (1 + 2 * LUMA_SOFT) * k : 1 + LUMA_SOFT - (1 + 2 * LUMA_SOFT) * k;
-  return { at, soft: LUMA_SOFT, ...(across ? { along: role === "out" ? 1 : -1 } : {}) };
+  const at = role === "out" ? -soft + (1 + 2 * soft) * k : 1 + soft - (1 + 2 * soft) * k;
+  return { at, soft, ...(by ? { by, flip: role === "out" } : {}) };
 }
 
 /** How far a smooth spin turns the pictures in all, in degrees: each clip a quarter turn on its side of the cut. */
@@ -510,9 +515,10 @@ export function cutLookAt(
       const w = waveAt(p.role, p.front, clamp01((t - p.from) / len));
       camera = w.camera;
       show *= w.show;
-    } else if (p.kind === "luma-fade" || p.kind === "gradient-wipe") {
+    } else if (p.kind === "luma-fade" || p.kind === "gradient-wipe" || p.kind === "split-panels") {
       // only the clip in front goes or comes, by its brightness or across it; the one behind stays whole, as in a dissolve
-      if (p.front) reveal = revealAt(p.role, clamp01((t - p.from) / len), p.kind === "gradient-wipe");
+      const by = p.kind === "gradient-wipe" ? "across" : p.kind === "split-panels" ? "panels" : undefined;
+      if (p.front) reveal = revealAt(p.role, clamp01((t - p.from) / len), by);
     } else if (p.kind === "push") {
       // both clips show for the whole push, side by side
       camera = pushAt(p.role, clamp01((t - p.from) / len), len);

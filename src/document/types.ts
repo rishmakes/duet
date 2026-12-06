@@ -81,7 +81,7 @@ export interface Wash {
   band?: { at: number; width: number };
 }
 
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker", "split-panels"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
@@ -320,10 +320,11 @@ export interface El {
   /**
    * Never saved: set only on the design as it looks at one moment, while a luma fade shows a clip only where its
    * picture is brighter than `at` (0 is black, 1 is white), fading over `soft` to each side, so it goes or comes
-   * by its brightness instead of all at once. With `along`, a gradient wipe measures across the clip instead of
-   * by brightness: 1 counts from 0 at the left edge to 1 at the right, -1 from 1 at the left to 0 at the right.
+   * by its brightness instead of all at once. With `by`, it measures by place instead of brightness, counting
+   * what comes first as 1: "across" from the left edge (a gradient wipe), "panels" three upright panels, the left
+   * one first, each from the bottom up. `flip` turns the count round, for a clip that goes in that order.
    */
-  reveal?: { at: number; soft: number; along?: 1 | -1 };
+  reveal?: { at: number; soft: number; by?: "across" | "panels"; flip?: boolean };
   childIds: string[];
 }
 

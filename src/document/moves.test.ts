@@ -410,11 +410,13 @@ describe("transitions at a cut", () => {
     expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.5, end: 10 });
     const r = at(d, 4).elements.b.reveal!;
     // counted from 1 at the left edge, so the left shows first, and halfway across in the middle of the wipe
-    expect(r.along).toBe(-1);
+    expect(r.by).toBe("across");
+    expect(r.flip).toBe(false);
+    expect(at(d, 4).elements.b.reveal!.soft).toBeCloseTo(0.15);
     expect(r.at).toBeCloseTo(0.5);
     const luma = runCommand(scene(), "set_transition", { ids: ["b"], kind: "luma-fade" });
     for (const t of [3.6, 4, 4.4]) expect(at(d, t).elements.b.reveal!.at).toBeCloseTo(at(luma, t).elements.b.reveal!.at, 9);
-    expect(at(luma, 4).elements.b.reveal!.along).toBeUndefined();
+    expect(at(luma, 4).elements.b.reveal!.by).toBeUndefined();
     expect(at(d, 4).elements.a.reveal).toBeUndefined();
   });
 
@@ -498,6 +500,17 @@ describe("transitions at a cut", () => {
         expect(b.camera ?? b.wash ?? b.grade).toBeDefined();
       }
     }
+  });
+
+  it("split panels bring the next clip in as crisp panels, timed like the other wipes", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "split-panels" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "split-panels", seconds: 0.8 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.6, end: 10 });
+    const r = at(d, 4).elements.b.reveal!;
+    expect(r).toEqual({ at: expect.closeTo(0.5), soft: 0.01, by: "panels", flip: false });
+    expect(at(d, 3.6001).elements.b.reveal!.at).toBeGreaterThan(1);
+    expect(at(d, 4.3999).elements.b.reveal!.at).toBeLessThan(0);
+    expect(at(d, 4).elements.a.reveal).toBeUndefined();
   });
 
   it("the mix of a moment is never saved", () => {

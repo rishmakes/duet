@@ -274,7 +274,8 @@ uniform vec2 wave;
 uniform vec2 glitch;
 uniform bool clear;
 uniform vec2 reveal;
-uniform float along;
+uniform int by;
+uniform bool flip;
 in vec2 uv;
 out vec4 color;
 vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
@@ -315,8 +316,11 @@ void main() {
   }
   color = sum.a > 0.0 ? vec4(sum.rgb / sum.a, sum.a / float(TAPS)) : vec4(0.0);
   // a luma fade shows only what is brighter than reveal.x, fading over reveal.y (no fade when reveal.y is 0);
-  // a gradient wipe measures across the picture instead
-  float v = along > 0.5 ? uv.x : along < -0.5 ? 1.0 - uv.x : dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+  // a gradient wipe counts across the picture instead, 1 at the left, and split panels count up three upright
+  // panels, 1 at the bottom of the left one (up is plus here); flip counts the other way round
+  float panel = min(floor(uv.x * 3.0), 2.0);
+  float v = by == 1 ? 1.0 - uv.x : by == 2 ? (1.0 - uv.y) * 0.65 + (1.0 - panel / 2.0) * 0.35 : dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+  if (flip) v = 1.0 - v;
   if (reveal.y > 0.0) color.a *= smoothstep(reveal.x - reveal.y, reveal.x + reveal.y, v);
 }`
 
@@ -811,7 +815,7 @@ export function mixInLight(a: HTMLCanvasElement, b: HTMLCanvasElement, wa: numbe
 
 /**
  * A picture moved by a quick camera move (see `El.camera`), its edges mirrored, at the same size, and shown only
- * where it is bright enough for a luma fade, or past the edge of a gradient wipe (`El.reveal`). Null when this computer cannot do it, so the caller
+ * where it is bright enough for a luma fade, or past the edge of a wipe (`El.reveal`). Null when this computer cannot do it, so the caller
  * moves it without the blur.
  */
 export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camera"]>, reveal?: El["reveal"]): HTMLCanvasElement | null {
@@ -839,7 +843,8 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform2f(g.getUniformLocation(progCamera, "glitch"), cam.glitch?.amount ?? 0, cam.glitch?.seed ?? 0);
     g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
     g.uniform2f(g.getUniformLocation(progCamera, "reveal"), reveal?.at ?? 0, reveal?.soft ?? 0);
-    g.uniform1f(g.getUniformLocation(progCamera, "along"), reveal?.along ?? 0);
+    g.uniform1i(g.getUniformLocation(progCamera, "by"), reveal?.by === "across" ? 1 : reveal?.by === "panels" ? 2 : 0);
+    g.uniform1i(g.getUniformLocation(progCamera, "flip"), reveal?.flip ? 1 : 0);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     return sheet;

@@ -346,7 +346,7 @@ function movedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el:
   const th = fit.height * scale;
   p.setTransform(1, 0, 0, 1, 0, 0);
   p.clearRect(0, 0, plain.width, plain.height);
-  // a luma fade or gradient wipe without the graphics chip fades the whole picture, about as far as it has got
+  // a luma fade or a wipe without the graphics chip fades the whole picture, about as far as it has got
   p.globalAlpha = el.reveal ? Math.min(1, Math.max(0, 1 - el.reveal.at)) : 1;
   // the picture in the middle, and mirrored copies of it all round for where a small or slid picture leaves the
   // box empty, unless the box is to be see-through there
