@@ -257,7 +257,7 @@ void main() {
 // A quick camera move: the picture `scale` times as big around its middle and slid by `shift` (shares of the
 // picture, right and down), smeared during one picture back along the way it moved: the zoom down to
 // `scale * (1 - blur)` (outward when blur is below 0), the slide back by `smear`. The edges are mirrored past
-// the picture, so a move never shows black
+// the picture, so a move never shows black, or see-through with `clear` where another clip shows there
 const FRAG_CAMERA = `#version 300 es
 precision highp float;
 uniform sampler2D src;
@@ -265,6 +265,7 @@ uniform float scale;
 uniform float blur;
 uniform vec2 shift;
 uniform vec2 smear;
+uniform bool clear;
 in vec2 uv;
 out vec4 color;
 vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
@@ -276,9 +277,13 @@ void main() {
     float s = scale * (1.0 - blur * k);
     // the picture is drawn upside down here, so down is minus
     vec2 o = (shift - smear * k) * vec2(1.0, -1.0);
-    sum += texture(src, mirrored(0.5 + (uv - 0.5 - o) / s));
+    vec2 at = 0.5 + (uv - 0.5 - o) / s;
+    bool out_ = any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)));
+    vec4 c = clear && out_ ? vec4(0.0) : texture(src, mirrored(at));
+    // added up by its light, so a streak into see-through fades out without going dark
+    sum += vec4(c.rgb * c.a, c.a);
   }
-  color = sum / float(TAPS);
+  color = sum.a > 0.0 ? vec4(sum.rgb / sum.a, sum.a / float(TAPS)) : vec4(0.0);
 }`
 
 let gl: WebGL2RenderingContext | null | undefined;
@@ -791,6 +796,7 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "blur"), cam.blur);
     g.uniform2f(g.getUniformLocation(progCamera, "shift"), ...(cam.shift ?? [0, 0]));
     g.uniform2f(g.getUniformLocation(progCamera, "smear"), ...(cam.smear ?? [0, 0]));
+    g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     return sheet;

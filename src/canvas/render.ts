@@ -345,9 +345,11 @@ function movedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el:
   const th = fit.height * scale;
   p.setTransform(1, 0, 0, 1, 0, 0);
   p.clearRect(0, 0, plain.width, plain.height);
-  // the picture in the middle, and mirrored copies of it all round for where a small or slid picture leaves the box empty
-  for (let i = -1; i <= 1; i++) {
-    for (let j = -1; j <= 1; j++) {
+  // the picture in the middle, and mirrored copies of it all round for where a small or slid picture leaves the
+  // box empty, unless the box is to be see-through there
+  const round = cam.clear ? 0 : 1;
+  for (let i = -round; i <= round; i++) {
+    for (let j = -round; j <= round; j++) {
       // a flipped copy is drawn from its far side, so it starts one picture further along
       p.setTransform(i ? -1 : 1, 0, 0, j ? -1 : 1, (plain.width - tw) / 2 + sx * plain.width + (i + (i ? 1 : 0)) * tw, (plain.height - th) / 2 + sy * plain.height + (j + (j ? 1 : 0)) * th);
       p.drawImage(fit, 0, 0, tw, th);

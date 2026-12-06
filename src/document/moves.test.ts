@@ -249,6 +249,30 @@ describe("transitions at a cut", () => {
     for (const t of [3.9, 4, 4.1]) expect(at(d, t).elements.b.opacity).toBe(1);
   });
 
+  it("a push slides both clips left together, side by side, the next one pushing the first away", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "push" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "push", seconds: 0.5 });
+    // both clips show for the whole push, from the footage past each end of the cut
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4.25 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.75, end: 10 });
+    const camOf = (id: string, t: number) => at(d, t).elements[id]!.camera!;
+    for (const t of [3.76, 3.9, 4, 4.1, 4.24]) {
+      const a = camOf("a", t);
+      const b = camOf("b", t);
+      // always exactly one width apart, see-through past each picture, so the two make one strip
+      expect(b.shift![0] - a.shift![0]).toBeCloseTo(1, 6);
+      expect(a.clear && b.clear).toBe(true);
+      expect(a.smear).toEqual(b.smear);
+    }
+    expect(camOf("a", 3.751).shift![0]).toBeCloseTo(0, 3);
+    expect(camOf("a", 4).shift![0]).toBeCloseTo(-0.5, 6);
+    expect(camOf("b", 4.249).shift![0]).toBeCloseTo(0, 3);
+    // quickest, and most streaked, with the seam in the middle
+    expect(camOf("a", 4).smear![0]).toBeLessThan(camOf("a", 3.85).smear![0]);
+    expect(camOf("a", 4).smear![0]).toBeLessThan(camOf("a", 4.15).smear![0]);
+    expect(at(d, 4.25).elements.b.camera).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

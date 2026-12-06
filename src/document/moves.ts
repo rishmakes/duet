@@ -20,10 +20,11 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "zoom-in": "Smooth Zoom In",
   "zoom-out": "Smooth Zoom Out",
   "whip-pan": "Whip Pan",
+  push: "Push",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
-export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add";
+export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
@@ -227,6 +228,17 @@ function zoomAt(dir: 1 | -1, role: "out" | "in", p: number, len: number): NonNul
   return { scale: Math.exp(k), blur: 1 - Math.exp(-dir * speed * SHUTTER) };
 }
 
+/**
+ * In a push, where a clip's picture has slid to, and how much it streaks, `p` of the way (0 to 1) through the
+ * transition. The two clips sit side by side and slide left together by one width, slow at both ends and
+ * quickest as the seam between them crosses the middle, so the clip coming in pushes the one going out away.
+ */
+function pushAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  const x = -smooth(p) + (role === "in" ? 1 : 0);
+  const speed = (6 * p * (1 - p)) / len;
+  return { scale: 1, blur: 0, shift: [x, 0], smear: [-speed * SHUTTER, 0], clear: true };
+}
+
 /** How far a whip pan slides the pictures in all, in widths of the box: each clip slides one width on its side of the cut. */
 const PAN_TRAVEL = 2;
 
@@ -266,6 +278,9 @@ export function cutLookAt(
       // a move cuts in the middle, so each clip moves only on its own side of the cut
       const k = (t - p.from) / len;
       if (p.role === "out" ? k < 0.5 : k >= 0.5) camera = p.kind === "whip-pan" ? panAt(p.role, k, len) : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
+    } else if (p.kind === "push") {
+      // both clips show for the whole push, side by side
+      camera = pushAt(p.role, clamp01((t - p.from) / len), len);
     } else if (p.kind === "dissolve") {
       // only the clip in front fades; the one behind stays whole, so the picture never dims in the middle
       const k = smooth(clamp01((t - p.from) / len));
