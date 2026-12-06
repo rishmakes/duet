@@ -364,6 +364,26 @@ describe("transitions at a cut", () => {
     expect(d.elements.b.grade!.exposure).toBe(1);
   });
 
+  it("a light sweep carries a soft band of light across both clips, brightest over the cut", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "light-sweep" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "light-sweep", seconds: 0.5 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
+    const washOf = (id: string, t: number) => at(d, t).elements[id]?.wash;
+    expect(washOf("b", 3.9)).toBeUndefined();
+    // the band crosses from the top left to the bottom right without stopping
+    const marks = [["a", 3.8], ["a", 3.9], ["a", 3.999], ["b", 4], ["b", 4.1], ["b", 4.2]] as const;
+    const ats = marks.map(([id, t]) => washOf(id, t)!.band!.at);
+    for (let i = 1; i < ats.length; i++) expect(ats[i]).toBeGreaterThanOrEqual(ats[i - 1]);
+    expect(washOf("a", 3.751)!.band!.at).toBeLessThan(0);
+    expect(washOf("b", 4.249)!.band!.at).toBeGreaterThan(1);
+    // over the middle, and at its brightest, on the cut, where the whole picture is brighter too
+    expect(washOf("b", 4)!.band!.at).toBeCloseTo(0.5);
+    expect(washOf("b", 4)!.amount).toBeCloseTo(0.9);
+    expect(washOf("b", 4)!.amount).toBeGreaterThan(washOf("b", 4.15)!.amount);
+    expect(at(d, 4).elements.b.grade!.exposure).toBeCloseTo(1);
+    expect(washOf("b", 4.25)).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

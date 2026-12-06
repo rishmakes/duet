@@ -1,6 +1,6 @@
 import { fileTimeAt, spanOf } from "./time";
 import { trackRows } from "./tracks";
-import type { CutMove, CutMoveKind, Doc, El } from "./types";
+import type { CutMove, CutMoveKind, Doc, El, Wash } from "./types";
 
 /**
  * Transitions at cuts. A transition belongs to the clip coming in: it says how the picture changes from the
@@ -25,6 +25,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "crash-zoom": "Crash Zoom",
   "blur-cut": "Directional Blur",
   flash: "Exposure Flash",
+  "light-sweep": "Light Sweep",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -295,6 +296,22 @@ function flashAt(role: "out" | "in", p: number): number {
   return FLASH_STOPS * (role === "out" ? clamp01(p * 2) ** 3 : (1 - clamp01(p * 2 - 1)) ** 2);
 }
 
+/** How wide a light sweep's band of light is, fading out to each side, as a share of the way across the clip. */
+const SWEEP_WIDTH = 0.35;
+/** How much a light sweep's band whitens the picture, and how many stops it brightens all of it, at the cut. */
+const SWEEP_PEAK = 0.9;
+const SWEEP_STOPS = 1;
+
+/**
+ * In a light sweep, the band of light over a clip and how much it brightens the whole picture, `p` of the way
+ * (0 to 1) through the transition. A soft band of white light crosses from the top left corner to the bottom right,
+ * brightest as it crosses the middle, where the straight cut hides under it.
+ */
+function sweepAt(p: number): { wash: Wash; lift: number } {
+  const glow = Math.sin(Math.PI * p);
+  return { wash: { color: "#ffffff", amount: SWEEP_PEAK * glow, band: { at: -SWEEP_WIDTH + (1 + 2 * SWEEP_WIDTH) * smooth(p), width: SWEEP_WIDTH } }, lift: SWEEP_STOPS * glow };
+}
+
 /** How far a smooth spin turns the pictures in all, in degrees: each clip a quarter turn on its side of the cut. */
 const SPIN_TURN = 180;
 /** How much bigger a smooth spin makes the pictures at the cut, so the turned corners show less of the mirrored edges. */
@@ -336,12 +353,12 @@ export function cutLookAt(
   el: El,
   scene: El,
   t: number,
-): { show: number; wash?: { color: string; amount: number }; mix?: NonNullable<El["mix"]>; camera?: NonNullable<El["camera"]>; lift?: number } | null {
+): { show: number; wash?: Wash; mix?: NonNullable<El["mix"]>; camera?: NonNullable<El["camera"]>; lift?: number } | null {
   if (el.type !== "video") return null;
   const s = planOf(doc, scene).get(el.id);
   if (!s) return null;
   let show = 1;
-  let wash: { color: string; amount: number } | undefined;
+  let wash: Wash | undefined;
   let mix: El["mix"];
   let camera: El["camera"];
   let lift = 0;
@@ -370,6 +387,13 @@ export function cutLookAt(
         // the brightest moments burn right through to white, as a dip to white covers a clip
         const amount = (stops / FLASH_STOPS) ** 4;
         if (amount > (wash?.amount ?? 0)) wash = { color: "#ffffff", amount };
+      }
+    } else if (p.kind === "light-sweep") {
+      const k = (t - p.from) / len;
+      if (p.role === "out" ? k < 0.5 : k >= 0.5) {
+        const s = sweepAt(k);
+        lift += s.lift;
+        wash = s.wash;
       }
     } else if (p.kind === "push") {
       // both clips show for the whole push, side by side

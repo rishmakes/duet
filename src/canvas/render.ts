@@ -407,9 +407,20 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
   }
   // a dip to a colour at a cut covers the clip with that colour
   if (el.wash && el.wash.amount > 0) {
-    ctx.globalAlpha *= Math.min(1, el.wash.amount);
+    const { amount, color, band } = el.wash;
+    ctx.globalAlpha *= Math.min(1, amount);
     ctx.globalCompositeOperation = "source-over";
-    ctx.fillStyle = el.wash.color;
+    if (band) {
+      // a soft band from the top left corner toward the bottom right: the colour in its middle, fading to nothing at each side
+      const along = (u: number) => [x + u * el.width, y + u * el.height] as const;
+      const g = ctx.createLinearGradient(...along(band.at - band.width), ...along(band.at + band.width));
+      // the same colour, see-through, so the fade does not pass through grey (a wash colour is always #rrggbb)
+      const clear = `${color}00`;
+      g.addColorStop(0, clear);
+      g.addColorStop(0.5, color);
+      g.addColorStop(1, clear);
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = color;
     ctx.fillRect(x, y, el.width, el.height);
   }
   ctx.restore();

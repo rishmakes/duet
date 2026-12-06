@@ -74,7 +74,14 @@ export interface Key {
 }
 
 /** The ready-made ways the picture can change at a cut. A plain cut has none. */
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash"] as const;
+/** A colour over a clip in a transition: see `El.wash`. */
+export interface Wash {
+  color: string;
+  amount: number;
+  band?: { at: number; width: number };
+}
+
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
@@ -281,8 +288,13 @@ export interface El {
   speed: number;
   /** A video clip only: how the picture changes from the clip that ends where this one starts, on the same track. Left out for a plain cut. */
   cutIn?: CutMove;
-  /** Never saved: set only on the design as it looks at one moment, while a dip covers a clip with a colour, from 0 (none) to 1 (all colour). */
-  wash?: { color: string; amount: number };
+  /**
+   * Never saved: set only on the design as it looks at one moment, while a transition covers a clip with a colour,
+   * from 0 (none) to 1 (all colour). With `band`, only a soft band across the clip is covered, from its top left
+   * corner to its bottom right: `at` is where the middle of the band is along that way (0 is the top left corner,
+   * 1 the bottom right), and `width` how far it fades out to each side.
+   */
+  wash?: Wash;
   /**
    * Never saved: set only on the design as it looks at one moment, on the clip in front while a transition mixes
    * it with the clip behind (`with`). Both pictures are added together, the one behind at `other` and this one at
