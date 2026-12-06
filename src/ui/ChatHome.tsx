@@ -10,6 +10,7 @@ import { closeTask, readyToLeave } from "../ai/agent";
 import { AGENTS, showThread, useChat } from "../ai/chat";
 import { agentColour } from "../ai/colours";
 import Icon from "./Icons";
+import { useOnScreen } from "./useOnScreen";
 import { getLayout, setLayout, useLayout } from "./layout";
 import { askToFindProject, takeFindProject } from "./findProject";
 import { useAiSign } from "../ai/activity";
@@ -416,8 +417,9 @@ export function ProjectMenu({ at, onDone, onRename }: { at: { x: number; y: numb
       window.removeEventListener("blur", onDone);
     };
   }, [onDone]);
+  const place = useOnScreen<HTMLDivElement>(at.x, at.y);
   return (
-    <div className="chathome-menu" style={{ left: at.x, top: at.y }} onPointerDown={(e) => e.stopPropagation()}>
+    <div className="chathome-menu" ref={place.ref} style={place.style} onPointerDown={(e) => e.stopPropagation()}>
       <div
         onClick={() => {
           void revealItemInDir(at.r.path);
