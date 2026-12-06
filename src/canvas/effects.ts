@@ -270,6 +270,7 @@ uniform float turn;
 uniform float spin;
 uniform float aspect;
 uniform bool clear;
+uniform vec2 reveal;
 in vec2 uv;
 out vec4 color;
 vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
@@ -292,6 +293,8 @@ void main() {
     sum += vec4(c.rgb * c.a, c.a);
   }
   color = sum.a > 0.0 ? vec4(sum.rgb / sum.a, sum.a / float(TAPS)) : vec4(0.0);
+  // a luma fade shows only what is brighter than reveal.x, fading over reveal.y (no fade when reveal.y is 0)
+  if (reveal.y > 0.0) color.a *= smoothstep(reveal.x - reveal.y, reveal.x + reveal.y, dot(color.rgb, vec3(0.2126, 0.7152, 0.0722)));
 }`
 
 let gl: WebGL2RenderingContext | null | undefined;
@@ -784,10 +787,11 @@ export function mixInLight(a: HTMLCanvasElement, b: HTMLCanvasElement, wa: numbe
 }
 
 /**
- * A picture moved by a quick camera move (see `El.camera`), its edges mirrored, at the same size. Null when this
- * computer cannot do it, so the caller moves it without the blur.
+ * A picture moved by a quick camera move (see `El.camera`), its edges mirrored, at the same size, and shown only
+ * where it is bright enough for a luma fade (`El.reveal`). Null when this computer cannot do it, so the caller
+ * moves it without the blur.
  */
-export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camera"]>): HTMLCanvasElement | null {
+export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camera"]>, reveal?: El["reveal"]): HTMLCanvasElement | null {
   const g = initContext();
   if (!g) return null;
   try {
@@ -808,6 +812,7 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "spin"), cam.spin ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "aspect"), pic.width / pic.height);
     g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
+    g.uniform2f(g.getUniformLocation(progCamera, "reveal"), reveal?.at ?? 0, reveal?.soft ?? 0);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     return sheet;

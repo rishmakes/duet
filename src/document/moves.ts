@@ -26,16 +26,19 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "blur-cut": "Directional Blur",
   flash: "Exposure Flash",
   "light-sweep": "Light Sweep",
+  "luma-fade": "Luma Fade",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
-export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push";
+export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
 const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan" || kind === "spin" || kind === "crash-zoom" || kind === "blur-cut";
+/** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
+const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { flash: 0.4, "luma-fade": 1 };
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
-export const usualSeconds = (kind: CutMoveKind): number => (cameraMove(kind) || kind === "flash" ? 0.4 : CUT_MOVE_SECONDS);
+export const usualSeconds = (kind: CutMoveKind): number => USUAL_SECONDS[kind] ?? (cameraMove(kind) ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
 export const CUT_MOVE_MAX = 2;
 
@@ -312,6 +315,20 @@ function sweepAt(p: number): { wash: Wash; lift: number } {
   return { wash: { color: "#ffffff", amount: SWEEP_PEAK * glow, band: { at: -SWEEP_WIDTH + (1 + 2 * SWEEP_WIDTH) * smooth(p), width: SWEEP_WIDTH } }, lift: SWEEP_STOPS * glow };
 }
 
+/** How soft the edge of a luma fade is, in brightness to each side. */
+const LUMA_SOFT = 0.15;
+
+/**
+ * In a luma fade, the brightness above which the clip in front shows, `p` of the way (0 to 1) through the
+ * transition. Going out, its darkest parts go first and its brightest last; coming in, its brightest parts come
+ * first and its darkest last.
+ */
+function revealAt(role: "out" | "in", p: number): NonNullable<El["reveal"]> {
+  const k = smooth(p);
+  const at = role === "out" ? -LUMA_SOFT + (1 + 2 * LUMA_SOFT) * k : 1 + LUMA_SOFT - (1 + 2 * LUMA_SOFT) * k;
+  return { at, soft: LUMA_SOFT };
+}
+
 /** How far a smooth spin turns the pictures in all, in degrees: each clip a quarter turn on its side of the cut. */
 const SPIN_TURN = 180;
 /** How much bigger a smooth spin makes the pictures at the cut, so the turned corners show less of the mirrored edges. */
@@ -346,14 +363,14 @@ function panAt(role: "out" | "in", p: number, len: number): NonNullable<El["came
 /**
  * How a clip looks at one moment because of its transitions: how much of it shows (1 is all), how much a dip
  * covers it with colour, on the clip in front, how it mixes with the clip behind, how a move shifts its
- * picture, and how many stops a flash brightens it (`lift`). Null when no transition touches it then.
+ * picture, which parts of it a luma fade shows, and how many stops a flash brightens it (`lift`). Null when no transition touches it then.
  */
 export function cutLookAt(
   doc: Doc,
   el: El,
   scene: El,
   t: number,
-): { show: number; wash?: Wash; mix?: NonNullable<El["mix"]>; camera?: NonNullable<El["camera"]>; lift?: number } | null {
+): { show: number; wash?: Wash; mix?: NonNullable<El["mix"]>; camera?: NonNullable<El["camera"]>; reveal?: NonNullable<El["reveal"]>; lift?: number } | null {
   if (el.type !== "video") return null;
   const s = planOf(doc, scene).get(el.id);
   if (!s) return null;
@@ -362,6 +379,7 @@ export function cutLookAt(
   let mix: El["mix"];
   let camera: El["camera"];
   let lift = 0;
+  let reveal: El["reveal"];
   for (const p of s.parts) {
     if (t < p.from || t >= p.to) continue;
     const len = p.to - p.from;
@@ -388,6 +406,9 @@ export function cutLookAt(
         const amount = (stops / FLASH_STOPS) ** 4;
         if (amount > (wash?.amount ?? 0)) wash = { color: "#ffffff", amount };
       }
+    } else if (p.kind === "luma-fade") {
+      // only the clip in front fades, by its brightness; the one behind stays whole, as in a dissolve
+      if (p.front) reveal = revealAt(p.role, clamp01((t - p.from) / len));
     } else if (p.kind === "light-sweep") {
       const k = (t - p.from) / len;
       if (p.role === "out" ? k < 0.5 : k >= 0.5) {
@@ -418,7 +439,7 @@ export function cutLookAt(
       if (amount > (wash?.amount ?? 0)) wash = { color: p.kind === "dip-white" ? "#ffffff" : "#000000", amount };
     }
   }
-  return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}), ...(camera ? { camera } : {}), ...(lift ? { lift } : {}) };
+  return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}), ...(camera ? { camera } : {}), ...(reveal ? { reveal } : {}), ...(lift ? { lift } : {}) };
 }
 
 /**

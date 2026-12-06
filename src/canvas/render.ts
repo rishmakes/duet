@@ -319,12 +319,13 @@ let cameraSheets: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
 const SHEET_SIDE = 4096;
 
 /**
- * A clip's picture moved inside its box for a camera move at a cut (`el.camera`), at the size it shows on screen.
+ * A clip's picture moved inside its box for a camera move at a cut (`el.camera`), or partly shown for a luma fade
+ * (`el.reveal`), at the size it shows on screen.
  * The picture is first fitted to the box as it always is (`w` by `h`, in the middle), then moved with its blur by
  * the graphics chip. Where that cannot be done it is moved without the blur, the edges still mirrored, never black.
  */
 function movedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el: El, w: number, h: number): HTMLCanvasElement | null {
-  const cam = el.camera!;
+  const cam = el.camera ?? { scale: 1, blur: 0 };
   const { scale } = cam;
   const [sx, sy] = cam.shift ?? [0, 0];
   const m = ctx.getTransform();
@@ -336,7 +337,7 @@ function movedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el:
   g.setTransform(k, 0, 0, k, 0, 0);
   g.clearRect(0, 0, el.width, el.height);
   g.drawImage(frame, (el.width - w) / 2, (el.height - h) / 2, w, h);
-  const done = cameraPicture(fit, cam);
+  const done = cameraPicture(fit, cam, el.reveal);
   if (done) return done;
   const plain = sizedSheet(sheets[1], fit.width, fit.height);
   const p = plain.getContext("2d");
@@ -345,6 +346,8 @@ function movedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el:
   const th = fit.height * scale;
   p.setTransform(1, 0, 0, 1, 0, 0);
   p.clearRect(0, 0, plain.width, plain.height);
+  // a luma fade without the graphics chip fades the whole picture, about as far as the brightness has got
+  p.globalAlpha = el.reveal ? Math.min(1, Math.max(0, 1 - el.reveal.at)) : 1;
   // the picture in the middle, and mirrored copies of it all round for where a small or slid picture leaves the
   // box empty, unless the box is to be see-through there
   const round = cam.clear ? 0 : 1;
@@ -361,6 +364,7 @@ function movedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el:
     }
   }
   p.setTransform(1, 0, 0, 1, 0, 0);
+  p.globalAlpha = 1;
   return plain;
 }
 
@@ -387,7 +391,7 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
       const h = ph * k;
       const frame = coloured(pic, el, null);
       // a camera move at a cut moves the picture inside the box, so it comes already fitted to the box
-      const zoomed = el.camera ? movedFrame(ctx, frame, el, w, h) : null;
+      const zoomed = el.camera || el.reveal ? movedFrame(ctx, frame, el, w, h) : null;
       const [px, py, pw2, ph2] = zoomed ? [0, 0, el.width, el.height] : [(el.width - w) / 2, (el.height - h) / 2, w, h];
       if (ctx.globalCompositeOperation === "source-over") {
         ctx.drawImage(zoomed ?? frame, x + px, y + py, pw2, ph2);

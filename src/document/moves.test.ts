@@ -384,6 +384,26 @@ describe("transitions at a cut", () => {
     expect(washOf("b", 4.25)).toBeUndefined();
   });
 
+  it("a luma fade brings the next clip in by its brightness, brightest parts first, over the first clip", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "luma-fade" });
+    // a new one lasts a second, and like a dissolve both clips show for all of it
+    expect(d.elements.b.cutIn).toEqual({ kind: "luma-fade", seconds: 1 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4.5 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.5, end: 10 });
+    const revealOf = (id: string, t: number) => at(d, t).elements[id]?.reveal;
+    // the clip behind stays whole
+    for (const t of [3.6, 4, 4.4]) expect(revealOf("a", t)).toBeUndefined();
+    // at the start nothing of the next clip shows, not even white; at the end all of it, even black
+    expect(revealOf("b", 3.5001)!.at).toBeGreaterThan(1 + 0.15 - 0.01);
+    expect(revealOf("b", 4.4999)!.at).toBeLessThan(-0.15 + 0.01);
+    expect(revealOf("b", 4)!.at).toBeCloseTo(0.5);
+    const ats = [3.6, 3.8, 4, 4.2, 4.4].map((t) => revealOf("b", t)!.at);
+    for (let i = 1; i < ats.length; i++) expect(ats[i]).toBeLessThan(ats[i - 1]);
+    // never faded as a whole, so the picture never dims in the middle
+    expect(at(d, 4).elements.b.opacity).toBe(1);
+    expect(revealOf("b", 4.5)).toBeUndefined();
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

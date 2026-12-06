@@ -81,7 +81,7 @@ export interface Wash {
   band?: { at: number; width: number };
 }
 
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
 /** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
@@ -313,6 +313,12 @@ export interface El {
    * where the other clip shows there.
    */
   camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; clear?: boolean };
+  /**
+   * Never saved: set only on the design as it looks at one moment, while a luma fade shows a clip only where its
+   * picture is brighter than `at` (0 is black, 1 is white), fading over `soft` to each side, so it goes or comes
+   * by its brightness instead of all at once.
+   */
+  reveal?: { at: number; soft: number };
   childIds: string[];
 }
 
