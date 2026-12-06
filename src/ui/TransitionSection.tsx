@@ -1,4 +1,4 @@
-import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, clipBefore, cutsIn, holdsStill, moveLength } from "../document/moves";
+import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, clipBefore, cutsIn, holdsStill, moveLength, usualSeconds } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind, Doc, El } from "../document/types";
 import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
@@ -27,7 +27,7 @@ export function TransitionLength({ el }: { el: El }) {
   };
   return (
     <div className="grade-row unit moved">
-      <span className="grade-name" title="Double click for the usual length" onDoubleClick={() => done(CUT_MOVE_SECONDS)}>
+      <span className="grade-name" title="Double click for the usual length" onDoubleClick={() => done(usualSeconds(move.kind))}>
         Length
       </span>
       <input

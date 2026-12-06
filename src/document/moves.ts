@@ -17,12 +17,15 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "dissolve-add": "Additive Dissolve",
   "dip-black": "Dip to Black",
   "dip-white": "Dip to White",
+  "zoom-in": "Smooth Zoom In",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
 export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
+/** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
+export const usualSeconds = (kind: CutMoveKind): number => (kind === "zoom-in" ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
 export const CUT_MOVE_MAX = 2;
 
@@ -199,22 +202,53 @@ function addedAmount(role: "out" | "in", p: number): number {
   return role === "in" ? (p < 0.5 ? smooth(clamp01(p * 2)) : 1) : p < 0.5 ? 1 : smooth(clamp01(2 - p * 2));
 }
 
+/** How big a smooth zoom makes the clip going out at the cut; the clip coming in starts at one over this. */
+const ZOOM_REACH = 2.5;
+/** How long one picture is taken for, in seconds: the zoom blur is the zoom during it. Half of a picture at 30 a second would look too clean for a move this quick. */
+const SHUTTER = 1 / 30;
+/** Slow to start, then quicker and quicker up to the middle, then slowing the same way: speed peaks at three times the average, on the cut. */
+const rush = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - 4 * (1 - p) ** 3);
+const rushSpeed = (p: number) => 12 * Math.min(p, 1 - p) ** 2;
+
+/**
+ * In a smooth zoom in, how big a clip's picture is, and how much it smears, `p` of the way (0 to 1) through the
+ * transition. One zoom runs through the cut: the clip going out grows from whole to ZOOM_REACH, and the clip coming
+ * in carries on from one over ZOOM_REACH back to whole. It counts in steps of size, not of pixels, so each picture
+ * grows by the same share, as a camera pushing in does.
+ */
+function zoomAt(role: "out" | "in", p: number, len: number): NonNullable<El["zoom"]> {
+  const reach = 2 * Math.log(ZOOM_REACH);
+  const k = reach * rush(p) - (role === "in" ? reach : 0);
+  const speed = (reach * rushSpeed(p)) / len;
+  return { scale: Math.exp(k), blur: 1 - Math.exp(-speed * SHUTTER) };
+}
+
 /**
  * How a clip looks at one moment because of its transitions: how much of it shows (1 is all), how much a dip
- * covers it with colour, and, on the clip in front, how it mixes with the clip behind. Null when no transition
- * touches it then.
+ * covers it with colour, on the clip in front, how it mixes with the clip behind, and how a move zooms its
+ * picture. Null when no transition touches it then.
  */
-export function cutLookAt(doc: Doc, el: El, scene: El, t: number): { show: number; wash?: { color: string; amount: number }; mix?: NonNullable<El["mix"]> } | null {
+export function cutLookAt(
+  doc: Doc,
+  el: El,
+  scene: El,
+  t: number,
+): { show: number; wash?: { color: string; amount: number }; mix?: NonNullable<El["mix"]>; zoom?: NonNullable<El["zoom"]> } | null {
   if (el.type !== "video") return null;
   const s = planOf(doc, scene).get(el.id);
   if (!s) return null;
   let show = 1;
   let wash: { color: string; amount: number } | undefined;
   let mix: El["mix"];
+  let zoom: El["zoom"];
   for (const p of s.parts) {
     if (t < p.from || t >= p.to) continue;
     const len = p.to - p.from;
-    if (p.kind === "dissolve") {
+    if (p.kind === "zoom-in") {
+      // a move cuts in the middle, so each clip zooms only on its own side of the cut
+      const k = (t - p.from) / len;
+      if (p.role === "out" ? k < 0.5 : k >= 0.5) zoom = zoomAt(p.role, k, len);
+    } else if (p.kind === "dissolve") {
       // only the clip in front fades; the one behind stays whole, so the picture never dims in the middle
       const k = smooth(clamp01((t - p.from) / len));
       if (p.front) show *= p.role === "in" ? k : 1 - k;
@@ -234,7 +268,7 @@ export function cutLookAt(doc: Doc, el: El, scene: El, t: number): { show: numbe
       if (amount > (wash?.amount ?? 0)) wash = { color: p.kind === "dip-white" ? "#ffffff" : "#000000", amount };
     }
   }
-  return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}) };
+  return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}), ...(zoom ? { zoom } : {}) };
 }
 
 /**

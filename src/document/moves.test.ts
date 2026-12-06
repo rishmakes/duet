@@ -166,6 +166,39 @@ describe("transitions at a cut", () => {
     expect(mixAt(4.5)).toBeUndefined();
   });
 
+  it("a smooth zoom in is one zoom through the cut: the first clip grows into a blur, the next carries on from small and settles", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "zoom-in" });
+    // a new one lasts the usual 0.4 s, and it is a cut in the middle, so neither clip shows past its own end
+    expect(d.elements.b.cutIn).toEqual({ kind: "zoom-in", seconds: 0.4 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
+    expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 4, end: 10 });
+    const zoomOf = (id: string, t: number) => at(d, t).elements[id]?.zoom;
+    // whole and sharp where it starts; the clip coming in has no zoom before the cut
+    expect(zoomOf("a", 3.801)!.scale).toBeCloseTo(1, 4);
+    expect(zoomOf("a", 3.801)!.blur).toBeCloseTo(0, 4);
+    expect(zoomOf("a", 3.79)).toBeUndefined();
+    expect(zoomOf("b", 3.9)).toBeUndefined();
+    // the first clip grows faster and faster: each step bigger than the last, blur rising with the speed
+    const out = [3.85, 3.9, 3.95, 3.999].map((t) => zoomOf("a", t)!);
+    for (let i = 1; i < out.length; i++) {
+      expect(out[i].scale).toBeGreaterThan(out[i - 1].scale);
+      expect(out[i].blur).toBeGreaterThan(out[i - 1].blur);
+    }
+    expect(out[3].scale).toBeCloseTo(2.5, 1);
+    // the next clip picks up the same zoom, small, at its fastest, then slows and settles whole and sharp
+    const cut = zoomOf("b", 4)!;
+    expect(cut.scale).toBeCloseTo(0.4);
+    expect(cut.blur).toBeCloseTo(out[3].blur, 2);
+    expect(cut.blur).toBeGreaterThan(0.3);
+    expect(cut.blur).toBeLessThan(0.45);
+    expect(zoomOf("b", 4.1)!.scale).toBeGreaterThan(cut.scale);
+    expect(zoomOf("b", 4.1)!.blur).toBeLessThan(cut.blur);
+    expect(zoomOf("b", 4.199)!.scale).toBeCloseTo(1, 3);
+    // past the transition a plain picture again, never dimmed
+    expect(zoomOf("b", 4.2)).toBeUndefined();
+    for (const t of [3.9, 4, 4.1]) expect(at(d, t).elements.b.opacity).toBe(1);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

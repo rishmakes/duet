@@ -254,6 +254,27 @@ void main() {
   color = vec4(clamp(toScreen(light), 0.0, 1.0), min(alpha, 1.0));
 }`;
 
+// A smooth zoom: the picture `scale` times as big around its middle, smeared toward the middle down to
+// `scale * (1 - blur)` the way a quick zoom smears during one picture, with the edges mirrored past the picture
+const FRAG_ZOOM = `#version 300 es
+precision highp float;
+uniform sampler2D src;
+uniform float scale;
+uniform float blur;
+in vec2 uv;
+out vec4 color;
+vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
+void main() {
+  vec2 c = uv - 0.5;
+  vec4 sum = vec4(0.0);
+  const int TAPS = 32;
+  for (int i = 0; i < TAPS; i++) {
+    float s = scale * (1.0 - blur * float(i) / float(TAPS - 1));
+    sum += texture(src, mirrored(0.5 + c / s));
+  }
+  color = sum / float(TAPS);
+}`;
+
 let gl: WebGL2RenderingContext | null | undefined;
 let sheet: HTMLCanvasElement;
 let quadBuffer: WebGLBuffer;
@@ -267,6 +288,7 @@ let progGlowComposite: WebGLProgram;
 let progPixelate: WebGLProgram;
 let progMaskMix: WebGLProgram;
 let progLightMix: WebGLProgram;
+let progZoom: WebGLProgram;
 
 let texA: WebGLTexture;
 let texB: WebGLTexture;
@@ -329,6 +351,7 @@ function initContext(): WebGL2RenderingContext | null {
     progPixelate = createProgram(g, FRAG_PIXELATE);
     progMaskMix = createProgram(g, FRAG_MASK_MIX);
     progLightMix = createProgram(g, FRAG_LIGHT_MIX);
+    progZoom = createProgram(g, FRAG_ZOOM);
 
     texA = g.createTexture()!;
     texB = g.createTexture()!;
@@ -737,6 +760,34 @@ export function mixInLight(a: HTMLCanvasElement, b: HTMLCanvasElement, wa: numbe
     return sheet;
   } catch (e) {
     logError("mix in light", e);
+    return null;
+  }
+}
+
+/**
+ * A picture zoomed `scale` times around its middle, with a zoom blur of `blur` (see `El.zoom`) and its edges
+ * mirrored, at the same size. Null when this computer cannot do it, so the caller zooms it without the blur.
+ */
+export function zoomPicture(pic: HTMLCanvasElement, scale: number, blur: number): HTMLCanvasElement | null {
+  const g = initContext();
+  if (!g) return null;
+  try {
+    ensureBuffers(g, pic.width, pic.height);
+    g.viewport(0, 0, pic.width, pic.height);
+    g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true);
+    g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    g.activeTexture(g.TEXTURE0);
+    g.bindTexture(g.TEXTURE_2D, texA);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, pic);
+    setupQuad(g, progZoom);
+    g.uniform1i(g.getUniformLocation(progZoom, "src"), 0);
+    g.uniform1f(g.getUniformLocation(progZoom, "scale"), scale);
+    g.uniform1f(g.getUniformLocation(progZoom, "blur"), blur);
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
+    g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    return sheet;
+  } catch (e) {
+    logError("zoom picture", e);
     return null;
   }
 }

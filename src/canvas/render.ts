@@ -9,7 +9,7 @@ import { getPicture, isLivePicture, paintKey, pictureOf, pictureSize } from "../
 import type { Picture } from "../project/assets";
 import { clipShownOf, drawingVideoNow, madePicture } from "../video/clips";
 import { graded } from "./grade";
-import { applyEffects, mixInLight } from "./effects";
+import { applyEffects, mixInLight, zoomPicture } from "./effects";
 import { getChat } from "../ai/chat";
 import { nameOf } from "../ai/names";
 import { HANDLES, typingBox } from "./handles";
@@ -300,9 +300,62 @@ function drawImage(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) 
   }
 }
 
-/** A video clip, at the moment its player is on. It fills its box and what does not fit is cut off. */
+/** A canvas kept for drawing on again and again, made the size asked (at least one pixel) only when it is not already. */
+function sizedSheet(sheet: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {
+  w = Math.max(1, Math.round(w));
+  h = Math.max(1, Math.round(h));
+  if (sheet.width !== w || sheet.height !== h) {
+    sheet.width = w;
+    sheet.height = h;
+  }
+  return sheet;
+}
+
 /** Where a clip with a blend is copied before it is drawn. */
 let blendSheet: HTMLCanvasElement | null = null;
+/** Where a zooming clip's picture is fitted to its box before it is zoomed, and where it is zoomed without the graphics chip. */
+let zoomSheets: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+/** The longest side a picture is worked on at for a transition, in pixels. */
+const SHEET_SIDE = 4096;
+
+/**
+ * A clip's picture zoomed inside its box for a move at a cut (`el.zoom`), at the size it shows on screen. The
+ * picture is first fitted to the box as it always is (`w` by `h`, in the middle), then zoomed with its blur by the
+ * graphics chip. Where that cannot be done it is zoomed without the blur, the edges still mirrored, never black.
+ */
+function zoomedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el: El, w: number, h: number): HTMLCanvasElement | null {
+  const { scale, blur } = el.zoom!;
+  const m = ctx.getTransform();
+  const k = Math.min(Math.hypot(m.a, m.b), SHEET_SIDE / Math.max(1, el.width, el.height));
+  const sheets = (zoomSheets ??= [document.createElement("canvas"), document.createElement("canvas")]);
+  const fit = sizedSheet(sheets[0], el.width * k, el.height * k);
+  const g = fit.getContext("2d");
+  if (!g) return null;
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, el.width, el.height);
+  g.drawImage(frame, (el.width - w) / 2, (el.height - h) / 2, w, h);
+  const done = zoomPicture(fit, scale, blur);
+  if (done) return done;
+  const plain = sizedSheet(sheets[1], fit.width, fit.height);
+  const p = plain.getContext("2d");
+  if (!p) return null;
+  const tw = fit.width * scale;
+  const th = fit.height * scale;
+  p.setTransform(1, 0, 0, 1, 0, 0);
+  p.clearRect(0, 0, plain.width, plain.height);
+  // the picture in the middle, and mirrored copies of it all round for where a small picture leaves the box empty
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      // a flipped copy is drawn from its far side, so it starts one picture further along
+      p.setTransform(i ? -1 : 1, 0, 0, j ? -1 : 1, (plain.width - tw) / 2 + (i + (i ? 1 : 0)) * tw, (plain.height - th) / 2 + (j + (j ? 1 : 0)) * th);
+      p.drawImage(fit, 0, 0, tw, th);
+    }
+  }
+  p.setTransform(1, 0, 0, 1, 0, 0);
+  return plain;
+}
+
+/** A video clip, at the moment its player is on. It fills its box and what does not fit is cut off. */
 
 function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
   // while a video is made, the picture comes from the export engine, read from the clip's own file
@@ -324,21 +377,18 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
       const w = pw * k;
       const h = ph * k;
       const frame = coloured(pic, el, null);
+      // a move at a cut zooms the picture inside the box, so it comes already fitted to the box
+      const zoomed = el.zoom ? zoomedFrame(ctx, frame, el, w, h) : null;
+      const [px, py, pw2, ph2] = zoomed ? [0, 0, el.width, el.height] : [(el.width - w) / 2, (el.height - h) / 2, w, h];
       if (ctx.globalCompositeOperation === "source-over") {
-        ctx.drawImage(frame, x + (el.width - w) / 2, y + (el.height - h) / 2, w, h);
+        ctx.drawImage(zoomed ?? frame, x + px, y + py, pw2, ph2);
       } else {
         // the web view ignores a blend when a video's picture is drawn straight in, so the picture is copied to a canvas first
-        const sheet = blendSheet ?? (blendSheet = document.createElement("canvas"));
-        const cw = Math.max(1, Math.ceil(el.width));
-        const ch = Math.max(1, Math.ceil(el.height));
-        if (sheet.width !== cw || sheet.height !== ch) {
-          sheet.width = cw;
-          sheet.height = ch;
-        }
+        const sheet = sizedSheet((blendSheet ??= document.createElement("canvas")), Math.ceil(el.width), Math.ceil(el.height));
         const bctx = sheet.getContext("2d");
         if (bctx) {
-          bctx.clearRect(0, 0, cw, ch);
-          bctx.drawImage(frame, (el.width - w) / 2, (el.height - h) / 2, w, h);
+          bctx.clearRect(0, 0, sheet.width, sheet.height);
+          bctx.drawImage(zoomed ?? frame, px, py, pw2, ph2);
           ctx.drawImage(sheet, x, y, el.width, el.height);
         }
       }
@@ -386,8 +436,6 @@ function drawMix(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: number, y: 
 
 /** The two pictures of a mix as light, each drawn on its own sheet first. */
 let lightSheets: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
-/** The longest side a mix as light is worked out at, in pixels. */
-const LIGHT_SIDE = 4096;
 
 /** Draw a clip mixed as light with the clip behind it. False when it cannot be done here, to mix them plainly. */
 function drawInLight(ctx: CanvasRenderingContext2D, el: El, x: number, y: number, back: El, bx: number, by: number): boolean {
@@ -399,18 +447,13 @@ function drawInLight(ctx: CanvasRenderingContext2D, el: El, x: number, y: number
   const uy = Math.min(y, by);
   const uw = Math.max(x + el.width, bx + back.width) - ux;
   const uh = Math.max(y + el.height, by + back.height) - uy;
-  const k = Math.min(1, LIGHT_SIDE / Math.max(1, uw * Math.abs(m.a), uh * Math.abs(m.d)));
+  const k = Math.min(1, SHEET_SIDE / Math.max(1, uw * Math.abs(m.a), uh * Math.abs(m.d)));
   const sx = Math.abs(m.a) * k;
   const sy = Math.abs(m.d) * k;
-  const w = Math.max(1, Math.round(uw * sx));
-  const h = Math.max(1, Math.round(uh * sy));
   const sheets = (lightSheets ??= [document.createElement("canvas"), document.createElement("canvas")]);
   for (const [i, c, cx, cy] of [[0, back, bx, by], [1, el, x, y]] as const) {
-    const sheet = sheets[i];
-    if (sheet.width !== w || sheet.height !== h) {
-      sheet.width = w;
-      sheet.height = h;
-    }
+    const sheet = sizedSheet(sheets[i], uw * sx, uh * sy);
+    const { width: w, height: h } = sheet;
     const g = sheet.getContext("2d");
     if (!g) return false;
     g.setTransform(1, 0, 0, 1, 0, 0);

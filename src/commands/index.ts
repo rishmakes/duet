@@ -5,7 +5,7 @@ import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstan
 import { orderByPosition, relayout } from "../document/layout";
 import { CUT_MOVES, MOVING, playsFile } from "../document/types";
 import { soundChanged } from "../document/sound";
-import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, clipBefore } from "../document/moves";
+import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, clipBefore, usualSeconds } from "../document/moves";
 import type { Blend, Comment, CommentMark, CutMoveKind, Doc, El, ElementType, Key, Layout, Moving, ShapeKey, TextStyle, Transcript } from "../document/types";
 import { fixWords, withWords, wordsOfEdit } from "../document/words";
 import type { WordFix } from "../document/words";
@@ -3193,7 +3193,7 @@ const setTransition: CommandDef<SetTransitionArgs> = {
       }
       if (!clipBefore(next, el, scene)) continue;
       const asked = Number(a.seconds);
-      const seconds = Math.min(CUT_MOVE_MAX, Math.max(CUT_MOVE_MIN, Number.isFinite(asked) && asked > 0 ? asked : (el.cutIn?.seconds ?? CUT_MOVE_SECONDS)));
+      const seconds = Math.min(CUT_MOVE_MAX, Math.max(CUT_MOVE_MIN, Number.isFinite(asked) && asked > 0 ? asked : (el.cutIn?.seconds ?? usualSeconds(a.kind))));
       el.cutIn = { kind: a.kind, seconds: Math.round(seconds * 100) / 100 };
       changed = true;
     }
