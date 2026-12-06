@@ -457,11 +457,11 @@ describe("transitions at a cut", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "glitch" });
     expect(d.elements.b.cutIn).toEqual({ kind: "glitch", seconds: 0.4 });
     expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
-    const gOf = (id: string, t: number) => at(d, t).elements[id]?.camera?.glitch;
-    expect(gOf("a", 3.801)!.amount).toBeLessThan(0.01);
-    expect(gOf("a", 3.999)!.amount).toBeGreaterThan(0.65);
-    expect(gOf("b", 4)!.amount).toBeGreaterThan(0.65);
-    expect(gOf("b", 4.199)!.amount).toBeLessThan(0.01);
+    const gOf = (id: string, t: number) => at(d, t).elements[id]?.camera;
+    expect(gOf("a", 3.801)!.glitch).toBeLessThan(0.01);
+    expect(gOf("a", 3.999)!.glitch).toBeGreaterThan(0.65);
+    expect(gOf("b", 4)!.glitch).toBeGreaterThan(0.65);
+    expect(gOf("b", 4.199)!.glitch).toBeLessThan(0.01);
     expect(gOf("b", 4.2)).toBeUndefined();
     // it holds a pattern for two pictures, then jumps to a new one
     expect(gOf("b", 4.001)!.seed).toBe(gOf("b", 4.03)!.seed);
@@ -558,6 +558,20 @@ describe("transitions at a cut", () => {
       expect(a.smear![1]).toBeLessThan(0);
     }
     expect(at(d, 4.2499).elements.b.camera!.shift![1]).toBeCloseTo(0, 3);
+  });
+
+  it("a scanline static rises into the cut and clears after it, with new snow on every picture", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "static" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "static", seconds: 0.4 });
+    const camOf = (id: string, t: number) => at(d, t).elements[id]?.camera;
+    expect(camOf("a", 3.801)!.snow).toBeLessThan(0.01);
+    expect(camOf("a", 3.95)!.snow!).toBeGreaterThan(camOf("a", 3.9)!.snow!);
+    expect(camOf("b", 4)!.snow).toBeCloseTo(1);
+    expect(camOf("b", 4.199)!.snow).toBeLessThan(0.01);
+    expect(camOf("b", 4.001)!.seed).not.toBe(camOf("b", 4.04)!.seed);
+    // only static: never moved, turned or broken into slices
+    expect(camOf("b", 4)!.shift).toBeUndefined();
+    expect(camOf("b", 4)!.glitch).toBeUndefined();
   });
 
   it("the mix of a moment is never saved", () => {

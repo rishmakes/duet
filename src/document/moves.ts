@@ -36,6 +36,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   elastic: "Elastic Stretch",
   melt: "Liquid Melt",
   "film-roll": "Film Roll",
+  static: "Scanline Static",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
@@ -355,7 +356,17 @@ function glitchAt(role: "out" | "in", p: number, len: number): { camera: NonNull
   const amount = role === "out" ? clamp01(p * 2) ** 2 : (1 - clamp01(p * 2 - 1)) ** 3;
   // jagged, not smooth: each step is a little stronger or weaker than the even rise or fall
   const jag = amount * (0.7 + 0.3 * noise(step + 7));
-  return { camera: { scale: 1, blur: 0, glitch: { amount: jag, seed: step } }, lift: GLITCH_FLICKER * jag * (noise(step + 3) * 2 - 1) };
+  return { camera: { scale: 1, blur: 0, glitch: jag, seed: step }, lift: GLITCH_FLICKER * jag * (noise(step + 3) * 2 - 1) };
+}
+
+/**
+ * In a scanline static, how a clip looks `p` of the way (0 to 1) through the transition: a straight cut hidden in
+ * an old television's static. The snow and scanlines rise into the cut and clear after it, the snow new on every
+ * picture, as a gentler kind of glitch.
+ */
+function staticAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  const amount = role === "out" ? clamp01(p * 2) ** 2 : (1 - clamp01(p * 2 - 1)) ** 2;
+  return { scale: 1, blur: 0, snow: amount, seed: Math.floor(p * len * FLICKER_STEPS) };
 }
 
 /** How many stops a film flicker brightens or darkens a picture at most, and how far it jolts it up or down, as a share of the box. */
@@ -520,6 +531,7 @@ const STRAIGHT: Partial<Record<CutMoveKind, (role: "out" | "in", p: number, len:
   "light-sweep": (_, p) => sweepAt(p),
   flicker: (_, p, len) => flickerAt(p, len),
   elastic: (role, p, len) => ({ camera: elasticAt(role, p, len) }),
+  static: (role, p, len) => ({ camera: staticAt(role, p, len) }),
 };
 
 /**

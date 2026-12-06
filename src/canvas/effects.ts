@@ -254,7 +254,7 @@ void main() {
   color = vec4(clamp(toScreen(light), 0.0, 1.0), min(alpha, 1.0));
 }`;
 
-// A quick camera move: the picture `scale` times as big around its middle, bent like a fisheye by `warp`, pulled wider by `stretch`, rippled by `wave`, melted by `melt`, broken up by `glitch`, turned `turn` degrees clockwise and
+// A quick camera move: the picture `scale` times as big around its middle, bent like a fisheye by `warp`, pulled wider by `stretch`, rippled by `wave`, melted by `melt`, broken up by `glitch`, under static by `snow`, turned `turn` degrees clockwise and
 // slid by `shift` (shares of the picture, right and down), smeared during one picture back along the way it
 // moved: the zoom down to `scale * (1 - blur)` (outward when blur is below 0), the turn back by `spin` degrees,
 // the slide back by `smear`. The edges are mirrored past
@@ -273,7 +273,9 @@ uniform float warp;
 uniform float stretch;
 uniform vec2 wave;
 uniform float melt;
-uniform vec2 glitch;
+uniform float glitch;
+uniform float snow;
+uniform float seed;
 uniform bool clear;
 uniform vec2 reveal;
 uniform int by;
@@ -281,7 +283,7 @@ uniform bool flip;
 in vec2 uv;
 out vec4 color;
 vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
-float hash(float n) { return fract(sin(n * 12.9898 + glitch.y * 78.233) * 43758.5453); }
+float hash(float n) { return fract(sin(n * 12.9898 + seed * 78.233) * 43758.5453); }
 // a smooth wobble from 0 to 1 along a line, the same every time
 float lumpy(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(fract(sin(i * 91.7) * 4375.85), fract(sin((i + 1.0) * 91.7) * 4375.85), f); }
 void main() {
@@ -297,11 +299,13 @@ void main() {
   // a bad signal: some of 24 slices across the picture jump sideways, more of them the stronger it is, and red
   // and blue are pulled apart; split is how far, as a share of the width
   float split = 0.0;
-  if (glitch.x > 0.0) {
+  if (glitch > 0.0) {
     float row = floor(uv.y * 24.0);
-    if (hash(row) < glitch.x * 0.6) p.x += (hash(row + 50.0) - 0.5) * 0.25 * glitch.x;
-    split = 0.02 * glitch.x;
+    if (hash(row) < glitch * 0.6) p.x += (hash(row + 50.0) - 0.5) * 0.25 * glitch;
+    split = 0.02 * glitch;
   }
+  // an old television's lines each jitter a little sideways
+  if (snow > 0.0) p.x += (hash(floor(uv.y * 270.0)) - 0.5) * 0.012 * snow;
   const int TAPS = 32;
   for (int i = 0; i < TAPS; i++) {
     float k = float(i) / float(TAPS - 1);
@@ -326,6 +330,12 @@ void main() {
     sum += vec4(c.rgb * c.a, c.a);
   }
   color = sum.a > 0.0 ? vec4(sum.rgb / sum.a, sum.a / float(TAPS)) : vec4(0.0);
+  // and its snow and dark scanlines over the picture, the snow different at every seed
+  if (snow > 0.0) {
+    float grain = fract(sin(dot(floor(uv * vec2(aspect, 1.0) * 400.0), vec2(12.9898, 78.233)) + seed * 3.1) * 43758.5453);
+    color.rgb = mix(color.rgb, vec3(grain), 0.45 * snow);
+    color.rgb *= 1.0 - 0.35 * snow * step(0.5, fract(uv.y * 270.0));
+  }
   // a luma fade shows only what is brighter than reveal.x, fading over reveal.y (no fade when reveal.y is 0);
   // a gradient wipe counts across the picture instead, 1 at the left, and split panels count up three upright
   // panels, 1 at the bottom of the left one (up is plus here); flip counts the other way round
@@ -853,7 +863,9 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "stretch"), cam.stretch ?? 1);
     g.uniform2f(g.getUniformLocation(progCamera, "wave"), cam.wave?.amount ?? 0, cam.wave?.phase ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "melt"), cam.melt ?? 0);
-    g.uniform2f(g.getUniformLocation(progCamera, "glitch"), cam.glitch?.amount ?? 0, cam.glitch?.seed ?? 0);
+    g.uniform1f(g.getUniformLocation(progCamera, "glitch"), cam.glitch ?? 0);
+    g.uniform1f(g.getUniformLocation(progCamera, "snow"), cam.snow ?? 0);
+    g.uniform1f(g.getUniformLocation(progCamera, "seed"), cam.seed ?? 0);
     g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
     g.uniform2f(g.getUniformLocation(progCamera, "reveal"), reveal?.at ?? 0, reveal?.soft ?? 0);
     g.uniform1i(g.getUniformLocation(progCamera, "by"), reveal?.by === "across" ? 1 : reveal?.by === "panels" ? 2 : 0);
