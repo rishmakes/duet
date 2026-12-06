@@ -9,6 +9,7 @@ import { useDismiss } from "./useDismiss";
 import { faveOf, useFavourites } from "./favourites";
 import { setAssetsChip } from "./assetsFind";
 import { setLayout } from "./layout";
+import { TransitionLength } from "./TransitionSection";
 
 /** The ready-made transitions a cut can have. */
 const CHOICES: [CutMoveKind, string][] = CUT_MOVES.map((k) => [
@@ -215,6 +216,11 @@ export default function CutSeams({
                 </>
               );
             })()}
+            {open.cutIn && (
+              <div className="cut-length" data-name="cut-length">
+                <TransitionLength el={open} />
+              </div>
+            )}
             {(open.cutIn || copied) && <div className="ctx-line" />}
             {open.cutIn && (
               <div

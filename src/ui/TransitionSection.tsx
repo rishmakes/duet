@@ -13,6 +13,41 @@ import { pickCut } from "./pickedCut";
 export const lengthChanged = (kept: Doc, id: string, s: number) => Math.abs(s - (kept.elements[id]?.cutIn?.seconds || CUT_MOVE_SECONDS)) > 0.001;
 
 /**
+ * The Length slider of the transition at a cut. One piece, used by the Transition section in Properties
+ * and by the menu of the cut on the timeline, so the two always behave the same.
+ */
+export function TransitionLength({ el }: { el: El }) {
+  const move = el.cutIn;
+  if (!move) return null;
+  const seconds = move.seconds || CUT_MOVE_SECONDS;
+  const live = (s: number) => dragPreview("set_transition", { ids: [el.id], kind: move.kind, seconds: s });
+  const done = (s: number) => {
+    dragCancel();
+    if (lengthChanged(currentDoc(), el.id, s)) dispatch("set_transition", { ids: [el.id], kind: move.kind, seconds: s });
+  };
+  return (
+    <div className="grade-row unit moved">
+      <span className="grade-name" title="Double click for the usual length" onDoubleClick={() => done(CUT_MOVE_SECONDS)}>
+        Length
+      </span>
+      <input
+        type="range"
+        data-name="transition-length"
+        min={CUT_MOVE_MIN}
+        max={CUT_MOVE_MAX}
+        step={0.05}
+        value={seconds}
+        onInput={(e) => live(parseFloat(e.currentTarget.value))}
+        onChange={(e) => live(parseFloat(e.currentTarget.value))}
+        onPointerUp={(e) => done(parseFloat(e.currentTarget.value))}
+        onKeyUp={(e) => done(parseFloat(e.currentTarget.value))}
+      />
+      <span className="grade-num">{Math.round(seconds * 100) / 100} s</span>
+    </div>
+  );
+}
+
+/**
  * The settings of the transition at a cut, picked by its badge on the timeline: what kind, how long, and
  * using it on every cut of the scene. Choosing Cut takes it away.
  */
@@ -25,11 +60,6 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
   // a file whose length is not known yet is taken to have footage to spare: the note waits until it is
   const still = holdsStill(doc, el, scene, (src) => clipLength(src) || Infinity);
   const set = (kind: CutMoveKind | "cut", s?: number) => dispatch("set_transition", { ids: [el.id], kind, ...(s ? { seconds: s } : {}) });
-  const live = (s: number) => dragPreview("set_transition", { ids: [el.id], kind: move.kind, seconds: s });
-  const done = (s: number) => {
-    dragCancel();
-    if (lengthChanged(currentDoc(), el.id, s)) set(move.kind, s);
-  };
   const others = cutsIn(doc, scene);
   return (
     <div className="sec" data-name="transition-settings">
@@ -44,24 +74,7 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
         </select>
       </label>
       <div className="gap" />
-      <div className="grade-row unit moved">
-        <span className="grade-name" title="Double click for the usual length" onDoubleClick={() => done(CUT_MOVE_SECONDS)}>
-          Length
-        </span>
-        <input
-          type="range"
-          data-name="transition-length"
-          min={CUT_MOVE_MIN}
-          max={CUT_MOVE_MAX}
-          step={0.05}
-          value={seconds}
-          onInput={(e) => live(parseFloat(e.currentTarget.value))}
-          onChange={(e) => live(parseFloat(e.currentTarget.value))}
-          onPointerUp={(e) => done(parseFloat(e.currentTarget.value))}
-          onKeyUp={(e) => done(parseFloat(e.currentTarget.value))}
-        />
-        <span className="grade-num">{Math.round(seconds * 100) / 100} s</span>
-      </div>
+      <TransitionLength el={el} />
       {real < seconds - 0.005 && <p className="hint">Shortened to {Math.round(real * 100) / 100} s here, so it fits inside the shorter clip.</p>}
       {still && <p className="hint">One of these clips has no more footage past the cut, so its end picture holds still for part of the dissolve.</p>}
       <div className="gap" />

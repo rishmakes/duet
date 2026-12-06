@@ -13959,6 +13959,14 @@ button.ctx-item.store-make-option:hover {
 .cut-menu .ctx-item {
   cursor: pointer;
 }
+/* the Length slider in the cut's menu: the same row as in Properties, with a narrower name for the small card */
+.cut-length {
+  margin-top: 6px;
+  padding: 0 4px;
+}
+.cut-length .grade-row.unit {
+  grid-template-columns: 44px 1fr 52px;
+}
 .cut-menu .ctx-item.on {
   color: var(--accent);
 }
