@@ -574,6 +574,14 @@ describe("transitions at a cut", () => {
     expect(camOf("b", 4)!.glitch).toBeUndefined();
   });
 
+  it("a circle opens the next clip from the middle with a crisp edge, timed like the other wipes", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "circle" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "circle", seconds: 0.7 });
+    expect(at(d, 4).elements.b.reveal).toEqual({ at: expect.closeTo(0.5), soft: 0.01, by: "circle", flip: false });
+    expect(at(d, 3.6501).elements.b.reveal!.at).toBeGreaterThan(1);
+    expect(at(d, 4.3499).elements.b.reveal!.at).toBeLessThan(0);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

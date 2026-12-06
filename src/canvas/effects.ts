@@ -340,7 +340,9 @@ void main() {
   // a gradient wipe counts across the picture instead, 1 at the left, and split panels count up three upright
   // panels, 1 at the bottom of the left one (up is plus here); flip counts the other way round
   float panel = min(floor(uv.x * 3.0), 2.0);
-  float v = by == 1 ? 1.0 - uv.x : by == 2 ? (1.0 - uv.y) * 0.65 + (1.0 - panel / 2.0) * 0.35 : dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+  // a circle counts from 1 in the middle to 0 at the corners, round on a wide or a tall picture
+  float round_ = 1.0 - length((uv - 0.5) * vec2(aspect, 1.0)) / (0.5 * sqrt(aspect * aspect + 1.0));
+  float v = by == 1 ? 1.0 - uv.x : by == 2 ? (1.0 - uv.y) * 0.65 + (1.0 - panel / 2.0) * 0.35 : by == 3 ? round_ : dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
   if (flip) v = 1.0 - v;
   if (reveal.y > 0.0) color.a *= smoothstep(reveal.x - reveal.y, reveal.x + reveal.y, v);
 }`
@@ -868,7 +870,7 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "seed"), cam.seed ?? 0);
     g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
     g.uniform2f(g.getUniformLocation(progCamera, "reveal"), reveal?.at ?? 0, reveal?.soft ?? 0);
-    g.uniform1i(g.getUniformLocation(progCamera, "by"), reveal?.by === "across" ? 1 : reveal?.by === "panels" ? 2 : 0);
+    g.uniform1i(g.getUniformLocation(progCamera, "by"), reveal?.by === "across" ? 1 : reveal?.by === "panels" ? 2 : reveal?.by === "circle" ? 3 : 0);
     g.uniform1i(g.getUniformLocation(progCamera, "flip"), reveal?.flip ? 1 : 0);
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
