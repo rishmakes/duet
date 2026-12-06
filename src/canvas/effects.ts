@@ -254,7 +254,7 @@ void main() {
   color = vec4(clamp(toScreen(light), 0.0, 1.0), min(alpha, 1.0));
 }`;
 
-// A quick camera move: the picture `scale` times as big around its middle, bent like a fisheye by `warp`, pulled wider by `stretch`, rippled by `wave`, broken up by `glitch`, turned `turn` degrees clockwise and
+// A quick camera move: the picture `scale` times as big around its middle, bent like a fisheye by `warp`, pulled wider by `stretch`, rippled by `wave`, melted by `melt`, broken up by `glitch`, turned `turn` degrees clockwise and
 // slid by `shift` (shares of the picture, right and down), smeared during one picture back along the way it
 // moved: the zoom down to `scale * (1 - blur)` (outward when blur is below 0), the turn back by `spin` degrees,
 // the slide back by `smear`. The edges are mirrored past
@@ -272,6 +272,7 @@ uniform float aspect;
 uniform float warp;
 uniform float stretch;
 uniform vec2 wave;
+uniform float melt;
 uniform vec2 glitch;
 uniform bool clear;
 uniform vec2 reveal;
@@ -281,10 +282,18 @@ in vec2 uv;
 out vec4 color;
 vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
 float hash(float n) { return fract(sin(n * 12.9898 + glitch.y * 78.233) * 43758.5453); }
+// a smooth wobble from 0 to 1 along a line, the same every time
+float lumpy(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(fract(sin(i * 91.7) * 4375.85), fract(sin((i + 1.0) * 91.7) * 4375.85), f); }
 void main() {
   vec4 sum = vec4(0.0);
   // water ripples: three waves across the picture each way, the same size both ways on a wide or a tall picture
   vec2 p = uv + wave.x * vec2(sin(uv.y * 18.85 + wave.y), 0.6 * sin(uv.x * aspect * 18.85 + wave.y * 1.3));
+  // drips: each part of the picture runs down by its own amount, so it melts unevenly, and wobbles a little sideways
+  if (melt > 0.0) {
+    float drip = 0.35 + 0.65 * lumpy(uv.x * 9.0) * lumpy(uv.x * 23.0 + 5.0);
+    p.y += melt * drip;
+    p.x += melt * 0.03 * sin(uv.y * 9.0 + drip * 6.0);
+  }
   // a bad signal: some of 24 slices across the picture jump sideways, more of them the stronger it is, and red
   // and blue are pulled apart; split is how far, as a share of the width
   float split = 0.0;
@@ -843,6 +852,7 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "warp"), cam.warp ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "stretch"), cam.stretch ?? 1);
     g.uniform2f(g.getUniformLocation(progCamera, "wave"), cam.wave?.amount ?? 0, cam.wave?.phase ?? 0);
+    g.uniform1f(g.getUniformLocation(progCamera, "melt"), cam.melt ?? 0);
     g.uniform2f(g.getUniformLocation(progCamera, "glitch"), cam.glitch?.amount ?? 0, cam.glitch?.seed ?? 0);
     g.uniform1i(g.getUniformLocation(progCamera, "clear"), cam.clear ? 1 : 0);
     g.uniform2f(g.getUniformLocation(progCamera, "reveal"), reveal?.at ?? 0, reveal?.soft ?? 0);

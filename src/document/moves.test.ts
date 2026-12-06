@@ -530,6 +530,20 @@ describe("transitions at a cut", () => {
     expect(camOf("b", 4.1999).stretch).toBeCloseTo(1, 3);
   });
 
+  it("a liquid melt runs both clips down in drips and dissolves inside them, timed like the wave warp", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "melt", seconds: 0.7 });
+    const wave = runCommand(scene(), "set_transition", { ids: ["b"], kind: "wave-warp" });
+    expect(runCommand(scene(), "set_transition", { ids: ["b"], kind: "melt" }).elements.b.cutIn).toEqual({ kind: "melt", seconds: 0.8 });
+    for (const t of [3.7, 3.9, 4, 4.2]) {
+      const m = at(d, t).elements.b;
+      const w = at(wave, t).elements.b;
+      expect(m.opacity).toBeCloseTo(w.opacity, 9);
+      expect(m.camera!.melt! / 0.3).toBeCloseTo(w.camera!.wave!.amount / 0.04, 9);
+      expect(at(d, t).elements.a.camera!.melt).toBe(m.camera!.melt);
+    }
+    expect(at(d, 4).elements.b.camera!.melt).toBeCloseTo(0.3);
+  });
+
   it("the mix of a moment is never saved", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "dissolve-add", seconds: 1 });
     const back = parseDoc(serializeDoc(at(d, 4)));

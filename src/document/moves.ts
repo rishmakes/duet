@@ -34,14 +34,15 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   flicker: "Film Flicker",
   "split-panels": "Split Panels",
   elastic: "Elastic Stretch",
+  melt: "Liquid Melt",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
-export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "wave-warp";
+export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "wave-warp" || kind === "melt";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
 /** How long a new transition lasts where it is not the usual 0.5 s, in seconds. */
-const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, flicker: 0.3, "luma-fade": 1, "gradient-wipe": 1, "split-panels": 0.8, "wave-warp": 0.7 };
+const USUAL_SECONDS: Partial<Record<CutMoveKind, number>> = { "light-sweep": 0.5, flicker: 0.3, "luma-fade": 1, "gradient-wipe": 1, "split-panels": 0.8, "wave-warp": 0.7, melt: 0.8 };
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
 export const usualSeconds = (kind: CutMoveKind): number => USUAL_SECONDS[kind] ?? (kind in STRAIGHT ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
@@ -300,18 +301,30 @@ const WAVE_ROLLS = 2;
 /** The middle part of a wave warp, as a share of it, where one clip quickly dissolves into the other. */
 const WAVE_MIX = 0.25;
 
+/** How far a liquid melt runs the pictures down at the middle, as a share of the height, at the longest drip. */
+const MELT = 0.3;
+
+/**
+ * How much of the clip in front shows `p` of the way (0 to 1) through a transition that dissolves quickly in its
+ * middle quarter, hidden in what happens to both pictures there, and how strong that is: from nothing at the ends
+ * to the fullest in the middle.
+ */
+function midMix(role: "out" | "in", front: boolean, p: number): { show: number; swell: number } {
+  const k = smooth(clamp01((p - (1 - WAVE_MIX) / 2) / WAVE_MIX));
+  return { show: front ? (role === "in" ? k : 1 - k) : 1, swell: 0.5 - 0.5 * Math.cos(2 * Math.PI * p) };
+}
+
 /**
  * In a wave warp, how both clips ripple `p` of the way (0 to 1) through the transition, and how much of the clip in
  * front shows. The ripples swell from nothing to their fullest in the middle and die away, rolling on all the
- * while, and the two clips ripple together, so the quick dissolve in the middle hides inside the water.
+ * while, and the two clips ripple together, so the quick dissolve in the middle hides inside the water. A liquid
+ * melt is the same, with the pictures running down in drips instead of rippling.
  */
-function waveAt(role: "out" | "in", front: boolean, p: number): { camera: NonNullable<El["camera"]>; show: number } {
-  const swell = 0.5 - 0.5 * Math.cos(2 * Math.PI * p);
-  const k = smooth(clamp01((p - (1 - WAVE_MIX) / 2) / WAVE_MIX));
-  return {
-    camera: { scale: 1, blur: 0, wave: { amount: WAVE * swell, phase: 2 * Math.PI * WAVE_ROLLS * p } },
-    show: front ? (role === "in" ? k : 1 - k) : 1,
-  };
+function liquidAt(kind: "wave-warp" | "melt", role: "out" | "in", front: boolean, p: number): { camera: NonNullable<El["camera"]>; show: number } {
+  const { show, swell } = midMix(role, front, p);
+  const camera: NonNullable<El["camera"]> =
+    kind === "melt" ? { scale: 1, blur: 0, melt: MELT * swell } : { scale: 1, blur: 0, wave: { amount: WAVE * swell, phase: 2 * Math.PI * WAVE_ROLLS * p } };
+  return { camera, show };
 }
 
 /** How many times a second a glitch jumps to a new pattern: every other picture, so it stutters instead of flowing. */
@@ -537,8 +550,8 @@ export function cutLookAt(
         lift += look.lift ?? 0;
         if (look.wash && look.wash.amount > (wash?.amount ?? 0)) wash = look.wash;
       }
-    } else if (p.kind === "wave-warp") {
-      const w = waveAt(p.role, p.front, clamp01((t - p.from) / len));
+    } else if (p.kind === "wave-warp" || p.kind === "melt") {
+      const w = liquidAt(p.kind, p.role, p.front, clamp01((t - p.from) / len));
       camera = w.camera;
       show *= w.show;
     } else if (p.kind === "luma-fade" || p.kind === "gradient-wipe" || p.kind === "split-panels") {
