@@ -6,6 +6,9 @@ import { pickCut, usePickedCut } from "./pickedCut";
 import { toggleCutMenu, useCutMenu } from "./CutMenu";
 import { MoveMark } from "./CutSeams";
 
+/** How far the faded footage past a cut tucks under the end of its clip, in pixels, so it reads as the clip carrying on. */
+const TUCK = 6;
+
 /**
  * The transitions in Motion, drawn in one layer's lane. In Motion each clip is its own layer, so the two clips
  * of a cut can be layers apart. Half of the transition's mark sits at the end of the clip going out, half at
@@ -48,8 +51,8 @@ export default function CutLinks({
           return (
             <Fragment key={b.id}>
               <i className={`cut-glow ${ri === top ? "first" : ""} ${ri === bottom ? "last" : ""}`} style={{ left: from * pps, width: (to - from) * pps }} />
-              {move.kind === "dissolve" && ri === ra && <i className="cut-reach" style={{ left: x, width: (to - at) * pps }} />}
-              {move.kind === "dissolve" && ri === rb && <i className="cut-reach" style={{ left: from * pps, width: (at - from) * pps }} />}
+              {move.kind === "dissolve" && ri === ra && <i className="cut-reach" style={{ left: x - TUCK, width: (to - at) * pps + TUCK }} />}
+              {move.kind === "dissolve" && ri === rb && <i className="cut-reach" style={{ left: from * pps, width: (at - from) * pps + TUCK }} />}
             </Fragment>
           );
         }

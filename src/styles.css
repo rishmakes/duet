@@ -13948,39 +13948,54 @@ button.ctx-item.store-make-option:hover {
   color: #fff;
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--accent);
 }
-/* Motion (#238): half of a transition's mark on each of its two clips, its flat side on the cut, dots between */
+/* Motion (#238): half of a transition's mark inside the end of each of its two clips, its flat side at the cut,
+   a row of dots between them. Smaller than the clip, so the clip's outline frames it */
 .cut-half {
   position: absolute;
   top: 50%;
   z-index: 3;
   display: grid;
   place-items: center;
-  width: 11px;
-  height: 16px;
+  width: 9px;
+  height: 12px;
   padding: 0;
   cursor: pointer;
 }
+.cut-half svg {
+  width: 4px;
+  height: 6px;
+}
 .cut-half.out {
-  margin-left: -11px;
-  border-radius: 8px 3px 3px 8px;
+  margin-left: -10px;
+  border-radius: 6px 2px 2px 6px;
 }
 .cut-half.in {
-  border-radius: 3px 8px 8px 3px;
+  margin-left: 1px;
+  border-radius: 2px 6px 6px 2px;
 }
+/* picked, a half stays light: a soft fill and a brighter ring, not a solid block */
+.cut-half.picked {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+/* round dots every 6 px, drawn from the top of each row (24 px), so they line up from one layer to the next */
 .cut-link {
   position: absolute;
   top: 0;
   bottom: 0;
   z-index: 2;
+  width: 2px;
   margin-left: -1px;
-  border-left: 2px dotted var(--accent);
+  background: radial-gradient(circle, var(--accent) 0.9px, transparent 1.1px) 0 0 / 2px 6px repeat-y;
   pointer-events: none;
 }
+/* a Motion row is 24 px and a half 12 px: the dots leave a half 18 px from the row's top, on the pattern */
 .cut-link.down {
-  top: calc(50% + 8px);
+  top: 18px;
 }
 .cut-link.up {
-  bottom: calc(50% + 8px);
+  bottom: 18px;
 }
 .cut-glow {
   position: absolute;
@@ -14000,15 +14015,15 @@ button.ctx-item.store-make-option:hover {
   border-bottom-left-radius: var(--r-sm);
   border-bottom-right-radius: var(--r-sm);
 }
-/* the footage a dissolve shows past the end of its clip */
+/* the footage a dissolve shows past the end of its clip: the clip carrying on, faded, tucked under its end */
 .cut-reach {
   position: absolute;
   top: 4px;
   height: 16px;
-  border: 1px dashed var(--duet);
+  border: 1px solid color-mix(in srgb, var(--duet) 45%, transparent);
   border-radius: var(--r-sm);
   background: var(--duet-soft);
-  opacity: 0.6;
+  opacity: 0.7;
   pointer-events: none;
 }
 .cut-menu {
