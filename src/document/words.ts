@@ -1,6 +1,6 @@
 import type { Doc, Transcript, Word } from "./types";
 import { playsFile } from "./types";
-import { frameTimeAt, spanOf } from "./time";
+import { fileTimeAt, frameTimeAt, spanOf } from "./time";
 import { inEnglishLetters } from "./roman";
 
 /**
@@ -38,8 +38,7 @@ function shownPart(doc: Doc, clipId: string, sceneId: string): { from: number; t
   const scene = doc.elements[sceneId];
   if (!el || !scene) return null;
   const span = spanOf(el, scene);
-  const speed = el.speed || 1;
-  return { from: el.clipFrom, to: el.clipFrom + (span.end - span.start) * speed, at: span.start };
+  return { from: el.clipFrom, to: fileTimeAt(el, span.start, span.end), at: span.start };
 }
 
 /** A word counts as shown when most of it is: its middle is inside the part. */

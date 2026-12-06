@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
-import { clipBefore, cutLookAt, cutsIn, holdsStill, shownSpanOf } from "./moves";
+import { clipBefore, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";
 import { parseDoc, serializeDoc } from "./serialize";
 import { docAt } from "./time";
 import { emptyDoc } from "./types";
@@ -30,6 +30,17 @@ describe("transitions at a cut", () => {
     expect(clipBefore(d, d.elements.c, d.elements.s)).toBeNull();
     expect(clipBefore(d, d.elements.a, d.elements.s)).toBeNull();
     expect(cutsIn(d, d.elements.s)).toEqual(["b"]);
+  });
+
+  it("finds each cut once, with its two clips and its moment, and the time its transition takes around it", () => {
+    let d = scene();
+    const seams = seamsIn(d, d.elements.s);
+    expect(seams.map((s) => [s.a.id, s.b.id, s.at])).toEqual([["a", "b", 4]]);
+    // asked again for the same design, the same answer, worked out once
+    expect(seamsIn(d, d.elements.s)).toBe(seams);
+    d = runCommand(d, "set_transition", { ids: ["b"], kind: "dissolve", seconds: 1 });
+    const { a, b, at } = seamsIn(d, d.elements.s)[0];
+    expect(moveSpan(b.cutIn!, a, b, at, d.elements.s)).toEqual({ from: 3.5, to: 4.5 });
   });
 
   it("sets and takes away a transition, and only where there is a cut", () => {

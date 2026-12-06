@@ -37,6 +37,9 @@ import { getPickedTrack, pickTrack, usePickedTrack } from "./pickedTrack";
 import { ASK_TRANSCRIBE, HearingCard, HearingLine, TranscribeBox, useHearingAll } from "./Transcribe";
 import { AutoCaptionsBox } from "./AutoCaptions";
 import CutSeams from "./CutSeams";
+import CutLinks from "./CutLinks";
+import CutMenu from "./CutMenu";
+import { seamsIn } from "../document/moves";
 
 /** The playhead shows only from the right edge of the names, however far the lanes have scrolled (--sl is set on scroll). #327 */
 /**
@@ -712,6 +715,9 @@ export default function TimeStrip() {
   // in Edit the switches belong to the track; in Motion they belong to each layer
   const quiet = (row: DisplayRow) => (row.track ? !!row.saved?.silent : row.items.filter(playsFile).every((el) => el.volume <= 0));
   const trackPicked = (row: DisplayRow) => !!row.track && trackPick?.frameId === frame.id && trackPick.index === row.track.index;
+  // Motion draws each transition across the layers of its two clips (#238)
+  const moveSeams = look === "layers" ? seamsIn(doc, frame).filter((s) => s.b.cutIn) : [];
+  const rowOf = new Map(displayRows.flatMap((row, ri) => row.items.map((el) => [el.id, ri] as const)));
 
 
   /** In Edit: the empty room on a row at a second, when a clip comes after it, so closing it means something (#236). */
@@ -2063,8 +2069,10 @@ export default function TimeStrip() {
                   const push = g && g.push ? { at: g.at, by: g.push } : undefined;
                   return (
                     <>
+                      {moveSeams.length > 0 && <CutLinks seams={moveSeams} rowOf={rowOf} ri={ri} scene={frame} pps={pps} layer="under" />}
                       {row.items.map((el) => renderBar(el, rowH, push))}
                       {look === "cut" && !push && <CutSeams doc={doc} frame={frame} items={row.items} pps={pps} />}
+                      {moveSeams.length > 0 && <CutLinks seams={moveSeams} rowOf={rowOf} ri={ri} scene={frame} pps={pps} layer="over" />}
                       {push &&
                         row.items
                           .filter((el) => el.type !== "sound")
@@ -2260,6 +2268,7 @@ export default function TimeStrip() {
           </div>
         )}
       </div>
+      <CutMenu doc={doc} />
       {markerMenu && frame && (
         <div className="ctx" style={{ left: Math.max(10, Math.min(markerMenu.x, window.innerWidth - 230)), top: Math.max(10, Math.min(markerMenu.y, window.innerHeight - 200)) }}>
           {markerMenu.id === "work" ? (

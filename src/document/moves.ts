@@ -1,4 +1,4 @@
-import { spanOf } from "./time";
+import { fileTimeAt, spanOf } from "./time";
 import type { CutMove, CutMoveKind, Doc, El } from "./types";
 
 /**
@@ -45,26 +45,53 @@ export function clipBefore(doc: Doc, el: El, scene: El): El | null {
   return best;
 }
 
-/** The clips in a frame that have a cut just before them, in the order they are listed. */
-export function cutsIn(doc: Doc, scene: El): string[] {
-  const out: string[] = [];
+/** A cut: the clip going out, the clip coming in, and the moment between them in its frame. */
+export interface Seam {
+  a: El;
+  b: El;
+  at: number;
+}
+
+const seamCache = new WeakMap<Doc, Map<string, Seam[]>>();
+
+/**
+ * Every cut in a frame, in the order the clips coming in are listed. The one way cuts are found: the
+ * timeline in both views, the settings panel and the picture all ask here. Worked out once for each design.
+ */
+export function seamsIn(doc: Doc, scene: El): Seam[] {
+  let byScene = seamCache.get(doc);
+  if (!byScene) seamCache.set(doc, (byScene = new Map()));
+  const known = byScene.get(scene.id);
+  if (known) return known;
+  const out: Seam[] = [];
   const walk = (id: string) => {
     for (const c of doc.elements[id]?.childIds ?? []) {
-      const el = doc.elements[c];
-      if (!el) continue;
-      if (clipBefore(doc, el, scene)) out.push(c);
+      const b = doc.elements[c];
+      if (!b) continue;
+      const a = clipBefore(doc, b, scene);
+      if (a) out.push({ a, b, at: spanOf(b, scene).start });
       walk(c);
     }
   };
   walk(scene.id);
+  byScene.set(scene.id, out);
   return out;
 }
+
+/** The clips in a frame that have a cut just before them, in the order they are listed. */
+export const cutsIn = (doc: Doc, scene: El): string[] => seamsIn(doc, scene).map((s) => s.b.id);
 
 /** How long a transition really lasts: never longer than either clip, so each half fits inside its clip. */
 export function moveLength(move: CutMove, before: El, after: El, scene: El): number {
   const a = spanOf(before, scene);
   const b = spanOf(after, scene);
   return Math.max(0, Math.min(move.seconds, a.end - a.start, b.end - b.start));
+}
+
+/** The time a transition takes in its frame: half before the cut and half after. */
+export function moveSpan(move: CutMove, a: El, b: El, at: number, scene: El): { from: number; to: number } {
+  const half = moveLength(move, a, b, scene) / 2;
+  return { from: at - half, to: at + half };
 }
 
 /** One clip's part in one transition. */
@@ -102,34 +129,24 @@ function planOf(doc: Doc, scene: El): Map<string, Shown> {
     }
     return s;
   };
-  const walk = (id: string) => {
-    for (const c of doc.elements[id]?.childIds ?? []) {
-      const b = doc.elements[c];
-      if (!b) continue;
-      walk(c);
-      if (!b.cutIn) continue;
-      const a = clipBefore(doc, b, scene);
-      if (!a) continue;
-      const len = moveLength(b.cutIn, a, b, scene);
-      if (len < 0.02) continue;
-      const cut = spanOf(b, scene).start;
-      const from = cut - len / 2;
-      const to = cut + len / 2;
-      const siblings = doc.elements[b.parentId ?? ""]?.childIds ?? [];
-      // what comes later in the list is drawn over what comes before
-      const bFront = siblings.indexOf(b.id) > siblings.indexOf(a.id);
-      const kind = b.cutIn.kind;
-      const sa = entry(a);
-      const sb = entry(b);
-      sa.parts.push({ kind, role: "out", front: !bFront, from, to });
-      sb.parts.push({ kind, role: "in", front: bFront, from, to });
-      if (kind === "dissolve") {
-        sa.end = Math.max(sa.end, to);
-        sb.start = Math.min(sb.start, from);
-      }
+  for (const { a, b, at } of seamsIn(doc, scene)) {
+    const move = b.cutIn;
+    if (!move) continue;
+    const { from, to } = moveSpan(move, a, b, at, scene);
+    if (to - from < 0.02) continue;
+    const siblings = doc.elements[b.parentId ?? ""]?.childIds ?? [];
+    // what comes later in the list is drawn over what comes before
+    const bFront = siblings.indexOf(b.id) > siblings.indexOf(a.id);
+    const kind = move.kind;
+    const sa = entry(a);
+    const sb = entry(b);
+    sa.parts.push({ kind, role: "out", front: !bFront, from, to });
+    sb.parts.push({ kind, role: "in", front: bFront, from, to });
+    if (kind === "dissolve") {
+      sa.end = Math.max(sa.end, to);
+      sb.start = Math.min(sb.start, from);
     }
-  };
-  walk(scene.id);
+  }
   byScene.set(scene.id, plan);
   return plan;
 }
@@ -180,7 +197,7 @@ export function holdsStill(doc: Doc, after: El, scene: El, fileLength: (src: str
   if (!before || !after.cutIn || after.cutIn.kind !== "dissolve") return false;
   const half = moveLength(after.cutIn, before, after, scene) / 2;
   const a = spanOf(before, scene);
-  const afterA = (fileLength(before.src) - (before.clipFrom + (a.end - a.start) * (before.speed || 1))) / (before.speed || 1);
+  const afterA = (fileLength(before.src) - fileTimeAt(before, a.start, a.end)) / (before.speed || 1);
   const beforeB = after.clipFrom / (after.speed || 1);
   return afterA < half - 0.01 || beforeB < half - 0.01;
 }

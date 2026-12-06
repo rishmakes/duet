@@ -1,4 +1,4 @@
-import { spanOf, valueAt, withKey } from "./time";
+import { fileTimeAt, spanOf, valueAt, withKey } from "./time";
 import { trackOf } from "./tracks";
 import type { Doc, El, Key } from "./types";
 
@@ -155,8 +155,8 @@ export function loudnessMap(el: El, span: { start: number; end: number }, peaks:
   for (let t = Math.floor(span.start); t < span.end; t++) {
     const a = Math.max(t, span.start);
     const b = Math.min(t + 1, span.end);
-    const fa = el.clipFrom + (a - span.start) * (el.speed || 1);
-    const fb = el.clipFrom + (b - span.start) * (el.speed || 1);
+    const fa = fileTimeAt(el, span.start, a);
+    const fb = fileTimeAt(el, span.start, b);
     let top = 0;
     for (let i = Math.max(0, Math.floor(fa / slice)); i < Math.min(peaks.length, Math.ceil(fb / slice)); i++) top = Math.max(top, peaks[i]);
     seconds.push(top);
