@@ -13956,28 +13956,22 @@ button.ctx-item.store-make-option:hover {
   z-index: 3;
   display: grid;
   place-items: center;
-  width: 14px;
+  width: 8px;
   height: 14px;
   padding: 0;
   cursor: pointer;
 }
-/* the arrow sits a little towards the cut, as in the drawing Rish picked */
+/* a half-circle, its arrow in the middle of it */
 .cut-half svg {
-  width: 5.5px;
-  height: 7px;
+  width: 4px;
+  height: 5px;
 }
 .cut-half.out {
-  margin-left: -14px;
-  border-radius: 7px 0 0 7px;
-}
-.cut-half.out svg {
-  transform: translateX(1px);
+  margin-left: -8px;
+  border-radius: 7px 2px 2px 7px;
 }
 .cut-half.in {
-  border-radius: 0 7px 7px 0;
-}
-.cut-half.in svg {
-  transform: translateX(-1px);
+  border-radius: 2px 7px 7px 2px;
 }
 /* picked, a half stays light: a soft fill and a brighter ring, not a solid block */
 .cut-half.picked {
