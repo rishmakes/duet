@@ -172,7 +172,7 @@ describe("transitions at a cut", () => {
     expect(d.elements.b.cutIn).toEqual({ kind: "zoom-in", seconds: 0.4 });
     expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
     expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 4, end: 10 });
-    const zoomOf = (id: string, t: number) => at(d, t).elements[id]?.zoom;
+    const zoomOf = (id: string, t: number) => at(d, t).elements[id]?.camera;
     // whole and sharp where it starts; the clip coming in has no zoom before the cut
     expect(zoomOf("a", 3.801)!.scale).toBeCloseTo(1, 4);
     expect(zoomOf("a", 3.801)!.blur).toBeCloseTo(0, 4);
@@ -203,11 +203,11 @@ describe("transitions at a cut", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "zoom-out" });
     expect(d.elements.b.cutIn).toEqual({ kind: "zoom-out", seconds: 0.4 });
     expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
-    const zoomOf = (id: string, t: number) => at(d, t).elements[id]?.zoom;
+    const zoomOf = (id: string, t: number) => at(d, t).elements[id]?.camera;
     const inward = runCommand(scene(), "set_transition", { ids: ["b"], kind: "zoom-in" });
     for (const [id, t] of [["a", 3.9], ["a", 3.999], ["b", 4], ["b", 4.1]] as const) {
       const z = zoomOf(id, t)!;
-      const mirror = at(inward, t).elements[id].zoom!;
+      const mirror = at(inward, t).elements[id].camera!;
       // exactly the zoom in turned round: one over its size, and its smear pointing outward
       expect(z.scale).toBeCloseTo(1 / mirror.scale, 6);
       expect(Math.log(1 - z.blur)).toBeCloseTo(-Math.log(1 - mirror.blur), 6);
@@ -217,6 +217,36 @@ describe("transitions at a cut", () => {
     expect(zoomOf("b", 4)!.scale).toBeCloseTo(2.5);
     expect(zoomOf("b", 4.199)!.scale).toBeCloseTo(1, 3);
     expect(zoomOf("b", 4.2)).toBeUndefined();
+  });
+
+  it("a whip pan slides the first clip off to the left in a streak and the next one in from the right, settling sharp", () => {
+    const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "whip-pan" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "whip-pan", seconds: 0.4 });
+    expect(shownSpanOf(d, d.elements.a, d.elements.s)).toEqual({ start: 0, end: 4 });
+    const camOf = (id: string, t: number) => at(d, t).elements[id]?.camera;
+    const shiftOf = (id: string, t: number) => camOf(id, t)!.shift![0];
+    const smearOf = (id: string, t: number) => camOf(id, t)!.smear![0];
+    // still and sharp where it starts, never zoomed
+    expect(shiftOf("a", 3.801)).toBeCloseTo(0, 4);
+    expect(smearOf("a", 3.801)).toBeCloseTo(0, 4);
+    expect(camOf("a", 3.9)!.scale).toBe(1);
+    expect(camOf("b", 3.9)).toBeUndefined();
+    // leaves to the left faster and faster, the streak growing with the speed
+    const out = [3.85, 3.9, 3.95, 3.999];
+    for (let i = 1; i < out.length; i++) {
+      expect(shiftOf("a", out[i])).toBeLessThan(shiftOf("a", out[i - 1]));
+      expect(smearOf("a", out[i])).toBeLessThan(smearOf("a", out[i - 1]));
+    }
+    expect(shiftOf("a", 3.999)).toBeCloseTo(-1, 1);
+    // the next clip arrives a width to the right, streaking the same at the cut, then slows into place
+    expect(shiftOf("b", 4)).toBeCloseTo(1);
+    expect(smearOf("b", 4)).toBeCloseTo(smearOf("a", 3.999), 2);
+    expect(smearOf("b", 4)).toBeLessThan(-0.4);
+    expect(shiftOf("b", 4.1)).toBeLessThan(shiftOf("b", 4));
+    expect(shiftOf("b", 4.1)).toBeGreaterThan(0);
+    expect(shiftOf("b", 4.199)).toBeCloseTo(0, 3);
+    expect(camOf("b", 4.2)).toBeUndefined();
+    for (const t of [3.9, 4, 4.1]) expect(at(d, t).elements.b.opacity).toBe(1);
   });
 
   it("the mix of a moment is never saved", () => {

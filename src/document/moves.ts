@@ -19,14 +19,17 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "dip-white": "Dip to White",
   "zoom-in": "Smooth Zoom In",
   "zoom-out": "Smooth Zoom Out",
+  "whip-pan": "Whip Pan",
 };
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
 export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
 export const CUT_MOVE_SECONDS = 0.5;
+/** The transitions that move the camera: a straight cut in the middle, hidden by the move. */
+const cameraMove = (kind: CutMoveKind): boolean => kind === "zoom-in" || kind === "zoom-out" || kind === "whip-pan";
 /** How long a new transition of this kind lasts: moves are quicker than dissolves, about 12 pictures at 30 a second. */
-export const usualSeconds = (kind: CutMoveKind): number => (kind === "zoom-in" || kind === "zoom-out" ? 0.4 : CUT_MOVE_SECONDS);
+export const usualSeconds = (kind: CutMoveKind): number => (cameraMove(kind) ? 0.4 : CUT_MOVE_SECONDS);
 export const CUT_MOVE_MIN = 0.1;
 export const CUT_MOVE_MAX = 2;
 
@@ -217,16 +220,30 @@ const rushSpeed = (p: number) => 12 * Math.min(p, 1 - p) ** 2;
  * clip coming in carries on from one over ZOOM_REACH back to whole; zooming out runs the other way. It counts in
  * steps of size, not of pixels, so each picture changes by the same share, as a camera pushing in or pulling out does.
  */
-function zoomAt(dir: 1 | -1, role: "out" | "in", p: number, len: number): NonNullable<El["zoom"]> {
+function zoomAt(dir: 1 | -1, role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
   const reach = 2 * Math.log(ZOOM_REACH);
   const k = dir * (reach * rush(p) - (role === "in" ? reach : 0));
   const speed = (reach * rushSpeed(p)) / len;
   return { scale: Math.exp(k), blur: 1 - Math.exp(-dir * speed * SHUTTER) };
 }
 
+/** How far a whip pan slides the pictures in all, in widths of the box: each clip slides one width on its side of the cut. */
+const PAN_TRAVEL = 2;
+
+/**
+ * In a whip pan, where a clip's picture has slid to, and how much it streaks, `p` of the way (0 to 1) through the
+ * transition. The camera whips from left to right, so the pictures slide to the left: the clip going out leaves
+ * faster and faster, and the clip coming in arrives from the right at the same speed and slows into place.
+ */
+function panAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  const x = -(PAN_TRAVEL * rush(p) - (role === "in" ? PAN_TRAVEL : 0));
+  const speed = (PAN_TRAVEL * rushSpeed(p)) / len;
+  return { scale: 1, blur: 0, shift: [x, 0], smear: [-speed * SHUTTER, 0] };
+}
+
 /**
  * How a clip looks at one moment because of its transitions: how much of it shows (1 is all), how much a dip
- * covers it with colour, on the clip in front, how it mixes with the clip behind, and how a move zooms its
+ * covers it with colour, on the clip in front, how it mixes with the clip behind, and how a move shifts its
  * picture. Null when no transition touches it then.
  */
 export function cutLookAt(
@@ -234,21 +251,21 @@ export function cutLookAt(
   el: El,
   scene: El,
   t: number,
-): { show: number; wash?: { color: string; amount: number }; mix?: NonNullable<El["mix"]>; zoom?: NonNullable<El["zoom"]> } | null {
+): { show: number; wash?: { color: string; amount: number }; mix?: NonNullable<El["mix"]>; camera?: NonNullable<El["camera"]> } | null {
   if (el.type !== "video") return null;
   const s = planOf(doc, scene).get(el.id);
   if (!s) return null;
   let show = 1;
   let wash: { color: string; amount: number } | undefined;
   let mix: El["mix"];
-  let zoom: El["zoom"];
+  let camera: El["camera"];
   for (const p of s.parts) {
     if (t < p.from || t >= p.to) continue;
     const len = p.to - p.from;
-    if (p.kind === "zoom-in" || p.kind === "zoom-out") {
-      // a move cuts in the middle, so each clip zooms only on its own side of the cut
+    if (cameraMove(p.kind)) {
+      // a move cuts in the middle, so each clip moves only on its own side of the cut
       const k = (t - p.from) / len;
-      if (p.role === "out" ? k < 0.5 : k >= 0.5) zoom = zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
+      if (p.role === "out" ? k < 0.5 : k >= 0.5) camera = p.kind === "whip-pan" ? panAt(p.role, k, len) : zoomAt(p.kind === "zoom-in" ? 1 : -1, p.role, k, len);
     } else if (p.kind === "dissolve") {
       // only the clip in front fades; the one behind stays whole, so the picture never dims in the middle
       const k = smooth(clamp01((t - p.from) / len));
@@ -269,7 +286,7 @@ export function cutLookAt(
       if (amount > (wash?.amount ?? 0)) wash = { color: p.kind === "dip-white" ? "#ffffff" : "#000000", amount };
     }
   }
-  return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}), ...(zoom ? { zoom } : {}) };
+  return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}), ...(camera ? { camera } : {}) };
 }
 
 /**

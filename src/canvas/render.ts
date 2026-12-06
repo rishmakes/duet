@@ -9,7 +9,7 @@ import { getPicture, isLivePicture, paintKey, pictureOf, pictureSize } from "../
 import type { Picture } from "../project/assets";
 import { clipShownOf, drawingVideoNow, madePicture } from "../video/clips";
 import { graded } from "./grade";
-import { applyEffects, mixInLight, zoomPicture } from "./effects";
+import { applyEffects, cameraPicture, mixInLight } from "./effects";
 import { getChat } from "../ai/chat";
 import { nameOf } from "../ai/names";
 import { HANDLES, typingBox } from "./handles";
@@ -313,28 +313,30 @@ function sizedSheet(sheet: HTMLCanvasElement, w: number, h: number): HTMLCanvasE
 
 /** Where a clip with a blend is copied before it is drawn. */
 let blendSheet: HTMLCanvasElement | null = null;
-/** Where a zooming clip's picture is fitted to its box before it is zoomed, and where it is zoomed without the graphics chip. */
-let zoomSheets: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+/** Where a moving clip's picture is fitted to its box before it is moved, and where it is moved without the graphics chip. */
+let cameraSheets: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
 /** The longest side a picture is worked on at for a transition, in pixels. */
 const SHEET_SIDE = 4096;
 
 /**
- * A clip's picture zoomed inside its box for a move at a cut (`el.zoom`), at the size it shows on screen. The
- * picture is first fitted to the box as it always is (`w` by `h`, in the middle), then zoomed with its blur by the
- * graphics chip. Where that cannot be done it is zoomed without the blur, the edges still mirrored, never black.
+ * A clip's picture moved inside its box for a camera move at a cut (`el.camera`), at the size it shows on screen.
+ * The picture is first fitted to the box as it always is (`w` by `h`, in the middle), then moved with its blur by
+ * the graphics chip. Where that cannot be done it is moved without the blur, the edges still mirrored, never black.
  */
-function zoomedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el: El, w: number, h: number): HTMLCanvasElement | null {
-  const { scale, blur } = el.zoom!;
+function movedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el: El, w: number, h: number): HTMLCanvasElement | null {
+  const cam = el.camera!;
+  const { scale } = cam;
+  const [sx, sy] = cam.shift ?? [0, 0];
   const m = ctx.getTransform();
   const k = Math.min(Math.hypot(m.a, m.b), SHEET_SIDE / Math.max(1, el.width, el.height));
-  const sheets = (zoomSheets ??= [document.createElement("canvas"), document.createElement("canvas")]);
+  const sheets = (cameraSheets ??= [document.createElement("canvas"), document.createElement("canvas")]);
   const fit = sizedSheet(sheets[0], el.width * k, el.height * k);
   const g = fit.getContext("2d");
   if (!g) return null;
   g.setTransform(k, 0, 0, k, 0, 0);
   g.clearRect(0, 0, el.width, el.height);
   g.drawImage(frame, (el.width - w) / 2, (el.height - h) / 2, w, h);
-  const done = zoomPicture(fit, scale, blur);
+  const done = cameraPicture(fit, cam);
   if (done) return done;
   const plain = sizedSheet(sheets[1], fit.width, fit.height);
   const p = plain.getContext("2d");
@@ -343,11 +345,11 @@ function zoomedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el
   const th = fit.height * scale;
   p.setTransform(1, 0, 0, 1, 0, 0);
   p.clearRect(0, 0, plain.width, plain.height);
-  // the picture in the middle, and mirrored copies of it all round for where a small picture leaves the box empty
+  // the picture in the middle, and mirrored copies of it all round for where a small or slid picture leaves the box empty
   for (let i = -1; i <= 1; i++) {
     for (let j = -1; j <= 1; j++) {
       // a flipped copy is drawn from its far side, so it starts one picture further along
-      p.setTransform(i ? -1 : 1, 0, 0, j ? -1 : 1, (plain.width - tw) / 2 + (i + (i ? 1 : 0)) * tw, (plain.height - th) / 2 + (j + (j ? 1 : 0)) * th);
+      p.setTransform(i ? -1 : 1, 0, 0, j ? -1 : 1, (plain.width - tw) / 2 + sx * plain.width + (i + (i ? 1 : 0)) * tw, (plain.height - th) / 2 + sy * plain.height + (j + (j ? 1 : 0)) * th);
       p.drawImage(fit, 0, 0, tw, th);
     }
   }
@@ -377,8 +379,8 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
       const w = pw * k;
       const h = ph * k;
       const frame = coloured(pic, el, null);
-      // a move at a cut zooms the picture inside the box, so it comes already fitted to the box
-      const zoomed = el.zoom ? zoomedFrame(ctx, frame, el, w, h) : null;
+      // a camera move at a cut moves the picture inside the box, so it comes already fitted to the box
+      const zoomed = el.camera ? movedFrame(ctx, frame, el, w, h) : null;
       const [px, py, pw2, ph2] = zoomed ? [0, 0, el.width, el.height] : [(el.width - w) / 2, (el.height - h) / 2, w, h];
       if (ctx.globalCompositeOperation === "source-over") {
         ctx.drawImage(zoomed ?? frame, x + px, y + py, pw2, ph2);

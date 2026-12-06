@@ -305,7 +305,7 @@ async function baseClip(doc: Doc, now: Doc, sceneId: string, t: number, sizes: M
   const el = shown[0];
   // clips mixed in a transition are added up together on the canvas, so neither can come from the export engine alone
   if (shown.some((e) => e.mix)) return null;
-  if (!el || el.type !== "video" || el.rotation || el.opacity < 0.999 || (el.blend ?? "normal") !== "normal" || el.radius || el.mask || el.wash || el.zoom) return null;
+  if (!el || el.type !== "video" || el.rotation || el.opacity < 0.999 || (el.blend ?? "normal") !== "normal" || el.radius || el.mask || el.wash || el.camera) return null;
   if (el.x > 0.01 || el.y > 0.01 || el.x + el.width < scene.width - 0.01 || el.y + el.height < scene.height - 0.01) return null;
   let info = sizes.get(el.src);
   if (!info) {
