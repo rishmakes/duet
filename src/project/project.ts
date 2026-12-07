@@ -20,7 +20,7 @@ import { filePath, joinPath as join } from "./paths";
 import { descendants } from "../document/geometry";
 import { hiddenHere } from "../document/tracks";
 import { docAt } from "../document/time";
-import { clipShownOf } from "../video/clips";
+import { clipStillReady } from "../video/clips";
 import { keepable, packThread, readThread } from "../memory/thread";
 import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkOpened, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
 import type { HistoryEntry } from "../state/store";
@@ -434,11 +434,11 @@ export function clipsSeenIn(doc: Doc, id: string) {
     .filter((e) => e?.type === "video" && !!e.src && !hiddenHere(doc, e));
 }
 
-/** Waits a moment for every clip on the screen to have a picture. False when one still has none: a picture taken now would show it black. */
+/** Waits a moment for every clip on the screen to show a picture that copies well. False when one is not there yet: a picture taken now would show it black. */
 async function clipsReady(doc: Doc, id: string): Promise<boolean> {
   const clips = clipsSeenIn(doc, id);
   for (let i = 0; i < 100; i++) {
-    if (clips.every((c) => clipShownOf(c))) return true;
+    if (clips.every((c) => clipStillReady(c))) return true;
     await new Promise((r) => setTimeout(r, 30));
   }
   return false;

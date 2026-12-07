@@ -33,6 +33,10 @@ const MAX_CLIP_PLAYERS = 3;
 const fullPlayers = new Map<string, HTMLMediaElement>();
 /** Files whose light copy has been asked for, so it is asked for once. */
 const previewAsked = new Set<string>();
+/** Files whose light copy could not be made: their players stay on the original. */
+const noCopy = new Set<string>();
+/** Players already on their file's light copy. */
+const onCopy = new WeakSet<HTMLMediaElement>();
 let changed: () => void = () => {};
 /** While a video is being made, the players are moved frame by frame and the clock leaves them alone. */
 let held = false;
@@ -82,8 +86,10 @@ function lightPlayer(src: string, into: Map<string, HTMLMediaElement>, key: stri
   const v = makePlayer(src, into, key);
   fileOf.set(v, src);
   const copy = copies.get(src);
-  if (copy) v.src = convertFileSrc(copy);
-  else askPreview(src);
+  if (copy) {
+    v.src = convertFileSrc(copy);
+    onCopy.add(v);
+  } else askPreview(src);
   return v;
 }
 
@@ -129,6 +135,7 @@ function moveToCopy(v: HTMLMediaElement, copy: string) {
     { once: true },
   );
   v.src = convertFileSrc(copy);
+  onCopy.add(v);
 }
 
 /** Have Duet make the light copy in the background, then move every player of the file over to it where it was. */
@@ -155,7 +162,10 @@ function askPreview(src: string) {
       }
     })
     // without a copy the original keeps playing, as before
-    .catch((e) => logError("clip preview", e));
+    .catch((e) => {
+      noCopy.add(src);
+      logError("clip preview", e);
+    });
 }
 
 /**
@@ -217,6 +227,18 @@ export function clipShownOf(el: { id: string; src: string }): HTMLVideoElement |
     return v;
   }
   return lastShown.get(v)?.canvas ?? null;
+}
+
+/**
+ * Whether a clip's picture can be copied into a still, such as a project's small picture. The original
+ * camera file often cannot: a frame of HEVC decoded by the graphics chip copies as black (#484). So it
+ * waits for the light copy, unless there is none to wait for.
+ */
+export function clipStillReady(el: { id: string; src: string }): boolean {
+  const v = clipPlayer(el);
+  const copyComing = "__TAURI_INTERNALS__" in window && !SOUND_FILE.test(el.src) && !noCopy.has(el.src);
+  if (copyComing && !onCopy.has(v)) return false;
+  return v instanceof HTMLVideoElement && v.readyState >= 2 && !v.seeking && v.videoWidth > 0;
 }
 
 // ---- scrubbing: one jump at a time, and only to where the playhead is now ----
