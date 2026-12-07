@@ -1,7 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Doc } from "../document/types";
 import { emptyDoc } from "../document/types";
-import { clipsSeenIn, designMark, previewRoot } from "./project";
+import { designMark, previewPng, previewRoot } from "./project";
+
+const read = vi.hoisted(() => ({ fails: false, calls: [] as { sceneId: string; t: number }[] }));
+vi.mock("../video/scene", () => ({
+  drawWithFootage: async (_doc: Doc, sceneId: string, t: number, _k: number, draw: (now: Doc) => string) => {
+    read.calls.push({ sceneId, t });
+    if (read.fails) throw new Error("file gone");
+    return draw(_doc);
+  },
+}));
+vi.mock("./exporter", () => ({ renderPng: () => "png" }));
+vi.mock("./assets", () => ({ preloadPictures: async () => {}, flushPictures: async () => {}, picturesIn: () => [] }));
 
 const doc = (els: Record<string, { type: string; childIds: string[] }>, rootIds: string[]) => ({ elements: els, rootIds }) as unknown as Doc;
 
@@ -19,18 +30,22 @@ describe("the picture of a project", () => {
     expect(previewRoot(doc({}, []))).toBeUndefined();
   });
 
-  // #484: the picture waits for these clips, so it is never taken while one of them is still black
-  it("waits only for the clips seen, not hidden ones", () => {
+  // #484: a video player that has just loaded copies black, so a frame that plays is pictured from its files
+  it("reads a playing frame's clips from their files, at its first moment", async () => {
     const d = {
       rootIds: ["f"],
       elements: {
-        f: { type: "frame", childIds: ["v1", "v2", "v3"] },
-        v1: { type: "video", src: "assets/a.mp4", childIds: [] },
-        v2: { type: "video", src: "assets/b.mp4", childIds: [], hidden: true },
-        v3: { type: "video", src: "", childIds: [] },
+        f: { id: "f", type: "frame", duration: 10, width: 1080, height: 1920, childIds: ["v1"] },
+        v1: { id: "v1", type: "video", src: "assets/a.mp4", parentId: "f", childIds: [] },
       },
     } as unknown as Doc;
-    expect(clipsSeenIn(d, "f").map((e) => e.src)).toEqual(["assets/a.mp4"]);
+    read.calls = [];
+    read.fails = false;
+    expect(await previewPng(d)).toBe("png");
+    expect(read.calls).toEqual([{ sceneId: "f", t: 0 }]);
+    // a clip that cannot be read gives no picture, so the old one stays
+    read.fails = true;
+    expect(await previewPng(d)).toBeNull();
   });
 
   // #484: the picture is taken again only when the design changed since the last one

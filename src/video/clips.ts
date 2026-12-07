@@ -7,7 +7,6 @@ import { logError } from "../errorLog";
 import { hiddenHere } from "../document/tracks";
 import { gainAt } from "../document/sound";
 import { clockRunning, viaClock } from "./audioClock";
-import { forgetWarmUp, isWarm, isWarming, takeOver, warmUp } from "./warmUp";
 
 /**
  * The players behind video clips on the canvas. Each clip has its own hidden player, so the clip coming
@@ -82,11 +81,6 @@ function lightPlayer(src: string, into: Map<string, HTMLMediaElement>, key: stri
   if (known) return known;
   const v = makePlayer(src, into, key);
   fileOf.set(v, src);
-  // each file it loads, including the light copy, warms up so a still of it is never see-through
-  if (v instanceof HTMLVideoElement) {
-    v.addEventListener("loadstart", () => forgetWarmUp(v));
-    v.addEventListener("loadeddata", () => void warmUp(v, changed));
-  }
   const copy = copies.get(src);
   if (copy) v.src = convertFileSrc(copy);
   else askPreview(src);
@@ -225,15 +219,6 @@ export function clipShownOf(el: { id: string; src: string }): HTMLVideoElement |
   return lastShown.get(v)?.canvas ?? null;
 }
 
-/**
- * Whether a clip's picture can be copied into a still, such as a project's small picture: its player has
- * warmed up on the file it shows (see warmUp.ts), and is on a picture now. Before that it copies see-through (#484).
- */
-export function clipStillReady(el: { id: string; src: string }): boolean {
-  const v = clipPlayer(el);
-  return v instanceof HTMLVideoElement && isWarm(v) && v.readyState >= 2 && !v.seeking && v.videoWidth > 0;
-}
-
 // ---- scrubbing: one jump at a time, and only to where the playhead is now ----
 
 /** Where each player should be, and where its jump in flight is heading. */
@@ -350,9 +335,6 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
       if (t < shown.start || t >= shown.end) continue;
       live.add(id);
       const v = clipPlayer(el);
-      // played for real, a warm-up is over; held still, a warm-up is left to finish its split second
-      if (playing) takeOver(v);
-      else if (isWarming(v)) continue;
       const at = fileTimeAt(el, start, t);
       // shown past its ends in a dissolve, it is not heard there: transitions change only the picture
       v.volume = t >= start && t < end ? gainAt(doc, el, scene, t) : 0;
@@ -399,7 +381,6 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         if (start <= t || start > t + LOOK_AHEAD || live.has(id)) continue;
         live.add(id);
         const v = clipPlayer(el);
-        takeOver(v);
         const rate = el.speed || 1;
         const lead = start - t;
         // close to the cut, it starts playing early from just before its first picture, when the file has that much
@@ -426,9 +407,9 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
     const el = doc.elements[id];
     if (live.has(id) && el && scene && (t >= shownSpanOf(doc, el, scene).start || (playing && rolling.has(v)))) continue;
     rolling.delete(v);
-    if (!v.paused && !isWarming(v)) v.pause();
+    if (!v.paused) v.pause();
   }
-  for (const v of players.values()) if (!v.paused && !isWarming(v)) v.pause();
+  for (const v of players.values()) if (!v.paused) v.pause();
   letGoOfOldClips(live, playing);
 }
 
@@ -472,7 +453,7 @@ export function clockFromClip(doc: Doc, sceneId: string, t: number): number | nu
     // with the audio clock running the clips never set the pace
     if (clockRunning()) return null;
     // a clip that is late does not hold the clock: the clock runs on, as in any editor
-    if (v.paused || isWarming(v) || v.seeking || v.readyState < 3) continue;
+    if (v.paused || v.seeking || v.readyState < 3) continue;
     const at = frameTimeAt(el, start, v.currentTime);
     const lead = clockLead(at, t);
     if (lead === null) continue;

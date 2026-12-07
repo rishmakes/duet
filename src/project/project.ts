@@ -17,10 +17,8 @@ import { logError, noteSlow } from "../errorLog";
 import { isUntitledName, nameFromWork } from "./naming";
 import { lineTo } from "../state/directions";
 import { filePath, joinPath as join } from "./paths";
-import { descendants } from "../document/geometry";
-import { hiddenHere } from "../document/tracks";
-import { docAt } from "../document/time";
-import { clipStillReady } from "../video/clips";
+import { sceneOf } from "../document/time";
+import { drawWithFootage } from "../video/scene";
 import { keepable, packThread, readThread } from "../memory/thread";
 import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkOpened, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
 import type { HistoryEntry } from "../state/store";
@@ -427,34 +425,25 @@ export function previewRoot(doc: Doc): string | undefined {
   return screens.find((i) => doc.elements[i].type === "instance" || doc.elements[i].childIds.length > 0) ?? screens[0] ?? doc.rootIds[0];
 }
 
-/** The video clips on this screen that are seen right now. */
-export function clipsSeenIn(doc: Doc, id: string) {
-  return descendants(doc, id)
-    .map((i) => doc.elements[i])
-    .filter((e) => e?.type === "video" && !!e.src && !hiddenHere(doc, e));
-}
-
-/** Waits a moment for every clip on the screen to warm up and show a picture that copies well. False when one is not there yet: a picture taken now would show it black. */
-async function clipsReady(doc: Doc, id: string): Promise<boolean> {
-  const clips = clipsSeenIn(doc, id);
-  for (let i = 0; i < 100; i++) {
-    if (clips.every((c) => clipStillReady(c))) return true;
-    await new Promise((r) => setTimeout(r, 30));
-  }
-  return false;
-}
-
-/** A small picture of the first screen with something on it, as PNG data. Null when there is nothing to show, or its videos cannot be shown yet. */
+/**
+ * A small picture of the first screen with something on it, as PNG data. A frame that plays is pictured at
+ * its first moment, its clips read straight from their files as the AI's look does: a video player that has
+ * just loaded copies black (#484). Null when there is nothing to show or a clip cannot be read, so the old picture stays.
+ */
 export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
   const id = previewRoot(doc);
   if (!id) return null;
   const el = doc.elements[id];
-  // a frame that plays is pictured at its first moment, so only the clips seen then need to be ready
-  const first = docAt(doc, id, 0);
-  await preloadPictures(first);
-  // a good picture is never swapped for a black one: with a video not ready, the old picture stays
-  if (!(await clipsReady(first, id))) return null;
-  return renderPng(first, id, Math.min(1, size / Math.max(el.width, el.height, 1)));
+  const k = Math.min(1, size / Math.max(el.width, el.height, 1));
+  await preloadPictures(doc);
+  const scene = sceneOf(doc, id);
+  if (!scene) return renderPng(doc, id, k);
+  try {
+    return await drawWithFootage(doc, scene.id, 0, k, (now) => renderPng(now, id, k));
+  } catch (e) {
+    logError("project picture", e);
+    return null;
+  }
 }
 
 /** A short mark that changes whenever the design does, so a picture is taken again only after a change. */
