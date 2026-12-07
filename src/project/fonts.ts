@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Doc } from "../document/types";
 import { getState } from "../state/store";
+import { joinPath as join } from "./paths";
 
 /**
  * Free fonts fetched from Fontsource. A fetched font is kept as plain files in the project
@@ -30,7 +31,6 @@ interface Kept {
 const kept = new Map<string, Kept[]>();
 const fetching = new Map<string, Promise<void>>();
 
-const join = (dir: string, name: string) => (dir.endsWith("/") || dir.endsWith("\\") ? dir + name : `${dir}/${name}`);
 const fileName = (family: string, weight: number) => `font-${family}-${weight}.woff2`;
 
 /** The family and weight a font file in a project is for, or null when the name is not one of ours. */

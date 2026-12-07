@@ -3,6 +3,7 @@ import { PAINT_TILE } from "../document/types";
 import type { Doc, El } from "../document/types";
 import { getState } from "../state/store";
 import { flushFonts } from "./fonts";
+import { joinPath as join } from "./paths";
 import { logError, noteSlow } from "../errorLog";
 
 /**
@@ -34,7 +35,6 @@ const EXT: Record<string, string> = Object.fromEntries(Object.entries(MIME).filt
 export const IMAGE_EXTENSIONS = Object.keys(MIME);
 export const mimeFor = (name: string) => MIME[(name.split(".").pop() ?? "").toLowerCase()] ?? null;
 
-const join = (dir: string, name: string) => (dir.endsWith("/") || dir.endsWith("\\") ? dir + name : `${dir}/${name}`);
 
 function toBase64(bytes: Uint8Array): string {
   let s = "";

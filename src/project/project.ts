@@ -16,6 +16,7 @@ import { stepsLine } from "../memory/steps";
 import { logError, noteSlow } from "../errorLog";
 import { isUntitledName, nameFromWork } from "./naming";
 import { lineTo } from "../state/directions";
+import { filePath, joinPath as join } from "./paths";
 import { keepable, packThread, readThread } from "../memory/thread";
 import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkOpened, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
 import type { HistoryEntry } from "../state/store";
@@ -28,10 +29,9 @@ const FULL_STEPS = 20;
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-const join = (dir: string, name: string) => (dir.endsWith("/") || dir.endsWith("\\") ? dir + name : `${dir}/${name}`);
 const baseName = (p: string) => (p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p).replace(/\.duet$/i, "");
 /** A project is a folder whose name ends in .duet. Add the ending if it was left off. */
-const withExt = (p: string) => (/\.duet$/i.test(p) ? p : `${p}.duet`);
+const withExt = (p: string) => filePath(/\.duet$/i.test(p) ? p : `${p}.duet`);
 
 let lastSaved: Doc | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,7 +50,7 @@ async function startFolder(name: string): Promise<string> {
 export async function findProjects(root: string): Promise<number> {
   const found = await invoke<{ path: string; modified: number }[]>("find_projects", { root });
   const known = new Set(getRecents().map((r) => r.path));
-  const add = found.filter((f) => !known.has(f.path));
+  const add = found.map((f) => ({ ...f, path: filePath(f.path) })).filter((f) => !known.has(f.path));
   if (add.length) {
     const all = [...getRecents(), ...add.map((f) => ({ path: f.path, name: baseName(f.path), opened: f.modified }))];
     try {
@@ -153,6 +153,8 @@ async function findMoved(file: string): Promise<string | null> {
 
 /** A project's file is somewhere else now: the list, the tabs and the last one opened follow it. */
 export function repoint(from: string, to: string) {
+  from = filePath(from);
+  to = filePath(to);
   missing.delete(from);
   if (getTabs().includes(from)) setTabs([...new Set(getTabs().map((p) => (p === from ? to : p)))]);
   try {
@@ -187,10 +189,12 @@ export function getRecents(): Recent[] {
     const out: Recent[] = [];
     for (const r of raw) {
       if (!r || typeof r.path !== "string") continue;
+      // one spelling per file, so a file kept twice with / and \ on Windows is listed once (#483)
+      const path = filePath(r.path);
       // only single .duet files are projects now
-      if (!/\.duet$/i.test(r.path) || seen.has(r.path)) continue;
-      seen.add(r.path);
-      out.push(r);
+      if (!/\.duet$/i.test(path) || seen.has(path)) continue;
+      seen.add(path);
+      out.push(path === r.path ? r : { ...r, path });
     }
     return out;
   } catch {
@@ -199,6 +203,7 @@ export function getRecents(): Recent[] {
 }
 
 export function removeRecent(path: string) {
+  path = filePath(path);
   try {
     kept().setItem(RECENT_KEY, JSON.stringify(getRecents().filter((r) => r.path !== path)));
   } catch {
@@ -209,6 +214,7 @@ export function removeRecent(path: string) {
 
 /** Put a project on the list, newest first. Used when it comes back from the trash. */
 function addRecent(path: string) {
+  path = filePath(path);
   try {
     const rest = getRecents().filter((r) => r.path !== path);
     kept().setItem(RECENT_KEY, JSON.stringify([{ path, name: baseName(path), opened: Date.now() }, ...rest].slice(0, RECENT_MAX)));
@@ -277,7 +283,7 @@ export function getTabs(): string[] {
   try {
     // open projects last until Duet closes: quitting closes them, and the next start begins on Home
     const raw = JSON.parse(sessionStorage.getItem(TABS_KEY) ?? "[]");
-    tabs = Array.isArray(raw) ? raw.filter((p): p is string => typeof p === "string" && /\.duet$/i.test(p)) : [];
+    tabs = Array.isArray(raw) ? [...new Set(raw.filter((p): p is string => typeof p === "string" && /\.duet$/i.test(p)).map(filePath))] : [];
   } catch {
     tabs = [];
   }
@@ -296,11 +302,13 @@ function setTabs(next: string[]) {
 
 /** Put a project among the open ones. */
 export function addTab(path: string) {
+  path = filePath(path);
   if (!getTabs().includes(path)) setTabs([...getTabs(), path].slice(-12));
 }
 
 /** Take a project off the open ones. Returns the one to show next, if there is one. */
 export function closeTab(path: string): string | null {
+  path = filePath(path);
   if (isParked(path)) void forgetParked(path);
   forgetActivity(path);
   const list = getTabs();
@@ -382,6 +390,7 @@ export const tabName = (path: string) => getRecents().find((r) => r.path === pat
 
 /** A project goes on the tabs and at the top of the recent list. `last` also makes it the one Duet opens next time; a project an AI opened off screen is not. */
 function remember(path: string | null, last = true) {
+  if (path) path = filePath(path);
   if (path) addTab(path);
   try {
     if (!path) return;
@@ -1213,6 +1222,7 @@ async function loadFrom(path: string, quiet: boolean, file: string): Promise<boo
  * when it opens because the tab before it was closed, so the questions speak of closing.
  */
 export async function openProjectAt(path: string, closing = false): Promise<boolean> {
+  path = filePath(path);
   if (!inTauri() && !isParked(path)) return false;
   // unsaved work waits in its own tab, and an AI keeps working in its own project; only the plain start has nowhere to wait
   if (!liveKey() && !(await readyToLeave(closing))) return false;
@@ -1226,6 +1236,7 @@ export async function openProjectAt(path: string, closing = false): Promise<bool
  * the project is open now, on screen or off.
  */
 export async function openInBackground(path: string): Promise<boolean> {
+  path = filePath(path);
   const open = () => getState().project.file === path || isParked(path);
   if (open()) return true;
   if (!inTauri()) return false;
@@ -1428,7 +1439,8 @@ export async function restoreLast() {
   if (!sessionStorage.getItem(TABS_KEY)) return;
   let path: string | null = null;
   try {
-    path = kept().getItem(LAST_KEY);
+    const last = kept().getItem(LAST_KEY);
+    path = last ? filePath(last) : null;
   } catch {
     path = null;
   }
