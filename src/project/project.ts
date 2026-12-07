@@ -1239,8 +1239,9 @@ async function loadFrom(path: string, quiet: boolean, file: string): Promise<boo
     lastSaved = committed();
     setProject({ path, file, name: baseName(file), status: "saved", error: null });
     remember(file);
-    // the saved picture shows at once; one is drawn only for a project that has none, once it has loaded
-    if (!getRecents().find((r) => r.path === filePath(file))?.thumb) previewLater(path, committed());
+    // the saved picture shows at once; a new one is drawn once the project has loaded and gone quiet,
+    // which also mends a black picture kept from before (#484)
+    previewLater(path, committed());
     openMark("finish");
     return true;
   } catch (e) {
