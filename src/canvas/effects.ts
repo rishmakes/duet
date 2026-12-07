@@ -272,6 +272,7 @@ uniform float aspect;
 uniform float warp;
 uniform vec2 stretch;
 uniform vec2 wave;
+uniform vec2 waveShape;
 uniform float melt;
 uniform float glitch;
 uniform float snow;
@@ -290,8 +291,13 @@ float hash(float n) { return fract(sin(n * 12.9898 + seed * 78.233) * 43758.5453
 float lumpy(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(fract(sin(i * 91.7) * 4375.85), fract(sin((i + 1.0) * 91.7) * 4375.85), f); }
 void main() {
   vec4 sum = vec4(0.0);
-  // water ripples: three waves across the picture each way, the same size both ways on a wide or a tall picture
-  vec2 p = uv + wave.x * vec2(sin(uv.y * 18.85 + wave.y), 0.6 * sin(uv.x * aspect * 18.85 + wave.y * 1.3));
+  // water ripples, each waveShape.x of the picture long, the same size both ways on a wide or a tall picture,
+  // swaying sideways, or up and down when waveShape.y is 1. Each way sways by where it is along the other way,
+  // so the picture slides past itself and never folds over
+  float rip = 6.2832 / waveShape.x;
+  vec2 across = vec2(sin(uv.y * rip + wave.y), 0.6 * sin(uv.x * aspect * rip + wave.y * 1.3));
+  vec2 upright = vec2(0.6 * sin(uv.y * rip + wave.y * 1.3), sin(uv.x * aspect * rip + wave.y));
+  vec2 p = uv + wave.x * (waveShape.y > 0.5 ? upright : across);
   // drips: each part of the picture runs down by its own amount, so it melts unevenly, and wobbles a little sideways
   if (melt > 0.0) {
     float drip = 0.35 + 0.65 * lumpy(uv.x * 9.0) * lumpy(uv.x * 23.0 + 5.0);
@@ -869,6 +875,7 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "warp"), cam.warp ?? 0);
     g.uniform2f(g.getUniformLocation(progCamera, "stretch"), ...(cam.stretch ?? [1, 1]));
     g.uniform2f(g.getUniformLocation(progCamera, "wave"), cam.wave?.amount ?? 0, cam.wave?.phase ?? 0);
+    g.uniform2f(g.getUniformLocation(progCamera, "waveShape"), Math.max(0.05, cam.wave?.size ?? 1 / 3), cam.wave?.upright ? 1 : 0);
     g.uniform1f(g.getUniformLocation(progCamera, "melt"), cam.melt ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "glitch"), cam.glitch ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "snow"), cam.snow ?? 0);

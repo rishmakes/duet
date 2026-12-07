@@ -60,8 +60,8 @@ export interface CutControls {
   strength?: CutRange;
   /** The ways it can go, the usual first, each with its small sign and its name. */
   dir?: [CutDir, string, string][];
-  /** What turning it the other way round does. */
-  flip?: string;
+  /** Its two ways round: the row's name, the usual way, and the other way. */
+  flip?: { name: string; off: string; on: string };
   /** Its usual colour. */
   color?: string;
   soft?: CutRange;
@@ -69,6 +69,8 @@ export interface CutControls {
   line?: CutRange;
   count?: CutRange;
   angle?: CutRange;
+  size?: CutRange;
+  zoom?: CutRange;
 }
 
 const strength = (hint: string): CutRange => ({ name: "Strength", min: 0, max: 2, step: 0.05, usual: 1, unit: "%", hint });
@@ -95,7 +97,7 @@ export const CUT_CONTROLS: Partial<Record<CutMoveKind, CutControls>> = {
   "zoom-out": { strength: strength("How far it zooms") },
   "whip-pan": { dir: FOUR, strength: strength("How much it streaks") },
   push: { dir: FOUR },
-  spin: { flip: "Anticlockwise", strength: strength("How far it turns") },
+  spin: { flip: { name: "Turn", off: "Clockwise", on: "Anticlockwise" }, strength: strength("How far it turns") },
   "crash-zoom": { strength: strength("How hard it punches and shakes") },
   "blur-cut": {
     dir: [
@@ -104,7 +106,7 @@ export const CUT_CONTROLS: Partial<Record<CutMoveKind, CutControls>> = {
     ],
     strength: strength("How long the streak is"),
   },
-  "lens-warp": { strength: strength("How far it bends") },
+  "lens-warp": { strength: { ...strength("How far it bends"), name: "Bend" }, zoom: { ...strength("How far it zooms"), name: "Zoom" } },
   elastic: { dir: FOUR, strength: strength("How far it pulls and stretches") },
   "film-roll": {
     dir: [
@@ -121,7 +123,7 @@ export const CUT_CONTROLS: Partial<Record<CutMoveKind, CutControls>> = {
   },
   flicker: { strength: strength("How much the light jumps") },
   strobe: { color: "#ffffff", count: { name: "Speed", min: 2, max: 30, step: 1, usual: 15, unit: "/s", hint: "How many flashes a second" } },
-  "luma-fade": { soft: WIPE_SOFT, flip: "Dark parts first" },
+  "luma-fade": { soft: WIPE_SOFT, flip: { name: "Order", off: "Bright first", on: "Dark first" } },
   "gradient-wipe": { dir: [FOUR[1], FOUR[0], FOUR[2], FOUR[3]], soft: WIPE_SOFT },
   "split-panels": {
     dir: [
@@ -130,15 +132,26 @@ export const CUT_CONTROLS: Partial<Record<CutMoveKind, CutControls>> = {
     ],
     count: { name: "Panels", min: 2, max: 6, step: 1, usual: 3, unit: "", hint: "How many panels" },
   },
-  circle: { soft: { ...WIPE_SOFT, usual: 0.01 }, flip: "Closes in" },
-  "wave-warp": { strength: strength("How far it ripples") },
+  circle: { soft: { ...WIPE_SOFT, usual: 0.01 }, flip: { name: "Circle", off: "Opens", on: "Closes" } },
+  "wave-warp": {
+    dir: [
+      ["left", "↔", "Sways sideways"],
+      ["up", "↕", "Sways up and down"],
+    ],
+    strength: strength("How far it ripples"),
+    size: { name: "Ripple size", min: 0.1, max: 1, step: 0.01, usual: 0.33, unit: "%", hint: "How long one ripple is, as a share of the picture" },
+    count: { name: "Speed", min: 0, max: 6, step: 1, usual: 2, unit: "", hint: "How many times the ripples roll by" },
+  },
   melt: { strength: strength("How far it runs") },
   glitch: { strength: strength("How badly it breaks up"), count: { name: "Slices", min: 4, max: 48, step: 1, usual: 24, unit: "", hint: "How many slices it breaks into" } },
   static: { strength: strength("How thick the static is") },
 };
 
 /** The names of a transition's controls, as they are kept on it. */
-export const CONTROL_KEYS = ["strength", "dir", "soft", "color", "hold", "line", "count", "flip", "angle"] as const;
+export const CONTROL_KEYS = ["strength", "dir", "soft", "color", "hold", "line", "count", "flip", "angle", "size", "zoom"] as const;
+/** The controls that are numbers, each set with the one transition slider. */
+export const NUMBER_KEYS = ["strength", "zoom", "size", "soft", "hold", "line", "count", "angle"] as const;
+export type NumberKey = (typeof NUMBER_KEYS)[number];
 export type ControlKey = (typeof CONTROL_KEYS)[number];
 
 /** A transition's controls as asked for: each one a value, or null to put it back to usual. */
@@ -153,7 +166,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export function cleanControls(kind: CutMoveKind, asked: ControlsAsked): Partial<CutMove> {
   const c = CUT_CONTROLS[kind] ?? {};
   const out: Partial<CutMove> = {};
-  for (const key of ["strength", "soft", "hold", "line", "count", "angle"] as const) {
+  for (const key of NUMBER_KEYS) {
     const range = c[key];
     const v = Number(asked[key]);
     if (!range || asked[key] == null || !Number.isFinite(v)) continue;
@@ -171,7 +184,7 @@ export function cleanControls(kind: CutMoveKind, asked: ControlsAsked): Partial<
 export const allControls = (move: CutMove): ControlsAsked => Object.fromEntries(CONTROL_KEYS.map((k) => [k, move[k] ?? null]));
 
 /** The value of a number control on a transition: its own, or the usual. */
-export const controlOf = (move: CutMove, key: "strength" | "soft" | "hold" | "line" | "count" | "angle", fallback = 1): number =>
+export const controlOf = (move: CutMove, key: NumberKey, fallback = 1): number =>
   move[key] ?? CUT_CONTROLS[move.kind]?.[key]?.usual ?? fallback;
 
 /** The way a transition goes: its own, or the usual. */
@@ -187,7 +200,7 @@ export function controlsLine(move: CutMove): string {
     .map((k) => {
       const range = (c as Record<string, unknown>)[k] as CutRange | undefined;
       const v = move[k];
-      if (k === "flip") return c.flip?.toLowerCase() ?? "flip";
+      if (k === "flip") return c.flip?.on.toLowerCase() ?? "flip";
       if (typeof v === "number" && range) return `${k} ${range.unit === "%" ? `${Math.round(v * 100)}%` : `${v}${range.unit === "/s" ? " a second" : range.unit}`}`;
       return `${k} ${v}`;
     })
@@ -202,9 +215,9 @@ export function controlsHelp(): string {
     .map(([kind, c]) => {
       const bits: string[] = [];
       if (c.dir) bits.push(`dir (${c.dir.map(([d, , name]) => `${d}: ${name.toLowerCase()}`).join(", ")}; usually ${c.dir[0][0]})`);
-      if (c.flip) bits.push(`flip (true: ${c.flip.toLowerCase()})`);
+      if (c.flip) bits.push(`flip (true: ${c.flip.on.toLowerCase()}; usually ${c.flip.off.toLowerCase()})`);
       if (c.color) bits.push(`color (#rrggbb, usually ${c.color})`);
-      for (const k of ["strength", "soft", "hold", "line", "count", "angle"] as const) if (c[k]) bits.push(said(k, c[k]!));
+      for (const k of NUMBER_KEYS) if (c[k]) bits.push(said(k, c[k]!));
       return `${kind}: ${bits.join(", ")}`;
     })
     .join("; ");
@@ -489,8 +502,8 @@ const WARP = 1;
  * the transition: the bend grows with the zoom into the cut and unwinds with it after, so both clips are flat at
  * their ends.
  */
-function warpAt(role: "out" | "in", p: number, len: number, strength: number): NonNullable<El["camera"]> {
-  return { ...zoomAt(1, role, p, len), warp: WARP * strength * 2 * (role === "out" ? rush(p) : 1 - rush(p)) };
+function warpAt(role: "out" | "in", p: number, len: number, move: CutMove): NonNullable<El["camera"]> {
+  return { ...zoomAt(1, role, p, len, ZOOM_REACH ** controlOf(move, "zoom")), warp: WARP * strengthOf(move) * 2 * (role === "out" ? rush(p) : 1 - rush(p)) };
 }
 
 /** How far a wave warp ripples the pictures at the cut, as a share of the box, and how many times the ripples roll by. */
@@ -518,12 +531,16 @@ function midMix(role: "out" | "in", front: boolean, p: number): { show: number; 
  * while, and the two clips ripple together, so the quick dissolve in the middle hides inside the water. A liquid
  * melt is the same, with the pictures running down in drips instead of rippling.
  */
-function liquidAt(kind: "wave-warp" | "melt", role: "out" | "in", front: boolean, p: number, strength: number): { camera: NonNullable<El["camera"]>; show: number } {
+function liquidAt(move: CutMove, role: "out" | "in", front: boolean, p: number): { camera: NonNullable<El["camera"]>; show: number } {
+  const kind = move.kind;
   const mid = midMix(role, front, p);
   const show = mid.show;
-  const swell = mid.swell * strength;
+  const swell = mid.swell * strengthOf(move);
   const camera: NonNullable<El["camera"]> =
-    kind === "melt" ? { scale: 1, blur: 0, melt: MELT * swell } : { scale: 1, blur: 0, wave: { amount: WAVE * swell, phase: 2 * Math.PI * WAVE_ROLLS * p } };
+    kind === "melt"
+      ? { scale: 1, blur: 0, melt: MELT * swell }
+      : // smaller ripples sway less, in step with their size, so a ripple keeps its shape at any size
+        { scale: 1, blur: 0, wave: { amount: WAVE * swell * (controlOf(move, "size") / (CUT_CONTROLS["wave-warp"]!.size!.usual)), phase: 2 * Math.PI * controlOf(move, "count", WAVE_ROLLS) * p, size: controlOf(move, "size"), ...(dirOf(move) === "up" ? { upright: true } : {}) } };
   return { camera, show };
 }
 
@@ -741,7 +758,7 @@ const STRAIGHT: Partial<Record<CutMoveKind, (role: "out" | "in", p: number, len:
   spin: (role, p, len, m) => ({ camera: spinAt(role, p, len, m) }),
   "crash-zoom": (role, p, len, m) => ({ camera: crashAt(role, p, len, strengthOf(m)) }),
   "blur-cut": (_, p, __, m) => ({ camera: streakAt(p, m) }),
-  "lens-warp": (role, p, len, m) => ({ camera: warpAt(role, p, len, strengthOf(m)) }),
+  "lens-warp": (role, p, len, m) => ({ camera: warpAt(role, p, len, m) }),
   glitch: (role, p, len, m) => glitchAt(role, p, len, m),
   flash: (role, p, _, m) => {
     const burn = flashAt(role, p);
@@ -794,7 +811,7 @@ export function cutLookAt(
       show *= s.show;
       if (s.wash && s.wash.amount > (wash?.amount ?? 0)) wash = s.wash;
     } else if (p.kind === "wave-warp" || p.kind === "melt") {
-      const w = liquidAt(p.kind, p.role, p.front, clamp01((t - p.from) / len), strengthOf(p.move));
+      const w = liquidAt(p.move, p.role, p.front, clamp01((t - p.from) / len));
       camera = w.camera;
       show *= w.show;
     } else if (p.kind === "luma-fade" || p.kind === "gradient-wipe" || p.kind === "split-panels" || p.kind === "circle") {

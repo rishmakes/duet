@@ -14111,7 +14111,7 @@ button.ctx-item.store-make-option:hover {
 }
 .cut-length .grade-row,
 .cut-length .grade-row.unit {
-  grid-template-columns: 64px 1fr 44px;
+  grid-template-columns: 64px minmax(0, 1fr) 44px;
 }
 /* a transition's way: small sign buttons, the one it goes lit; its colour and its other-way switch span the row */
 .transition-ways {
@@ -14126,20 +14126,27 @@ button.ctx-item.store-make-option:hover {
   background: var(--panel-2);
   color: var(--accent);
 }
-.transition-flip {
-  cursor: pointer;
+.transition-ways .mini {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: 12px;
+  white-space: nowrap;
 }
-.transition-flip input {
-  grid-column: 3;
-  justify-self: end;
-  margin: 0;
+/* a transition's rows never grow past the panel: the middle gives way first */
+.sec[data-name="transition-settings"] .grade-row {
+  grid-template-columns: 76px minmax(0, 1fr) 58px;
 }
-.transition-color {
-  height: auto;
-}
+/* the colour row is as tall as a slider row, and shrinks with a narrow panel like the sliders do */
 .transition-color > .f {
   grid-column: 2 / 4;
-  padding: 2px 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+}
+.transition-color .cswatch {
+  width: 16px;
+  height: 16px;
 }
 .cut-menu .ctx-item.on {
   color: var(--accent);

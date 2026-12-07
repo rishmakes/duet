@@ -112,6 +112,10 @@ export interface CutMove {
   flip?: boolean;
   /** Which way a band of light crosses, in degrees clockwise from going right. */
   angle?: number;
+  /** How big its ripples are, as a share of the picture. */
+  size?: number;
+  /** How far it zooms, as a share of the usual, apart from how far it bends. */
+  zoom?: number;
 }
 
 /** A note on the timeline of a frame that plays: a moment with a name and a colour, for the editor. It changes nothing in the picture. */
@@ -336,14 +340,15 @@ export interface El {
    * that turn moves while one picture is taken, back the way it came. `warp` bends the picture like a fisheye
    * lens: 0 is flat, and more pushes its edges further out, the corners most. `stretch` pulls it wider and taller
    * from its middle (1 is as it is, 2 twice as wide or tall). `wave` ripples it like water:
-   * `amount` is how far, as a share of the box, and `phase` moves the ripples along. `melt` runs it downward in
+   * `amount` is how far, as a share of the box, `phase` moves the ripples along, `size` is how long one ripple
+   * is as a share of the box (a third if left out), and `upright` sways them up and down instead of sideways. `melt` runs it downward in
    * uneven drips, the longest `melt` of the box's height. `glitch` breaks the picture up like a bad signal: from 0
    * (none) to 1, it tears it into `pieces` sideways-shifted slices (24 if left out) and pulls its red and blue apart. `snow` lays an old
    * television's static over it, from 0 to 1: dark scanlines, snow, and lines that jitter sideways. Both change
    * their pattern with `seed`. With `clear`, the box is see-through past the picture instead of mirrored, for a move
    * where the other clip shows there.
    */
-  camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; warp?: number; stretch?: [number, number]; wave?: { amount: number; phase: number }; melt?: number; glitch?: number; pieces?: number; snow?: number; seed?: number; clear?: boolean };
+  camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; warp?: number; stretch?: [number, number]; wave?: { amount: number; phase: number; size?: number; upright?: boolean }; melt?: number; glitch?: number; pieces?: number; snow?: number; seed?: number; clear?: boolean };
   /**
    * Never saved: set only on the design as it looks at one moment, while a luma fade shows a clip only where its
    * picture is brighter than `at` (0 is black, 1 is white), fading over `soft` to each side, so it goes or comes

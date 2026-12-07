@@ -1,5 +1,5 @@
-import { CUT_CONTROLS, CUT_GROUPS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, colorOf, controlOf, cutsIn, dirOf, holdsStill, moveLength, usualSeconds } from "../document/moves";
-import type { CutRange } from "../document/moves";
+import { CUT_CONTROLS, CUT_GROUPS, NUMBER_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, colorOf, controlOf, cutsIn, dirOf, holdsStill, moveLength, usualSeconds } from "../document/moves";
+import type { CutRange, NumberKey } from "../document/moves";
 import type { CutMoveKind, Doc, El } from "../document/types";
 import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
 import { clipLength } from "../video/clips";
@@ -7,7 +7,7 @@ import { ColorField } from "./ColorPicker";
 import Icon from "./Icons";
 import { pickCut } from "./pickedCut";
 
-type Slid = "seconds" | "strength" | "soft" | "hold" | "line" | "count" | "angle";
+type Slid = "seconds" | NumberKey;
 
 /**
  * Whether a value let go of on a transition's slider differs from the one kept in the file (#462). While
@@ -36,7 +36,7 @@ function TransitionSlider({ el, at, range }: { el: El; at: Slid; range: Pick<Cut
     if (controlChanged(currentDoc(), el.id, at, v)) dispatch("set_transition", args(v));
   };
   return (
-    <div className={`grade-row unit ${at === "seconds" || Math.abs(value - range.usual) > 0.001 ? "moved" : ""}`} title={range.hint}>
+    <div className={`grade-row unit ${Math.abs(value - range.usual) > 0.001 ? "moved" : ""}`} title={range.hint}>
       <span className="grade-name" title={`${range.hint}. Double click for the usual`} onDoubleClick={() => done(range.usual)}>
         {range.name}
       </span>
@@ -58,11 +58,16 @@ function TransitionSlider({ el, at, range }: { el: El; at: Slid; range: Pick<Cut
 }
 
 /**
- * The settings of the transition at a cut: its Length, then only the controls its kind has (`CUT_CONTROLS`).
- * One piece, used by the Transition section in Properties and by the menu of the cut on the timeline, so the
- * two always behave the same.
+ * How long the transition at a cut lasts. One piece, used by the Transition section in Properties and by the
+ * menu of the cut on the timeline, so the two always behave the same. The menu shows only this (Rish, 7 Dec).
  */
-export function TransitionControls({ el }: { el: El }) {
+export function TransitionLength({ el }: { el: El }) {
+  if (!el.cutIn) return null;
+  return <TransitionSlider el={el} at="seconds" range={{ name: "Length", min: CUT_MOVE_MIN, max: CUT_MOVE_MAX, step: 0.05, usual: usualSeconds(el.cutIn.kind), unit: "s", hint: "How long it lasts, half before the cut and half after" }} />;
+}
+
+/** The settings of the transition at a cut in Properties: its Length, then only the controls its kind has (`CUT_CONTROLS`). */
+function TransitionControls({ el }: { el: El }) {
   const move = el.cutIn;
   if (!move) return null;
   const c = CUT_CONTROLS[move.kind] ?? {};
@@ -70,7 +75,7 @@ export function TransitionControls({ el }: { el: El }) {
   const way = dirOf(move);
   return (
     <>
-      <TransitionSlider el={el} at="seconds" range={{ name: "Length", min: CUT_MOVE_MIN, max: CUT_MOVE_MAX, step: 0.05, usual: usualSeconds(move.kind), unit: "s", hint: "How long it lasts, half before the cut and half after" }} />
+      <TransitionLength el={el} />
       {c.dir && (
         <div className={`grade-row ${way !== c.dir[0][0] ? "moved" : ""}`}>
           <span className="grade-name">Direction</span>
@@ -84,10 +89,16 @@ export function TransitionControls({ el }: { el: El }) {
         </div>
       )}
       {c.flip && (
-        <label className={`grade-row transition-flip ${move.flip ? "moved" : ""}`}>
-          <span className="grade-name">{c.flip}</span>
-          <input type="checkbox" data-name="transition-flip" checked={!!move.flip} onChange={(e) => put({ flip: e.target.checked })} />
-        </label>
+        <div className={`grade-row ${move.flip ? "moved" : ""}`}>
+          <span className="grade-name">{c.flip.name}</span>
+          <div className="transition-ways" data-name="transition-flip">
+            {[c.flip.off, c.flip.on].map((name, i) => (
+              <button key={name} type="button" className={`mini ${!!move.flip === (i === 1) ? "on" : ""}`} data-name={`transition-flip-${i ? "on" : "off"}`} onClick={() => put({ flip: i === 1 ? true : null })}>
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {c.color && (
         <div className={`grade-row transition-color ${move.color ? "moved" : ""}`} data-name="transition-color">
@@ -104,7 +115,7 @@ export function TransitionControls({ el }: { el: El }) {
           />
         </div>
       )}
-      {(["strength", "soft", "hold", "line", "count", "angle"] as const).map((k) => c[k] && <TransitionSlider key={k} el={el} at={k} range={c[k]!} />)}
+      {NUMBER_KEYS.map((k) => c[k] && <TransitionSlider key={k} el={el} at={k} range={c[k]!} />)}
     </>
   );
 }

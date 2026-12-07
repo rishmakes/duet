@@ -687,10 +687,11 @@ describe("transition controls (#446)", () => {
 
   it("every control's usual value sits inside its range, and the AI is told about each kind", () => {
     for (const [kind, c] of Object.entries(CUT_CONTROLS)) {
-      for (const r of [c.strength, c.soft, c.hold, c.line, c.count, c.angle]) if (r) expect(r.usual >= r.min && r.usual <= r.max, kind).toBe(true);
+      for (const r of [c.strength, c.soft, c.hold, c.line, c.count, c.angle, c.size, c.zoom]) if (r) expect(r.usual >= r.min && r.usual <= r.max, kind).toBe(true);
       expect(controlsHelp()).toContain(`${kind}:`);
     }
     expect(controlsLine({ kind: "spin", seconds: 0.4, flip: true, strength: 1.5 })).toBe("strength 150%, anticlockwise");
+    expect(controlsLine({ kind: "lens-warp", seconds: 0.4, zoom: 0.5 })).toBe("zoom 50%");
   });
 
   it("a dip to colour covers the cut with its colour, and Hold keeps it full over the middle", () => {
@@ -719,7 +720,9 @@ describe("transition controls (#446)", () => {
       expect(none.glitch ?? 0, kind).toBeCloseTo(0);
       expect(Math.abs(none.smear?.[0] ?? 0) + Math.abs(none.smear?.[1] ?? 0), kind).toBeCloseTo(0);
     }
-    expect(cam(put(scene(), { kind: "wave-warp", strength: 2 }), "a", 4).wave!.amount).toBeCloseTo(2 * cam(put(scene(), { kind: "wave-warp" }), "a", 4).wave!.amount);
+    const sway = (strength: number) => cam(put(scene(), { kind: "wave-warp", strength }), "a", 4).wave!.amount;
+    expect(sway(0.5)).toBeCloseTo(sway(1) / 2);
+    expect(sway(2)).toBeCloseTo(2 * sway(1));
     expect(cam(put(scene(), { kind: "melt", strength: 0 }), "a", 4).melt).toBe(0);
     expect(cam(put(scene(), { kind: "flicker", strength: 0 }), "b", 4.05).shift![1]).toBeCloseTo(0);
     expect(cam(put(scene(), { kind: "spin", strength: 0.5 }), "b", 4).turn).toBeCloseTo(cam(put(scene(), { kind: "spin" }), "b", 4).turn! / 2);
@@ -792,5 +795,20 @@ describe("transition controls (#446)", () => {
   it("every transition is in exactly one family", () => {
     const all = CUT_GROUPS.flatMap(([, kinds]) => kinds);
     expect([...all].sort()).toEqual([...CUT_MOVES].sort());
+  });
+
+  it("a wave warp sways its way, with its ripple size and speed; a lens warp zooms and bends apart", () => {
+    const wave = (args: Record<string, unknown>) => cam(put(scene(), { kind: "wave-warp", seconds: 1, ...args }), "a", 4).wave!;
+    expect(wave({}).upright).toBeUndefined();
+    expect(wave({ dir: "up" }).upright).toBe(true);
+    expect(wave({ size: 0.5 }).size).toBe(0.5);
+    expect(wave({}).size).toBe(0.33);
+    // at the middle, twice the speed has rolled twice as far
+    expect(wave({ count: 4 }).phase).toBeCloseTo(2 * wave({}).phase);
+    const lens = (args: Record<string, unknown>) => cam(put(scene(), { kind: "lens-warp", ...args }), "a", 3.95);
+    expect(lens({ zoom: 0 }).scale).toBeCloseTo(1);
+    expect(lens({ zoom: 0 }).warp).toBeCloseTo(lens({}).warp!);
+    expect(lens({ strength: 0 }).warp).toBeCloseTo(0);
+    expect(lens({ strength: 0 }).scale).toBeCloseTo(lens({}).scale);
   });
 });

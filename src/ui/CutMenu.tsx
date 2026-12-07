@@ -8,7 +8,7 @@ import { useDismiss } from "./useDismiss";
 import { faveOf, useFavourites } from "./favourites";
 import { setAssetsChip } from "./assetsFind";
 import { setLayout } from "./layout";
-import { TransitionControls } from "./TransitionSection";
+import { TransitionLength } from "./TransitionSection";
 
 /** How many of the transitions used last show at the top of the menu, over the families. */
 const RECENT = 4;
@@ -140,7 +140,7 @@ export default function CutMenu({ doc }: { doc: Doc }) {
       </div>
       {el.cutIn && (
         <div className="cut-length" data-name="cut-length">
-          <TransitionControls el={el} />
+          <TransitionLength el={el} />
         </div>
       )}
       {(el.cutIn || copied) && <div className="ctx-line" />}
