@@ -52,6 +52,18 @@ describe("Home lists a file once, however its path was written", () => {
     expect(getRecents()).toHaveLength(0);
   });
 
+  it("keeps the picture of the double it drops (#484)", () => {
+    localStorage.setItem(
+      "duet:recent",
+      JSON.stringify([
+        { path: "C:\\Users\\R\\Documents\\Duet/a.duet", name: "a", opened: 2 },
+        { path: "C:\\Users\\R\\Documents\\Duet\\a.duet", name: "a", opened: 1, thumb: "data:image/png;base64,AAA" },
+      ]),
+    );
+    expect(getRecents()).toEqual([{ path: "C:\\Users\\R\\Documents\\Duet\\a.duet", name: "a", opened: 2, thumb: "data:image/png;base64,AAA" }]);
+    removeRecent("C:\\Users\\R\\Documents\\Duet\\a.duet");
+  });
+
   it("keeps one tab for one file", () => {
     addTab("C:\\Users\\R\\Documents\\Duet/a.duet");
     addTab("C:\\Users\\R\\Documents\\Duet\\a.duet");

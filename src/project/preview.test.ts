@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Doc } from "../document/types";
-import { previewRoot } from "./project";
+import { clipsSeenIn, previewRoot } from "./project";
 
 const doc = (els: Record<string, { type: string; childIds: string[] }>, rootIds: string[]) => ({ elements: els, rootIds }) as unknown as Doc;
 
@@ -16,5 +16,19 @@ describe("the picture of a project", () => {
 
   it("is nothing for an empty project", () => {
     expect(previewRoot(doc({}, []))).toBeUndefined();
+  });
+
+  // #484: the picture waits for these clips, so it is never taken while one of them is still black
+  it("waits only for the clips seen, not hidden ones", () => {
+    const d = {
+      rootIds: ["f"],
+      elements: {
+        f: { type: "frame", childIds: ["v1", "v2", "v3"] },
+        v1: { type: "video", src: "assets/a.mp4", childIds: [] },
+        v2: { type: "video", src: "assets/b.mp4", childIds: [], hidden: true },
+        v3: { type: "video", src: "", childIds: [] },
+      },
+    } as unknown as Doc;
+    expect(clipsSeenIn(d, "f").map((e) => e.src)).toEqual(["assets/a.mp4"]);
   });
 });

@@ -17,6 +17,10 @@ import { logError, noteSlow } from "../errorLog";
 import { isUntitledName, nameFromWork } from "./naming";
 import { lineTo } from "../state/directions";
 import { filePath, joinPath as join } from "./paths";
+import { descendants } from "../document/geometry";
+import { hiddenHere } from "../document/tracks";
+import { docAt } from "../document/time";
+import { clipShownOf } from "../video/clips";
 import { keepable, packThread, readThread } from "../memory/thread";
 import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkOpened, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
 import type { HistoryEntry } from "../state/store";
@@ -192,9 +196,15 @@ export function getRecents(): Recent[] {
       // one spelling per file, so a file kept twice with / and \ on Windows is listed once (#483)
       const path = filePath(r.path);
       // only single .duet files are projects now
-      if (!/\.duet$/i.test(path) || seen.has(path)) continue;
+      if (!/\.duet$/i.test(path)) continue;
+      if (seen.has(path)) {
+        // the newest spelling stays, but keeps the picture the older one had
+        const first = out.find((o) => o.path === path)!;
+        if (!first.thumb && r.thumb) first.thumb = r.thumb;
+        continue;
+      }
       seen.add(path);
-      out.push(path === r.path ? r : { ...r, path });
+      out.push({ ...r, path });
     }
     return out;
   } catch {
@@ -415,13 +425,34 @@ export function previewRoot(doc: Doc): string | undefined {
   return screens.find((i) => doc.elements[i].type === "instance" || doc.elements[i].childIds.length > 0) ?? screens[0] ?? doc.rootIds[0];
 }
 
-/** A small picture of the first screen with something on it, as PNG data. Null when there is nothing to show. */
+/** The video clips on this screen that are seen right now. */
+export function clipsSeenIn(doc: Doc, id: string) {
+  return descendants(doc, id)
+    .map((i) => doc.elements[i])
+    .filter((e) => e?.type === "video" && !!e.src && !hiddenHere(doc, e));
+}
+
+/** Waits a moment for every clip on the screen to have a picture. False when one still has none: a picture taken now would show it black. */
+async function clipsReady(doc: Doc, id: string): Promise<boolean> {
+  const clips = clipsSeenIn(doc, id);
+  for (let i = 0; i < 100; i++) {
+    if (clips.every((c) => clipShownOf(c))) return true;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  return false;
+}
+
+/** A small picture of the first screen with something on it, as PNG data. Null when there is nothing to show, or its videos cannot be shown yet. */
 export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
   const id = previewRoot(doc);
   if (!id) return null;
   const el = doc.elements[id];
-  await preloadPictures(doc);
-  return renderPng(doc, id, Math.min(1, size / Math.max(el.width, el.height, 1)));
+  // a frame that plays is pictured at its first moment, so only the clips seen then need to be ready
+  const first = docAt(doc, id, 0);
+  await preloadPictures(first);
+  // a good picture is never swapped for a black one: with a video not ready, the old picture stays
+  if (!(await clipsReady(first, id))) return null;
+  return renderPng(first, id, Math.min(1, size / Math.max(el.width, el.height, 1)));
 }
 
 /** The newest picture of each project an AI works in off screen. */
@@ -1208,7 +1239,8 @@ async function loadFrom(path: string, quiet: boolean, file: string): Promise<boo
     lastSaved = committed();
     setProject({ path, file, name: baseName(file), status: "saved", error: null });
     remember(file);
-    void writePreview(path, committed()); // older projects get their picture the first time they are opened
+    // the saved picture shows at once; one is drawn only for a project that has none, once it has loaded
+    if (!getRecents().find((r) => r.path === filePath(file))?.thumb) previewLater(path, committed());
     openMark("finish");
     return true;
   } catch (e) {
