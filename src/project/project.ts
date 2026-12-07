@@ -96,6 +96,8 @@ export interface Recent {
   name: string;
   /** A small picture of the first screen, as a data address. */
   thumb?: string;
+  /** Which version of the design that picture shows (designMark), so it is taken again only after a change. */
+  drawnOf?: string;
   /** When it was last opened, as milliseconds. */
   opened: number;
   /** Its file is not where it was, and Duet could not find where it went. */
@@ -200,7 +202,7 @@ export function getRecents(): Recent[] {
       if (seen.has(path)) {
         // the newest spelling stays, but keeps the picture the older one had
         const first = out.find((o) => o.path === path)!;
-        if (!first.thumb && r.thumb) first.thumb = r.thumb;
+        if (!first.thumb && r.thumb) Object.assign(first, { thumb: r.thumb, drawnOf: r.drawnOf });
         continue;
       }
       seen.add(path);
@@ -407,7 +409,7 @@ function remember(path: string | null, last = true) {
     if (last) kept().setItem(LAST_KEY, path);
     const old = getRecents().find((r) => r.path === path);
     const rest = getRecents().filter((r) => r.path !== path);
-    kept().setItem(RECENT_KEY, JSON.stringify([{ path, name: baseName(path), opened: Date.now(), thumb: old?.thumb }, ...rest].slice(0, RECENT_MAX)));
+    kept().setItem(RECENT_KEY, JSON.stringify([{ path, name: baseName(path), opened: Date.now(), thumb: old?.thumb, drawnOf: old?.drawnOf }, ...rest].slice(0, RECENT_MAX)));
     window.dispatchEvent(new Event("duet:recents"));
   } catch {
     /* private mode: nothing to remember */
@@ -455,6 +457,14 @@ export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
   return renderPng(first, id, Math.min(1, size / Math.max(el.width, el.height, 1)));
 }
 
+/** A short mark that changes whenever the design does, so a picture is taken again only after a change. */
+export function designMark(doc: Doc): string {
+  const text = serializeDoc(doc);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length.toString(36)}-${(h >>> 0).toString(36)}`;
+}
+
 /** The newest picture of each project an AI works in off screen. */
 const offScreenThumbs = new Map<string, string>();
 
@@ -477,14 +487,17 @@ function previewLater(path: string, doc: Doc, file?: string) {
 /** A small picture of the first screen, kept with the project in the list of projects. `file` names a project off screen; the one on screen otherwise. */
 async function writePreview(path: string, doc: Doc, file?: string) {
   try {
+    const key = file ?? getState().project.file ?? path;
+    const mark = designMark(doc);
+    // the picture kept already shows this very design: nothing to take again
+    if (getRecents().find((r) => r.path === key && r.thumb && r.drawnOf === mark)) return;
     const began = performance.now();
     const b64 = await previewPng(doc);
     noteSlow("drawing the project's small picture", began);
     if (!b64) return;
     await invoke("write_binary_file", { path: join(path, "preview.png"), dataBase64: b64 });
-    const key = file ?? getState().project.file ?? path;
     const thumb = `data:image/png;base64,${b64}`;
-    const list = getRecents().map((r) => (r.path === key ? { ...r, thumb } : r));
+    const list = getRecents().map((r) => (r.path === key ? { ...r, thumb, drawnOf: mark } : r));
     kept().setItem(RECENT_KEY, JSON.stringify(list));
     if (file) {
       // a project an AI works in off screen may not be on the list yet, so Home keeps its picture here
@@ -1239,8 +1252,8 @@ async function loadFrom(path: string, quiet: boolean, file: string): Promise<boo
     lastSaved = committed();
     setProject({ path, file, name: baseName(file), status: "saved", error: null });
     remember(file);
-    // the saved picture shows at once; a new one is drawn once the project has loaded and gone quiet,
-    // which also mends a black picture kept from before (#484)
+    // the saved picture shows at once; once the project has loaded and gone quiet a new one is taken,
+    // only if the design changed since the last one, or there is none yet (which mends black ones from before, #484)
     previewLater(path, committed());
     openMark("finish");
     return true;

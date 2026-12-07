@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Doc } from "../document/types";
-import { clipsSeenIn, previewRoot } from "./project";
+import { emptyDoc } from "../document/types";
+import { clipsSeenIn, designMark, previewRoot } from "./project";
 
 const doc = (els: Record<string, { type: string; childIds: string[] }>, rootIds: string[]) => ({ elements: els, rootIds }) as unknown as Doc;
 
@@ -30,5 +31,14 @@ describe("the picture of a project", () => {
       },
     } as unknown as Doc;
     expect(clipsSeenIn(d, "f").map((e) => e.src)).toEqual(["assets/a.mp4"]);
+  });
+
+  // #484: the picture is taken again only when the design changed since the last one
+  it("is marked by its design, so an unchanged design is not pictured again", () => {
+    const a = emptyDoc();
+    expect(designMark(a)).toBe(designMark(structuredClone(a)));
+    const frame = a.elements[a.rootIds[0]];
+    const b = frame ? { ...a, elements: { ...a.elements, [frame.id]: { ...frame, width: frame.width + 1 } } } : { ...a, rootIds: ["x"] };
+    expect(designMark(b)).not.toBe(designMark(a));
   });
 });
