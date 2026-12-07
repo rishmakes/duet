@@ -264,8 +264,9 @@ export default function App() {
       startMcp().then((f) => (alive ? stops.push(f) : f()));
       startAgentListeners().then((f) => (alive ? stops.push(f) : f()));
     }
-    // the menu bar and other parts of the app ask for these; Home opens over Kitchen or Studio and leaves the space as it was (#461)
-    const openHome = () => (setHomeFromProject(true), setHomeOpen(true));
+    // the menu bar and other parts of the app ask for these; Home opens over Kitchen or Studio and leaves the space as it was (#461).
+    // It closes the Export page, so the next file opens on its canvas, not under Export; exports keep going in the queue
+    const openHome = () => (setExportOpen(null), setHomeFromProject(true), setHomeOpen(true));
     // Present has nothing to do with exporting, so it waits while the Export page is open
     const openPresent = () => !document.querySelector('[data-name="export-page"]') && setPresenting(true);
     const openSend = () => setSending(true);
