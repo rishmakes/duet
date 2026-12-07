@@ -14133,9 +14133,12 @@ button.ctx-item.store-make-option:hover {
   font-size: 12px;
   white-space: nowrap;
 }
-/* a transition's rows never grow past the panel: the middle gives way first */
+/* a transition's rows never grow past the panel: the middle gives way first; and a gap between them, so their boxes never touch */
 .sec[data-name="transition-settings"] .grade-row {
   grid-template-columns: 76px minmax(0, 1fr) 58px;
+}
+.sec[data-name="transition-settings"] .grade-row + .grade-row {
+  margin-top: 6px;
 }
 /* the colour row is as tall as a slider row, and shrinks with a narrow panel like the sliders do */
 .transition-color > .f {
