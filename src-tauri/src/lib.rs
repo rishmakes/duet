@@ -829,9 +829,27 @@ pub fn find_speech() {
     voice::find_speech_main()
 }
 
+/// Duet opens only once (#482): opening it again, or double-clicking a project file, brings the Duet
+/// already open forward and opens the file there. Two Duets on one project could save over each
+/// other. The Mac does this by itself. Duet dev is left out, so it still runs beside a designer's Duet,
+/// and the helpers (`--mcp-bridge` and the rest) never get here. A Windows rule: see the duet-dev skill.
+fn open_once(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    #[cfg(not(target_os = "macos"))]
+    if !is_check_copy() {
+        return builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            use tauri::Emitter;
+            keepalive::show_window(app);
+            for a in args.iter().skip(1).filter(|a| a.to_lowercase().ends_with(".duet") && Path::new(a).exists()) {
+                let _ = app.emit("open-file", a.clone());
+            }
+        }));
+    }
+    builder
+}
+
 pub fn run() {
     note_panics();
-    tauri::Builder::default()
+    open_once(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // new versions arrive signed with Duet's own key, and Duet restarts into them
