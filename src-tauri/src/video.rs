@@ -319,6 +319,9 @@ struct Making {
     height: u32,
     fps: u32,
     readers: std::collections::HashMap<String, Reader>,
+    /// The last picture read for each clip, at its size, so a clip whose file has no picture left holds
+    /// that one instead of going black (#479). Many files carry sound a little past their last picture.
+    kept: std::collections::HashMap<String, ((u32, u32), Vec<u8>)>,
     /// Grades made ready, by their settings, and looks read, by file, so neither is redone every picture.
     ready: std::collections::HashMap<String, std::sync::Arc<crate::grade::Ready>>,
     looks: std::collections::HashMap<String, Option<crate::grade::Lut>>,
@@ -406,7 +409,7 @@ pub async fn scene_export_begin(out: String, fps: u32, seconds: f64, quality: Op
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| e.to_string())?;
-        let making = Making { encoder, width, height, fps, readers: Default::default(), ready: Default::default(), looks: Default::default() };
+        let making = Making { encoder, width, height, fps, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
         if let Some(mut old) = MAKING.lock().map_err(|e| e.to_string())?.replace(making) {
             let _ = old.encoder.kill();
             let _ = old.encoder.wait();
@@ -518,9 +521,33 @@ fn reader_args(b: &Base, width: u32, height: u32, fps: u32, look: &crate::hdr::L
 }
 
 impl Making {
-    /// The clip's picture for this moment, read from its file, or black when the file has ended.
-    fn base_picture(&mut self, b: &Base) -> Result<Vec<u16>, String> {
+    /// The next picture from a clip's reader, or the last one it gave once its file has no picture left.
+    /// Empty only when the file never gave one.
+    fn read_or_hold(&mut self, key: &str, len: usize, advance: f64) -> Vec<u8> {
         use std::io::Read;
+        let size = self.readers.get(key).map(|r| r.size).unwrap_or_default();
+        let mut bytes = vec![0u8; len];
+        let got = self.readers.get_mut(key).is_some_and(|r| {
+            r.next += advance;
+            r.out.read_exact(&mut bytes).is_ok()
+        });
+        if got {
+            // only the few clips on screen at once need theirs: a long edit must not pile up pictures
+            if self.kept.len() >= 8 && !self.kept.contains_key(key) {
+                self.kept.clear();
+            }
+            self.kept.insert(key.to_string(), (size, bytes.clone()));
+            return bytes;
+        }
+        match self.kept.get(key) {
+            Some((s, last)) if *s == size && last.len() == len => last.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The clip's picture for this moment, read from its file. Once the file has no picture left, the
+    /// last one is held; black only when the file never gave one.
+    fn base_picture(&mut self, b: &Base) -> Result<Vec<u16>, String> {
         let step = 1.0 / self.fps as f64;
         let n = (self.width * self.height * 3) as usize;
         let fresh = self.readers.get(&b.id).is_none_or(|r| (r.next - b.at).abs() > step / 2.0);
@@ -540,19 +567,15 @@ impl Making {
             let out = child.stdout.take().ok_or("The clip could not be read.")?;
             self.readers.insert(b.id.clone(), Reader { child, out, next: b.at, size: (self.width, self.height) });
         }
-        let reader = self.readers.get_mut(&b.id).ok_or("The clip could not be read.")?;
-        let mut bytes = vec![0u8; n * 2];
-        let got = reader.out.read_exact(&mut bytes).is_ok();
-        reader.next += step * b.speed;
-        if !got {
+        let bytes = self.read_or_hold(&b.id, n * 2, step * b.speed);
+        if bytes.is_empty() {
             return Ok(vec![0; n]);
         }
         Ok(bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect())
     }
 
-    /// A clip's picture for this moment, read from its file at the size asked, as RGBA. Empty when the file has ended.
+    /// A clip's picture for this moment, read from its file at the size asked, as RGBA. Once the file has no picture left, the last one; empty only when it never gave one.
     fn clip_picture(&mut self, c: &ClipAsk) -> Result<Vec<u8>, String> {
-        use std::io::Read;
         let step = 1.0 / self.fps as f64;
         let key = format!("clip:{}", c.id);
         let fresh = self.readers.get(&key).is_none_or(|r| (r.next - c.at).abs() > step / 2.0 || r.size != (c.width, c.height));
@@ -572,11 +595,7 @@ impl Making {
             let out = child.stdout.take().ok_or("The clip could not be read.")?;
             self.readers.insert(key.clone(), Reader { child, out, next: c.at, size: (c.width, c.height) });
         }
-        let reader = self.readers.get_mut(&key).ok_or("The clip could not be read.")?;
-        let mut bytes = vec![0u8; (c.width * c.height * 4) as usize];
-        let got = reader.out.read_exact(&mut bytes).is_ok();
-        reader.next += step * c.speed;
-        Ok(if got { bytes } else { Vec::new() })
+        Ok(self.read_or_hold(&key, (c.width * c.height * 4) as usize, step * c.speed))
     }
 
     fn ready_for(&mut self, g: &crate::grade::Grade) -> std::sync::Arc<crate::grade::Ready> {
@@ -728,6 +747,24 @@ pub fn scene_export_stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clip_holds_its_last_picture_when_its_file_runs_out() {
+        // a reader whose file gives two pictures of 4 bytes, then nothing, like a file whose sound outlasts its picture (#479)
+        let spawn = |cmd: &str| std::process::Command::new("sh").args(["-c", cmd]).stdout(Stdio::piped()).spawn().unwrap();
+        let mut child = spawn("printf AAAABBBB");
+        let out = child.stdout.take().unwrap();
+        let mut m = Making { encoder: spawn("true"), width: 1, height: 1, fps: 30, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
+        m.readers.insert("c".into(), Reader { child, out, next: 0.0, size: (1, 1) });
+        assert_eq!(m.read_or_hold("c", 4, 0.1), b"AAAA");
+        assert_eq!(m.read_or_hold("c", 4, 0.1), b"BBBB");
+        assert_eq!(m.read_or_hold("c", 4, 0.1), b"BBBB", "the last picture is held, not black");
+        // a clip that never gave a picture has nothing to hold
+        let mut none = spawn("true");
+        let out = none.stdout.take().unwrap();
+        m.readers.insert("d".into(), Reader { child: none, out, next: 0.0, size: (1, 1) });
+        assert!(m.read_or_hold("d", 4, 0.1).is_empty());
+    }
 
     #[test]
     fn reads_length_size_and_sound_from_ffmpeg_text() {
