@@ -78,7 +78,7 @@ export interface Key {
 export interface Wash {
   color: string;
   amount: number;
-  band?: { at: number; width: number; angle?: number };
+  band?: { at: number; width: number; angle: number };
 }
 
 export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "dip-color", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker", "split-panels", "elastic", "melt", "film-roll", "static", "circle", "strobe"] as const;
@@ -314,9 +314,9 @@ export interface El {
   cutIn?: CutMove;
   /**
    * Never saved: set only on the design as it looks at one moment, while a transition covers a clip with a colour,
-   * from 0 (none) to 1 (all colour). With `band`, only a soft band across the clip is covered, from its top left
-   * corner to its bottom right: `at` is where the middle of the band is along that way (0 is the top left corner,
-   * 1 the bottom right), and `width` how far it fades out to each side.
+   * from 0 (none) to 1 (all colour). With `band`, only a soft band across the clip is covered, crossing it toward
+   * `angle` (degrees clockwise from going right): `at` is where the middle of the band is along that way (0 is
+   * where it first touches the clip, 1 where it leaves), and `width` how far it fades out to each side.
    */
   wash?: Wash;
   /**
@@ -334,25 +334,25 @@ export interface El {
    * height (right and down), and `smear` is how far that slide moves while one picture is taken, back toward
    * where it came from. `turn` turns the picture around its middle, in degrees clockwise, and `spin` is how far
    * that turn moves while one picture is taken, back the way it came. `warp` bends the picture like a fisheye
-   * lens: 0 is flat, and more pushes its edges further out, the corners most. `stretch` pulls it wider from its
-   * middle (1 is as it is, 2 twice as wide). `wave` ripples it like water:
+   * lens: 0 is flat, and more pushes its edges further out, the corners most. `stretch` pulls it wider and taller
+   * from its middle (1 is as it is, 2 twice as wide or tall). `wave` ripples it like water:
    * `amount` is how far, as a share of the box, and `phase` moves the ripples along. `melt` runs it downward in
    * uneven drips, the longest `melt` of the box's height. `glitch` breaks the picture up like a bad signal: from 0
-   * (none) to 1, it tears it into sideways-shifted slices and pulls its red and blue apart. `snow` lays an old
+   * (none) to 1, it tears it into `pieces` sideways-shifted slices (24 if left out) and pulls its red and blue apart. `snow` lays an old
    * television's static over it, from 0 to 1: dark scanlines, snow, and lines that jitter sideways. Both change
    * their pattern with `seed`. With `clear`, the box is see-through past the picture instead of mirrored, for a move
    * where the other clip shows there.
    */
-  camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; warp?: number; stretch?: number; wave?: { amount: number; phase: number }; melt?: number; glitch?: number; snow?: number; seed?: number; clear?: boolean };
+  camera?: { scale: number; blur: number; shift?: [number, number]; smear?: [number, number]; turn?: number; spin?: number; warp?: number; stretch?: [number, number]; wave?: { amount: number; phase: number }; melt?: number; glitch?: number; pieces?: number; snow?: number; seed?: number; clear?: boolean };
   /**
    * Never saved: set only on the design as it looks at one moment, while a luma fade shows a clip only where its
    * picture is brighter than `at` (0 is black, 1 is white), fading over `soft` to each side, so it goes or comes
    * by its brightness instead of all at once. With `by`, it measures by place instead of brightness, counting
-   * what comes first as 1: "across" from the left edge (a gradient wipe), "panels" three upright panels, the left
-   * one first, each from the bottom up, "circle" a circle from the middle out to the corners. `flip` turns the
-   * count round, for a clip that goes in that order.
+   * what comes first as 1: "across" from the edge it travels away from, toward `toward` (a gradient wipe), "panels"
+   * `pieces` panels, each filling toward `toward` (upright panels the left one first, flat ones the top one first),
+   * "circle" a circle from the middle out to the corners. `flip` turns the count round.
    */
-  reveal?: { at: number; soft: number; by?: "across" | "panels" | "circle"; flip?: boolean };
+  reveal?: { at: number; soft: number; by?: "across" | "panels" | "circle"; flip?: boolean; toward?: [number, number]; pieces?: number };
   childIds: string[];
 }
 

@@ -415,8 +415,12 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
     ctx.globalAlpha *= Math.min(1, amount);
     ctx.globalCompositeOperation = "source-over";
     if (band) {
-      // a soft band from the top left corner toward the bottom right: the colour in its middle, fading to nothing at each side
-      const along = (u: number) => [x + u * el.width, y + u * el.height] as const;
+      // a soft band crossing toward its angle: the colour in its middle, fading to nothing at each side. 0 along
+      // its way is where it first touches the box, 1 where it leaves it
+      const a = (band.angle * Math.PI) / 180;
+      const [dx, dy] = [Math.cos(a), Math.sin(a)];
+      const reach = (Math.abs(dx) * el.width + Math.abs(dy) * el.height) / 2;
+      const along = (u: number) => [x + el.width / 2 + dx * reach * (2 * u - 1), y + el.height / 2 + dy * reach * (2 * u - 1)] as const;
       const g = ctx.createLinearGradient(...along(band.at - band.width), ...along(band.at + band.width));
       // the same colour, see-through, so the fade does not pass through grey (a wash colour is always #rrggbb)
       const clear = `${color}00`;

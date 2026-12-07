@@ -386,6 +386,10 @@ export function shownSpanOf(doc: Doc, el: El, scene: El): { start: number; end: 
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+/** The way a direction points, as shares of the box: right and down are plus. */
+const unitOf = (d: CutDir): [number, number] => (d === "left" ? [-1, 0] : d === "right" ? [1, 0] : d === "up" ? [0, -1] : [0, 1]);
+/** How strong a transition is, as a share of its usual look. */
+const strengthOf = (move: CutMove) => controlOf(move, "strength");
 /** Slow at both ends, quick through the middle. */
 const smooth = (p: number) => p * p * (3 - 2 * p);
 
@@ -394,8 +398,12 @@ const smooth = (p: number) => p * p * (3 - 2 * p);
  * in rises to full over the first half while the one going out stays whole, then the one going out sinks away.
  * Both are whole at the middle, which is the bright flash.
  */
-function addedAmount(role: "out" | "in", p: number): number {
-  return role === "in" ? (p < 0.5 ? smooth(clamp01(p * 2)) : 1) : p < 0.5 ? 1 : smooth(clamp01(2 - p * 2));
+function addedAmount(role: "out" | "in", p: number, strength = 1): number {
+  const added = role === "in" ? (p < 0.5 ? smooth(clamp01(p * 2)) : 1) : p < 0.5 ? 1 : smooth(clamp01(2 - p * 2));
+  // less strong leans toward a plain dissolve, whose two shares always make one whole picture; stronger adds more light in the middle
+  const plain = role === "in" ? smooth(p) : 1 - smooth(p);
+  const s = Math.min(1, strength);
+  return plain + (added - plain) * s + Math.max(0, strength - 1) * Math.sin(Math.PI * p) * 0.5;
 }
 
 /** How big a smooth zoom makes the clip going out at the cut; the clip coming in starts at one over this. */
@@ -424,17 +432,17 @@ function zoomAt(dir: 1 | -1, role: "out" | "in", p: number, len: number, grow = 
 const FILM_GAP = 0.06;
 
 /**
- * In a push or a film roll, where a clip's picture has slid to, and how much it streaks, `p` of the way (0 to 1)
+ * In a push or a film roll, where a clip's picture has slid to (its way and its frame line from its controls), and how much it streaks, `p` of the way (0 to 1)
  * through the transition. The two clips sit side by side, or one under the other with a dark line between them
  * for a film roll, and slide together, slow at both ends and quickest as the seam between them crosses the
  * middle, so the clip coming in pushes the one going out away: to the left for a push, up for a film roll.
  */
-function slideAt(kind: "push" | "film-roll", role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
-  const reach = kind === "film-roll" ? 1 + FILM_GAP : 1;
-  const d = -reach * smooth(p) + (role === "in" ? reach : 0);
+function slideAt(move: CutMove, role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+  const reach = move.kind === "film-roll" ? 1 + controlOf(move, "line", FILM_GAP) : 1;
+  const d = reach * smooth(p) - (role === "in" ? reach : 0);
   const speed = (reach * 6 * p * (1 - p)) / len;
-  const along = (v: number): [number, number] => (kind === "film-roll" ? [0, v] : [v, 0]);
-  return { scale: 1, blur: 0, shift: along(d), smear: along(-speed * SHUTTER), clear: true };
+  const [ux, uy] = unitOf(dirOf(move));
+  return { scale: 1, blur: 0, shift: [ux * d, uy * d], smear: [ux * speed * SHUTTER, uy * speed * SHUTTER], clear: true };
 }
 
 /** How big a crash zoom punches the clip going out at the cut: harder than a smooth zoom. */
@@ -455,13 +463,13 @@ function shakeAt(q: number): [number, number] {
  * punches in hard, faster and faster into a zoom blur. The clip coming in lands with a jolt: a touch big, shaking
  * for a moment, then still and whole.
  */
-function crashAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
-  if (role === "out") return zoomAt(1, "out", p, len, CRASH_REACH);
+function crashAt(role: "out" | "in", p: number, len: number, strength: number): NonNullable<El["camera"]> {
+  if (role === "out") return zoomAt(1, "out", p, len, CRASH_REACH ** strength);
   const q = clamp01(p * 2 - 1);
-  const shift = shakeAt(q);
+  const [sx, sy] = shakeAt(q);
   // the shake's move during one picture, so each jolt smears a little the way it moved
-  const was = shakeAt(Math.max(0, q - (2 * SHUTTER) / len));
-  return { scale: 1 + 0.08 * (1 - q) ** 2, blur: 0, shift, smear: [shift[0] - was[0], shift[1] - was[1]] };
+  const [wx, wy] = shakeAt(Math.max(0, q - (2 * SHUTTER) / len));
+  return { scale: 1 + 0.08 * strength * (1 - q) ** 2, blur: 0, shift: [sx * strength, sy * strength], smear: [(sx - wx) * strength, (sy - wy) * strength] };
 }
 
 /** How far a lens warp zoom bends the pictures at the cut: the corners reach out to about twice as far. */
@@ -472,8 +480,8 @@ const WARP = 1;
  * the transition: the bend grows with the zoom into the cut and unwinds with it after, so both clips are flat at
  * their ends.
  */
-function warpAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
-  return { ...zoomAt(1, role, p, len), warp: WARP * 2 * (role === "out" ? rush(p) : 1 - rush(p)) };
+function warpAt(role: "out" | "in", p: number, len: number, strength: number): NonNullable<El["camera"]> {
+  return { ...zoomAt(1, role, p, len), warp: WARP * strength * 2 * (role === "out" ? rush(p) : 1 - rush(p)) };
 }
 
 /** How far a wave warp ripples the pictures at the cut, as a share of the box, and how many times the ripples roll by. */
@@ -501,8 +509,10 @@ function midMix(role: "out" | "in", front: boolean, p: number): { show: number; 
  * while, and the two clips ripple together, so the quick dissolve in the middle hides inside the water. A liquid
  * melt is the same, with the pictures running down in drips instead of rippling.
  */
-function liquidAt(kind: "wave-warp" | "melt", role: "out" | "in", front: boolean, p: number): { camera: NonNullable<El["camera"]>; show: number } {
-  const { show, swell } = midMix(role, front, p);
+function liquidAt(kind: "wave-warp" | "melt", role: "out" | "in", front: boolean, p: number, strength: number): { camera: NonNullable<El["camera"]>; show: number } {
+  const mid = midMix(role, front, p);
+  const show = mid.show;
+  const swell = mid.swell * strength;
   const camera: NonNullable<El["camera"]> =
     kind === "melt" ? { scale: 1, blur: 0, melt: MELT * swell } : { scale: 1, blur: 0, wave: { amount: WAVE * swell, phase: 2 * Math.PI * WAVE_ROLLS * p } };
   return { camera, show };
@@ -524,12 +534,12 @@ const noise = (n: number) => {
  * worst of it. The clip going out breaks up more and more, the clip coming in snaps back together quickly, and the
  * pattern and a flicker of light jump to new values in steps rather than flowing.
  */
-function glitchAt(role: "out" | "in", p: number, len: number): { camera: NonNullable<El["camera"]>; lift: number } {
+function glitchAt(role: "out" | "in", p: number, len: number, move: CutMove): { camera: NonNullable<El["camera"]>; lift: number } {
   const step = Math.floor(p * len * GLITCH_STEPS);
   const amount = role === "out" ? clamp01(p * 2) ** 2 : (1 - clamp01(p * 2 - 1)) ** 3;
   // jagged, not smooth: each step is a little stronger or weaker than the even rise or fall
-  const jag = amount * (0.7 + 0.3 * noise(step + 7));
-  return { camera: { scale: 1, blur: 0, glitch: jag, seed: step }, lift: GLITCH_FLICKER * jag * (noise(step + 3) * 2 - 1) };
+  const jag = amount * (0.7 + 0.3 * noise(step + 7)) * strengthOf(move);
+  return { camera: { scale: 1, blur: 0, glitch: jag, seed: step, pieces: controlOf(move, "count") }, lift: GLITCH_FLICKER * jag * (noise(step + 3) * 2 - 1) };
 }
 
 /**
@@ -537,8 +547,8 @@ function glitchAt(role: "out" | "in", p: number, len: number): { camera: NonNull
  * an old television's static. The snow and scanlines rise into the cut and clear after it, the snow new on every
  * picture, as a gentler kind of glitch.
  */
-function staticAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
-  const amount = role === "out" ? clamp01(p * 2) ** 2 : (1 - clamp01(p * 2 - 1)) ** 2;
+function staticAt(role: "out" | "in", p: number, len: number, strength: number): NonNullable<El["camera"]> {
+  const amount = (role === "out" ? clamp01(p * 2) ** 2 : (1 - clamp01(p * 2 - 1)) ** 2) * strength;
   return { scale: 1, blur: 0, snow: amount, seed: Math.floor(p * len * FLICKER_STEPS) };
 }
 
@@ -553,9 +563,9 @@ const FLICKER_STEPS = 30;
  * projector's flicker. Each picture is a little brighter or darker than the last and jolts up or down a touch,
  * strongest on the cut, never enough to lose a face.
  */
-function flickerAt(p: number, len: number): Straight {
+function flickerAt(p: number, len: number, amount: number): Straight {
   const step = Math.floor(p * len * FLICKER_STEPS);
-  const strength = Math.sin(Math.PI * p);
+  const strength = Math.sin(Math.PI * p) * amount;
   return {
     lift: FLICKER_STOPS * strength * (noise(step + 11) * 2 - 1),
     camera: { scale: 1, blur: 0, shift: [0, FLICKER_JOLT * strength * (noise(step + 19) * 2 - 1)] },
@@ -573,17 +583,22 @@ const springOut = (q: number) => 1 + (ELASTIC_BOUNCE + 1) * (q - 1) ** 3 + ELAST
 
 /**
  * In an elastic stretch, how a clip looks `p` of the way (0 to 1) through the transition: a straight cut in the
- * middle. The clip going out is pulled off to the left, stretching wider faster and faster, and the clip coming in
+ * middle. The clip going out is pulled off its way (to the left, usually), stretching wider faster and faster, and the clip coming in
  * snaps in from the right, wide at first, springing a touch past its place and back as it shrinks to its own shape.
  */
-function elasticAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
+function elasticAt(role: "out" | "in", p: number, len: number, move: CutMove): NonNullable<El["camera"]> {
+  const [ux, uy] = unitOf(dirOf(move));
+  const pull = ELASTIC_PULL * strengthOf(move);
+  // stretched along the way it is pulled, so an upward pull makes it taller
+  const along = (k: number): [number, number] => (ux ? [1 + ELASTIC_STRETCH * strengthOf(move) * k, 1] : [1, 1 + ELASTIC_STRETCH * strengthOf(move) * k]);
   if (role === "out") {
     const q = clamp01(p * 2) ** 3;
-    const speed = (3 * clamp01(p * 2) ** 2 * 2 * ELASTIC_PULL) / len;
-    return { scale: 1, blur: 0, shift: [-ELASTIC_PULL * q, 0], smear: [-speed * SHUTTER, 0], stretch: 1 + ELASTIC_STRETCH * q };
+    const speed = (3 * clamp01(p * 2) ** 2 * 2 * pull) / len;
+    return { scale: 1, blur: 0, shift: [ux * pull * q, uy * pull * q], smear: [ux * speed * SHUTTER, uy * speed * SHUTTER], stretch: along(q) };
   }
   const q = clamp01(p * 2 - 1);
-  return { scale: 1, blur: 0, shift: [ELASTIC_PULL * (1 - springOut(q)), 0], stretch: 1 + ELASTIC_STRETCH * (1 - q) ** 3 };
+  const back = pull * (1 - springOut(q));
+  return { scale: 1, blur: 0, shift: [-ux * back, -uy * back], stretch: along((1 - q) ** 3) };
 }
 
 /** How bright a strobe's flashes are at their brightest, as a share of white. */
@@ -595,12 +610,13 @@ const STROBE_FLASH = 0.75;
  * other picture that are brightest in the middle. Both clips are there the whole time; the one in front shows or
  * hides.
  */
-function strobeAt(role: "out" | "in", front: boolean, p: number, len: number): { show: number; wash?: Wash } {
-  const step = Math.floor(p * len * FLICKER_STEPS);
+function strobeAt(role: "out" | "in", front: boolean, p: number, len: number, move: CutMove): { show: number; wash?: Wash } {
+  // two pictures to each flash: one lit, one not
+  const step = Math.floor(p * len * controlOf(move, "count") * 2);
   const next = noise(step + 5) < p * 1.4 - 0.2;
   const show = !front ? 1 : (role === "in") === next ? 1 : 0;
   const glow = Math.sin(Math.PI * p);
-  return { show, ...(step % 2 === 0 && glow > 0.3 ? { wash: { color: "#ffffff", amount: STROBE_FLASH * glow } } : {}) };
+  return { show, ...(step % 2 === 0 && glow > 0.3 ? { wash: { color: colorOf(move), amount: STROBE_FLASH * glow } } : {}) };
 }
 
 /** How wide a directional blur's streak is at the cut, as a share of the box's width. */
@@ -610,9 +626,9 @@ const STREAK = 0.25;
  * In a directional blur, how a clip's picture streaks `p` of the way (0 to 1) through the transition: sideways,
  * both ways evenly, so the picture stays where it is. The streak grows into the cut and fades after it.
  */
-function streakAt(p: number): NonNullable<El["camera"]> {
-  const w = (STREAK * rushSpeed(p)) / 3;
-  return { scale: 1, blur: 0, shift: [w / 2, 0], smear: [w, 0] };
+function streakAt(p: number, move: CutMove): NonNullable<El["camera"]> {
+  const w = (STREAK * strengthOf(move) * rushSpeed(p)) / 3;
+  return dirOf(move) === "up" ? { scale: 1, blur: 0, shift: [0, w / 2], smear: [0, w] } : { scale: 1, blur: 0, shift: [w / 2, 0], smear: [w, 0] };
 }
 
 /** How much an exposure flash brightens the clips at the cut, in stops of light: enough to burn the picture to white. */
@@ -627,25 +643,22 @@ function flashAt(role: "out" | "in", p: number): number {
   return FLASH_STOPS * (role === "out" ? clamp01(p * 2) ** 3 : (1 - clamp01(p * 2 - 1)) ** 2);
 }
 
-/** How wide a light sweep's band of light is, fading out to each side, as a share of the way across the clip. */
-const SWEEP_WIDTH = 0.35;
 /** How much a light sweep's band whitens the picture, and how many stops it brightens all of it, at the cut. */
 const SWEEP_PEAK = 0.9;
 const SWEEP_STOPS = 1;
 
 /**
  * In a light sweep, the band of light over a clip and how much it brightens the whole picture, `p` of the way
- * (0 to 1) through the transition. A soft band of white light crosses from the top left corner to the bottom right,
+ * (0 to 1) through the transition. A soft band of light (white, usually) crosses the clip at its angle,
  * brightest as it crosses the middle, where the straight cut hides under it.
  */
-function sweepAt(p: number): { wash: Wash; lift: number } {
+function sweepAt(p: number, move: CutMove): { wash: Wash; lift: number } {
   const glow = Math.sin(Math.PI * p);
-  return { wash: { color: "#ffffff", amount: SWEEP_PEAK * glow, band: { at: -SWEEP_WIDTH + (1 + 2 * SWEEP_WIDTH) * smooth(p), width: SWEEP_WIDTH } }, lift: SWEEP_STOPS * glow };
+  const width = controlOf(move, "soft");
+  return { wash: { color: colorOf(move), amount: SWEEP_PEAK * glow, band: { at: -width + (1 + 2 * width) * smooth(p), width, angle: controlOf(move, "angle") } }, lift: SWEEP_STOPS * glow };
 }
 
-/** How soft the edge of a luma fade or a gradient wipe is, in brightness or in shares of the width, to each side. */
-const LUMA_SOFT = 0.15;
-/** How soft the edges of split panels and a circle are: nearly crisp, as shapes are cut, not faded. */
+/** How soft the edges of split panels are: nearly crisp, as shapes are cut, not faded. */
 const PANEL_SOFT = 0.01;
 
 /**
@@ -656,11 +669,15 @@ const PANEL_SOFT = 0.01;
  * circle growing from the middle, both with crisp edges. A clip going out goes in the same order as a clip coming
  * in would come.
  */
-function revealAt(role: "out" | "in", p: number, by?: NonNullable<El["reveal"]>["by"]): NonNullable<El["reveal"]> {
-  const soft = by === "panels" || by === "circle" ? PANEL_SOFT : LUMA_SOFT;
+function revealAt(role: "out" | "in", p: number, move: CutMove, by?: NonNullable<El["reveal"]>["by"]): NonNullable<El["reveal"]> {
+  // never quite 0, so even a hard edge is still an edge
+  const soft = Math.max(0.002, CUT_CONTROLS[move.kind]?.soft ? controlOf(move, "soft") : PANEL_SOFT);
   const k = smooth(p);
   const at = role === "out" ? -soft + (1 + 2 * soft) * k : 1 + soft - (1 + 2 * soft) * k;
-  return { at, soft, ...(by ? { by, flip: role === "out" } : {}) };
+  // a shape goes out in the order it would come in, so the clip going out counts the other way; flip turns both round
+  const flip = (by !== undefined && role === "out") !== !!move.flip;
+  const way = by === "across" || by === "panels" ? { toward: unitOf(dirOf(move)), ...(by === "panels" ? { pieces: controlOf(move, "count") } : {}) } : {};
+  return { at, soft, ...(by ? { by } : {}), ...(flip ? { flip } : {}), ...way };
 }
 
 /** How far a smooth spin turns the pictures in all, in degrees: each clip a quarter turn on its side of the cut. */
@@ -673,9 +690,10 @@ const SPIN_GROW = 0.15;
  * the transition. One spin runs clockwise through the cut: the clip going out turns faster and faster, and the
  * clip coming in carries on from a quarter turn back, slowing until it is upright. Both grow a little toward the cut.
  */
-function spinAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
-  const turn = SPIN_TURN * rush(p) - (role === "in" ? SPIN_TURN : 0);
-  const speed = (SPIN_TURN * rushSpeed(p)) / len;
+function spinAt(role: "out" | "in", p: number, len: number, move: CutMove): NonNullable<El["camera"]> {
+  const all = SPIN_TURN * strengthOf(move) * (move.flip ? -1 : 1);
+  const turn = all * rush(p) - (role === "in" ? all : 0);
+  const speed = (all * rushSpeed(p)) / len;
   const grow = role === "out" ? rush(p) : 1 - rush(p);
   return { scale: 1 + 2 * SPIN_GROW * grow, blur: 0, turn, spin: speed * SHUTTER };
 }
@@ -685,13 +703,15 @@ const PAN_TRAVEL = 2;
 
 /**
  * In a whip pan, where a clip's picture has slid to, and how much it streaks, `p` of the way (0 to 1) through the
- * transition. The camera whips from left to right, so the pictures slide to the left: the clip going out leaves
+ * transition. The camera whips one way, so the pictures slide the other (to the left, usually): the clip going out leaves
  * faster and faster, and the clip coming in arrives from the right at the same speed and slows into place.
  */
-function panAt(role: "out" | "in", p: number, len: number): NonNullable<El["camera"]> {
-  const x = -(PAN_TRAVEL * rush(p) - (role === "in" ? PAN_TRAVEL : 0));
-  const speed = (PAN_TRAVEL * rushSpeed(p)) / len;
-  return { scale: 1, blur: 0, shift: [x, 0], smear: [-speed * SHUTTER, 0] };
+function panAt(role: "out" | "in", p: number, len: number, move: CutMove): NonNullable<El["camera"]> {
+  const [ux, uy] = unitOf(dirOf(move));
+  const d = PAN_TRAVEL * rush(p) - (role === "in" ? PAN_TRAVEL : 0);
+  // strength is how much it streaks: the slide itself always leaves the picture
+  const streak = ((PAN_TRAVEL * rushSpeed(p)) / len) * SHUTTER * strengthOf(move);
+  return { scale: 1, blur: 0, shift: [ux * d, uy * d], smear: [ux * streak, uy * streak] };
 }
 
 /** How a clip looks in a transition that is a straight cut in the middle, on its own side of the cut. */
@@ -705,24 +725,24 @@ interface Straight {
  * The transitions that are a straight cut in the middle, hidden by what happens around it, and how a clip looks
  * in each, `p` of the way (0 to 1) through a transition `len` seconds long. Neither clip shows past its own end.
  */
-const STRAIGHT: Partial<Record<CutMoveKind, (role: "out" | "in", p: number, len: number) => Straight>> = {
-  "zoom-in": (role, p, len) => ({ camera: zoomAt(1, role, p, len) }),
-  "zoom-out": (role, p, len) => ({ camera: zoomAt(-1, role, p, len) }),
-  "whip-pan": (role, p, len) => ({ camera: panAt(role, p, len) }),
-  spin: (role, p, len) => ({ camera: spinAt(role, p, len) }),
-  "crash-zoom": (role, p, len) => ({ camera: crashAt(role, p, len) }),
-  "blur-cut": (_, p) => ({ camera: streakAt(p) }),
-  "lens-warp": (role, p, len) => ({ camera: warpAt(role, p, len) }),
-  glitch: (role, p, len) => glitchAt(role, p, len),
-  flash: (role, p) => {
-    const stops = flashAt(role, p);
-    // the brightest moments burn right through to white, as a dip to white covers a clip
-    return { lift: stops, wash: { color: "#ffffff", amount: (stops / FLASH_STOPS) ** 4 } };
+const STRAIGHT: Partial<Record<CutMoveKind, (role: "out" | "in", p: number, len: number, move: CutMove) => Straight>> = {
+  "zoom-in": (role, p, len, m) => ({ camera: zoomAt(1, role, p, len, ZOOM_REACH ** strengthOf(m)) }),
+  "zoom-out": (role, p, len, m) => ({ camera: zoomAt(-1, role, p, len, ZOOM_REACH ** strengthOf(m)) }),
+  "whip-pan": (role, p, len, m) => ({ camera: panAt(role, p, len, m) }),
+  spin: (role, p, len, m) => ({ camera: spinAt(role, p, len, m) }),
+  "crash-zoom": (role, p, len, m) => ({ camera: crashAt(role, p, len, strengthOf(m)) }),
+  "blur-cut": (_, p, __, m) => ({ camera: streakAt(p, m) }),
+  "lens-warp": (role, p, len, m) => ({ camera: warpAt(role, p, len, strengthOf(m)) }),
+  glitch: (role, p, len, m) => glitchAt(role, p, len, m),
+  flash: (role, p, _, m) => {
+    const burn = flashAt(role, p);
+    // the brightest moments burn right through to its colour (white, usually), as a dip covers a clip
+    return { lift: burn * strengthOf(m), wash: { color: colorOf(m), amount: (burn / FLASH_STOPS) ** 4 * Math.min(1, strengthOf(m)) } };
   },
-  "light-sweep": (_, p) => sweepAt(p),
-  flicker: (_, p, len) => flickerAt(p, len),
-  elastic: (role, p, len) => ({ camera: elasticAt(role, p, len) }),
-  static: (role, p, len) => ({ camera: staticAt(role, p, len) }),
+  "light-sweep": (_, p, __, m) => sweepAt(p, m),
+  flicker: (_, p, len, m) => flickerAt(p, len, strengthOf(m)),
+  elastic: (role, p, len, m) => ({ camera: elasticAt(role, p, len, m) }),
+  static: (role, p, len, m) => ({ camera: staticAt(role, p, len, strengthOf(m)) }),
 };
 
 /**
@@ -755,26 +775,26 @@ export function cutLookAt(
       // a straight cut in the middle, so each clip changes only on its own side of the cut
       const k = (t - p.from) / len;
       if (ownSide) {
-        const look = straight(p.role, k, len);
+        const look = straight(p.role, k, len, p.move);
         if (look.camera) camera = look.camera;
         lift += look.lift ?? 0;
         if (look.wash && look.wash.amount > (wash?.amount ?? 0)) wash = look.wash;
       }
     } else if (p.kind === "strobe") {
-      const s = strobeAt(p.role, p.front, clamp01((t - p.from) / len), len);
+      const s = strobeAt(p.role, p.front, clamp01((t - p.from) / len), len, p.move);
       show *= s.show;
       if (s.wash && s.wash.amount > (wash?.amount ?? 0)) wash = s.wash;
     } else if (p.kind === "wave-warp" || p.kind === "melt") {
-      const w = liquidAt(p.kind, p.role, p.front, clamp01((t - p.from) / len));
+      const w = liquidAt(p.kind, p.role, p.front, clamp01((t - p.from) / len), strengthOf(p.move));
       camera = w.camera;
       show *= w.show;
     } else if (p.kind === "luma-fade" || p.kind === "gradient-wipe" || p.kind === "split-panels" || p.kind === "circle") {
       // only the clip in front goes or comes, by its brightness or across it; the one behind stays whole, as in a dissolve
       const by = p.kind === "gradient-wipe" ? "across" : p.kind === "split-panels" ? "panels" : p.kind === "circle" ? "circle" : undefined;
-      if (p.front) reveal = revealAt(p.role, clamp01((t - p.from) / len), by);
+      if (p.front) reveal = revealAt(p.role, clamp01((t - p.from) / len), p.move, by);
     } else if (p.kind === "push" || p.kind === "film-roll") {
       // both clips show for the whole slide, side by side
-      camera = slideAt(p.kind, p.role, clamp01((t - p.from) / len), len);
+      camera = slideAt(p.move, p.role, clamp01((t - p.from) / len), len);
     } else if (p.kind === "dissolve") {
       // only the clip in front fades; the one behind stays whole, so the picture never dims in the middle
       const k = smooth(clamp01((t - p.from) / len));
@@ -787,7 +807,7 @@ export function cutLookAt(
     } else if (p.kind === "dissolve-add") {
       // the clip in front carries the mix and draws the one behind with it
       const k = (t - p.from) / len;
-      if (p.front) mix = { with: p.other, own: addedAmount(p.role, k), other: addedAmount(p.role === "in" ? "out" : "in", k) };
+      if (p.front) mix = { with: p.other, own: addedAmount(p.role, k, strengthOf(p.move)), other: addedAmount(p.role === "in" ? "out" : "in", k, strengthOf(p.move)) };
     } else {
       // a dip: the colour rises to the cut and falls after it, holding full over the middle `hold` of its length
       const half = len / 2;

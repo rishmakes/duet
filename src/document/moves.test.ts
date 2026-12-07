@@ -411,7 +411,8 @@ describe("transitions at a cut", () => {
     const r = at(d, 4).elements.b.reveal!;
     // counted from 1 at the left edge, so the left shows first, and halfway across in the middle of the wipe
     expect(r.by).toBe("across");
-    expect(r.flip).toBe(false);
+    expect(r.flip).toBeUndefined();
+    expect(r.toward).toEqual([1, 0]);
     expect(at(d, 4).elements.b.reveal!.soft).toBeCloseTo(0.15);
     expect(r.at).toBeCloseTo(0.5);
     const luma = runCommand(scene(), "set_transition", { ids: ["b"], kind: "luma-fade" });
@@ -507,7 +508,7 @@ describe("transitions at a cut", () => {
     expect(d.elements.b.cutIn).toEqual({ kind: "split-panels", seconds: 0.8 });
     expect(shownSpanOf(d, d.elements.b, d.elements.s)).toEqual({ start: 3.6, end: 10 });
     const r = at(d, 4).elements.b.reveal!;
-    expect(r).toEqual({ at: expect.closeTo(0.5), soft: 0.01, by: "panels", flip: false });
+    expect(r).toEqual({ at: expect.closeTo(0.5), soft: 0.01, by: "panels", toward: [0, -1], pieces: 3 });
     expect(at(d, 3.6001).elements.b.reveal!.at).toBeGreaterThan(1);
     expect(at(d, 4.3999).elements.b.reveal!.at).toBeLessThan(0);
     expect(at(d, 4).elements.a.reveal).toBeUndefined();
@@ -517,17 +518,18 @@ describe("transitions at a cut", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "elastic" });
     expect(d.elements.b.cutIn).toEqual({ kind: "elastic", seconds: 0.4 });
     const camOf = (id: string, t: number) => at(d, t).elements[id]!.camera!;
-    expect(camOf("a", 3.801).stretch).toBeCloseTo(1, 3);
-    expect(camOf("a", 3.999).stretch!).toBeGreaterThan(2.4);
+    expect(camOf("a", 3.801).stretch![0]).toBeCloseTo(1, 3);
+    expect(camOf("a", 3.999).stretch![0]).toBeGreaterThan(2.4);
+    expect(camOf("a", 3.999).stretch![1]).toBe(1);
     expect(camOf("a", 3.999).shift![0]).toBeCloseTo(-0.6, 1);
     expect(camOf("a", 3.95).shift![0]).toBeLessThan(camOf("a", 3.9).shift![0]);
     // comes in from the right, wide, then springs past its place to the left before settling
     expect(camOf("b", 4).shift![0]).toBeCloseTo(0.6);
-    expect(camOf("b", 4).stretch).toBeCloseTo(2.5);
+    expect(camOf("b", 4).stretch![0]).toBeCloseTo(2.5);
     const xs = [4.05, 4.1, 4.13, 4.16, 4.19].map((t) => camOf("b", t).shift![0]);
     expect(Math.min(...xs)).toBeLessThan(-0.01);
     expect(Math.abs(camOf("b", 4.1999).shift![0])).toBeLessThan(0.001);
-    expect(camOf("b", 4.1999).stretch).toBeCloseTo(1, 3);
+    expect(camOf("b", 4.1999).stretch![0]).toBeCloseTo(1, 3);
   });
 
   it("a liquid melt runs both clips down in drips and dissolves inside them, timed like the wave warp", () => {
@@ -577,7 +579,7 @@ describe("transitions at a cut", () => {
   it("a circle opens the next clip from the middle with a crisp edge, timed like the other wipes", () => {
     const d = runCommand(scene(), "set_transition", { ids: ["b"], kind: "circle" });
     expect(d.elements.b.cutIn).toEqual({ kind: "circle", seconds: 0.7 });
-    expect(at(d, 4).elements.b.reveal).toEqual({ at: expect.closeTo(0.5), soft: 0.01, by: "circle", flip: false });
+    expect(at(d, 4).elements.b.reveal).toEqual({ at: expect.closeTo(0.5), soft: 0.01, by: "circle" });
     expect(at(d, 3.6501).elements.b.reveal!.at).toBeGreaterThan(1);
     expect(at(d, 4.3499).elements.b.reveal!.at).toBeLessThan(0);
   });
@@ -701,5 +703,89 @@ describe("transition controls (#446)", () => {
     // the usual dip has no hold: only the cut itself is all colour
     const usual = put(scene(), { kind: "dip-black", seconds: 1 });
     expect(at(usual, 3.7).elements.a.wash?.amount).toBeLessThan(1);
+  });
+
+  const cam = (d: Doc, id: string, t: number) => at(d, t).elements[id].camera!;
+
+  it("Strength makes a move less or more than usual, and 0 leaves the pictures still", () => {
+    const zoom = (strength: number) => cam(put(scene(), { kind: "zoom-in", strength }), "a", 3.99).scale;
+    expect(zoom(0)).toBeCloseTo(1);
+    expect(zoom(0.5)).toBeLessThan(zoom(1));
+    expect(zoom(2)).toBeGreaterThan(zoom(1));
+    for (const kind of ["crash-zoom", "lens-warp", "elastic", "whip-pan", "blur-cut", "static", "glitch"]) {
+      const none = cam(put(scene(), { kind, strength: 0 }), "a", 3.95);
+      expect(none.warp ?? 0, kind).toBeCloseTo(0);
+      expect(none.snow ?? 0, kind).toBeCloseTo(0);
+      expect(none.glitch ?? 0, kind).toBeCloseTo(0);
+      expect(Math.abs(none.smear?.[0] ?? 0) + Math.abs(none.smear?.[1] ?? 0), kind).toBeCloseTo(0);
+    }
+    expect(cam(put(scene(), { kind: "wave-warp", strength: 2 }), "a", 4).wave!.amount).toBeCloseTo(2 * cam(put(scene(), { kind: "wave-warp" }), "a", 4).wave!.amount);
+    expect(cam(put(scene(), { kind: "melt", strength: 0 }), "a", 4).melt).toBe(0);
+    expect(cam(put(scene(), { kind: "flicker", strength: 0 }), "b", 4.05).shift![1]).toBeCloseTo(0);
+    expect(cam(put(scene(), { kind: "spin", strength: 0.5 }), "b", 4).turn).toBeCloseTo(cam(put(scene(), { kind: "spin" }), "b", 4).turn! / 2);
+  });
+
+  it("an additive dissolve at 0 strength is a plain dissolve, and stronger is brighter in the middle", () => {
+    const sum = (strength: number) => {
+      const m = at(put(scene(), { kind: "dissolve-add", strength }), 4).elements.b.mix!;
+      return m.own + m.other;
+    };
+    expect(sum(0)).toBeCloseTo(1);
+    expect(sum(1)).toBeCloseTo(2);
+    expect(sum(2)).toBeGreaterThan(2);
+  });
+
+  it("each move goes its own way: a push up, a whip pan right, a film roll down, an elastic up, a blur up and down", () => {
+    const push = cam(put(scene(), { kind: "push", dir: "up" }), "a", 4.1).shift!;
+    expect(push[0]).toBe(0);
+    expect(push[1]).toBeLessThan(-0.5);
+    expect(cam(put(scene(), { kind: "whip-pan", dir: "right" }), "a", 3.9).shift![0]).toBeGreaterThan(0);
+    expect(cam(put(scene(), { kind: "film-roll", dir: "down" }), "a", 4.1).shift![1]).toBeGreaterThan(0.5);
+    const up = cam(put(scene(), { kind: "elastic", dir: "up" }), "a", 3.999);
+    expect(up.stretch![0]).toBe(1);
+    expect(up.stretch![1]).toBeGreaterThan(2.4);
+    expect(up.shift![1]).toBeCloseTo(-0.6, 1);
+    const blur = cam(put(scene(), { kind: "blur-cut", dir: "up" }), "a", 3.95);
+    expect(blur.smear![0]).toBe(0);
+    expect(blur.smear![1]).toBeGreaterThan(0);
+    expect(cam(put(scene(), { kind: "spin", flip: true }), "a", 3.9).turn).toBeLessThan(0);
+  });
+
+  it("a film roll's frame line can be thicker or gone", () => {
+    // as the roll starts, the clip coming in waits one picture and one frame line below
+    const below = (args: Record<string, unknown>) => cam(put(scene(), { kind: "film-roll", ...args }), "b", 3.7501).shift![1];
+    expect(below({ line: 0 })).toBeCloseTo(1, 3);
+    expect(below({})).toBeCloseTo(1.06, 3);
+    expect(below({ line: 0.2 })).toBeCloseTo(1.2, 3);
+  });
+
+  it("a flash, a strobe and a light sweep take their colour, a strobe its speed, a sweep its angle and width", () => {
+    expect(at(put(scene(), { kind: "flash", color: "#ffcc00" }), 3.99).elements.a.wash!.color).toBe("#ffcc00");
+    const flashes = (count?: number) => {
+      const d = put(scene(), { kind: "strobe", seconds: 1, ...(count ? { count } : {}) });
+      let n = 0;
+      let lit = false;
+      for (let t = 3.5; t < 4.5; t += 1 / 240) {
+        const on = !!at(d, t).elements.b.wash || !!at(d, t).elements.a.wash;
+        if (on && !lit) n++;
+        lit = on;
+      }
+      return n;
+    };
+    expect(flashes(4)).toBeLessThan(flashes());
+    expect(at(put(scene(), { kind: "strobe", color: "#00ff00" }), 4).elements.b.wash?.color ?? "#00ff00").toBe("#00ff00");
+    const band = at(put(scene(), { kind: "light-sweep", angle: 90, soft: 0.2 }), 4).elements.b.wash!.band!;
+    expect(band.angle).toBe(90);
+    expect(band.width).toBe(0.2);
+    expect(at(put(scene(), { kind: "light-sweep" }), 4).elements.b.wash!.band!.angle).toBe(30);
+  });
+
+  it("wipes go their way, split panels take their count, and luma fades and circles turn round", () => {
+    expect(at(put(scene(), { kind: "gradient-wipe", dir: "up", soft: 0.3 }), 4).elements.b.reveal).toMatchObject({ by: "across", toward: [0, -1], soft: 0.3 });
+    expect(at(put(scene(), { kind: "split-panels", dir: "right", count: 5 }), 4).elements.b.reveal).toMatchObject({ by: "panels", toward: [1, 0], pieces: 5 });
+    expect(at(put(scene(), { kind: "luma-fade", flip: true }), 4).elements.b.reveal!.flip).toBe(true);
+    expect(at(put(scene(), { kind: "circle", flip: true }), 4).elements.b.reveal!.flip).toBe(true);
+    expect(at(put(scene(), { kind: "circle", soft: 0 }), 4).elements.b.reveal!.soft).toBeGreaterThan(0);
+    expect(cam(put(scene(), { kind: "glitch", count: 8 }), "a", 3.95).pieces).toBe(8);
   });
 });

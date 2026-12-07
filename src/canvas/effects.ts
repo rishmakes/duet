@@ -270,7 +270,7 @@ uniform float turn;
 uniform float spin;
 uniform float aspect;
 uniform float warp;
-uniform float stretch;
+uniform vec2 stretch;
 uniform vec2 wave;
 uniform float melt;
 uniform float glitch;
@@ -280,6 +280,8 @@ uniform bool clear;
 uniform vec2 reveal;
 uniform int by;
 uniform bool flip;
+uniform vec2 toward;
+uniform float pieces;
 in vec2 uv;
 out vec4 color;
 vec2 mirrored(vec2 p) { vec2 m = mod(p, 2.0); return mix(m, 2.0 - m, step(1.0, m)); }
@@ -296,11 +298,11 @@ void main() {
     p.y += melt * drip;
     p.x += melt * 0.03 * sin(uv.y * 9.0 + drip * 6.0);
   }
-  // a bad signal: some of 24 slices across the picture jump sideways, more of them the stronger it is, and red
+  // a bad signal: some of the slices (24, usually) across the picture jump sideways, more of them the stronger it is, and red
   // and blue are pulled apart; split is how far, as a share of the width
   float split = 0.0;
   if (glitch > 0.0) {
-    float row = floor(uv.y * 24.0);
+    float row = floor(uv.y * pieces);
     if (hash(row) < glitch * 0.6) p.x += (hash(row + 50.0) - 0.5) * 0.25 * glitch;
     split = 0.02 * glitch;
   }
@@ -315,7 +317,7 @@ void main() {
     // turned in pixels, not in shares, so a wide picture keeps its shape; up is plus here, so clockwise is plus too
     float a = radians(turn - spin * k);
     vec2 q = (p - 0.5 - o) * vec2(aspect, 1.0);
-    q.x /= stretch;
+    q /= stretch;
     // a fisheye reaches further out the further from the middle, counted so a corner is 1
     q *= 1.0 + warp * dot(q, q) / (0.25 * (aspect * aspect + 1.0));
     q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
@@ -337,12 +339,15 @@ void main() {
     color.rgb *= 1.0 - 0.35 * snow * step(0.5, fract(uv.y * 270.0));
   }
   // a luma fade shows only what is brighter than reveal.x, fading over reveal.y (no fade when reveal.y is 0);
-  // a gradient wipe counts across the picture instead, 1 at the left, and split panels count up three upright
-  // panels, 1 at the bottom of the left one (up is plus here); flip counts the other way round
-  float panel = min(floor(uv.x * 3.0), 2.0);
+  // a gradient wipe counts across the picture instead, 1 at the edge it leaves from, toward "toward" (right and
+  // down, so down is minus here, where up is plus); split panels count along each panel the same way, upright
+  // panels the left first, flat ones the top first; flip counts the other way round
+  vec2 tw = toward * vec2(1.0, -1.0);
+  float along = 0.5 - dot(uv - 0.5, tw);
+  float panel = min(floor((abs(tw.y) > 0.5 ? uv.x : 1.0 - uv.y) * pieces), pieces - 1.0);
   // a circle counts from 1 in the middle to 0 at the corners, round on a wide or a tall picture
   float round_ = 1.0 - length((uv - 0.5) * vec2(aspect, 1.0)) / (0.5 * sqrt(aspect * aspect + 1.0));
-  float v = by == 1 ? 1.0 - uv.x : by == 2 ? (1.0 - uv.y) * 0.65 + (1.0 - panel / 2.0) * 0.35 : by == 3 ? round_ : dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+  float v = by == 1 ? along : by == 2 ? along * 0.65 + (1.0 - panel / (pieces - 1.0)) * 0.35 : by == 3 ? round_ : dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
   if (flip) v = 1.0 - v;
   if (reveal.y > 0.0) color.a *= smoothstep(reveal.x - reveal.y, reveal.x + reveal.y, v);
 }`
@@ -862,7 +867,7 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform1f(g.getUniformLocation(progCamera, "spin"), cam.spin ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "aspect"), pic.width / pic.height);
     g.uniform1f(g.getUniformLocation(progCamera, "warp"), cam.warp ?? 0);
-    g.uniform1f(g.getUniformLocation(progCamera, "stretch"), cam.stretch ?? 1);
+    g.uniform2f(g.getUniformLocation(progCamera, "stretch"), ...(cam.stretch ?? [1, 1]));
     g.uniform2f(g.getUniformLocation(progCamera, "wave"), cam.wave?.amount ?? 0, cam.wave?.phase ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "melt"), cam.melt ?? 0);
     g.uniform1f(g.getUniformLocation(progCamera, "glitch"), cam.glitch ?? 0);
@@ -872,6 +877,9 @@ export function cameraPicture(pic: HTMLCanvasElement, cam: NonNullable<El["camer
     g.uniform2f(g.getUniformLocation(progCamera, "reveal"), reveal?.at ?? 0, reveal?.soft ?? 0);
     g.uniform1i(g.getUniformLocation(progCamera, "by"), reveal?.by === "across" ? 1 : reveal?.by === "panels" ? 2 : reveal?.by === "circle" ? 3 : 0);
     g.uniform1i(g.getUniformLocation(progCamera, "flip"), reveal?.flip ? 1 : 0);
+    g.uniform2f(g.getUniformLocation(progCamera, "toward"), ...(reveal?.toward ?? [1, 0]));
+    // slices of a glitch, or panels of a split; panels are never fewer than 2
+    g.uniform1f(g.getUniformLocation(progCamera, "pieces"), reveal?.by === "panels" ? Math.max(2, reveal.pieces ?? 3) : (cam.pieces ?? 24));
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     return sheet;
