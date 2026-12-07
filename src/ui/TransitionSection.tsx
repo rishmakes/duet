@@ -1,49 +1,112 @@
-import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, cutsIn, holdsStill, moveLength, usualSeconds } from "../document/moves";
+import { CUT_CONTROLS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, colorOf, controlOf, cutsIn, dirOf, holdsStill, moveLength, usualSeconds } from "../document/moves";
+import type { CutRange } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind, Doc, El } from "../document/types";
 import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
 import { clipLength } from "../video/clips";
+import { ColorField } from "./ColorPicker";
 import Icon from "./Icons";
 import { pickCut } from "./pickedCut";
 
-/**
- * Whether a length let go of on the slider differs from the one kept in the file (#462). While dragging,
- * the panel already shows the new length, so it is compared with what is kept, not with what is shown.
- */
-export const lengthChanged = (kept: Doc, id: string, s: number) => Math.abs(s - (kept.elements[id]?.cutIn?.seconds || CUT_MOVE_SECONDS)) > 0.001;
+type Slid = "seconds" | "strength" | "soft" | "hold" | "line" | "count" | "angle";
 
 /**
- * The Length slider of the transition at a cut. One piece, used by the Transition section in Properties
- * and by the menu of the cut on the timeline, so the two always behave the same.
+ * Whether a value let go of on a transition's slider differs from the one kept in the file (#462). While
+ * dragging, the panel already shows the new value, so it is compared with what is kept, not with what is shown.
  */
-export function TransitionLength({ el }: { el: El }) {
-  const move = el.cutIn;
-  if (!move) return null;
-  const seconds = move.seconds || CUT_MOVE_SECONDS;
-  const live = (s: number) => dragPreview("set_transition", { ids: [el.id], kind: move.kind, seconds: s });
-  const done = (s: number) => {
+export const controlChanged = (kept: Doc, id: string, key: Slid, v: number) => {
+  const move = kept.elements[id]?.cutIn;
+  const was = !move ? CUT_MOVE_SECONDS : key === "seconds" ? move.seconds || CUT_MOVE_SECONDS : controlOf(move, key);
+  return Math.abs(v - was) > 0.001;
+};
+
+const shown = (v: number, unit: CutRange["unit"] | "s") =>
+  unit === "%" ? `${Math.round(v * 100)}%` : unit === "s" ? `${Math.round(v * 100) / 100} s` : unit === "°" ? `${Math.round(v)}°` : unit === "/s" ? `${v}/s` : `${v}`;
+
+/**
+ * One slider of the transition at a cut: its Length or one of its controls. It shows the change live while
+ * dragged and keeps it as one step on let go. The one slider all transition settings use.
+ */
+function TransitionSlider({ el, at, range }: { el: El; at: Slid; range: Pick<CutRange, "name" | "min" | "max" | "step" | "usual" | "hint"> & { unit: CutRange["unit"] | "s" } }) {
+  const move = el.cutIn!;
+  const value = at === "seconds" ? move.seconds || CUT_MOVE_SECONDS : controlOf(move, at);
+  const args = (v: number) => ({ ids: [el.id], kind: move.kind, [at]: v });
+  const live = (v: number) => dragPreview("set_transition", args(v));
+  const done = (v: number) => {
     dragCancel();
-    if (lengthChanged(currentDoc(), el.id, s)) dispatch("set_transition", { ids: [el.id], kind: move.kind, seconds: s });
+    if (controlChanged(currentDoc(), el.id, at, v)) dispatch("set_transition", args(v));
   };
   return (
-    <div className="grade-row unit moved">
-      <span className="grade-name" title="Double click for the usual length" onDoubleClick={() => done(usualSeconds(move.kind))}>
-        Length
+    <div className={`grade-row unit ${at === "seconds" || Math.abs(value - range.usual) > 0.001 ? "moved" : ""}`} title={range.hint}>
+      <span className="grade-name" title={`${range.hint}. Double click for the usual`} onDoubleClick={() => done(range.usual)}>
+        {range.name}
       </span>
       <input
         type="range"
-        data-name="transition-length"
-        min={CUT_MOVE_MIN}
-        max={CUT_MOVE_MAX}
-        step={0.05}
-        value={seconds}
+        data-name={at === "seconds" ? "transition-length" : `transition-${at}`}
+        min={range.min}
+        max={range.max}
+        step={range.step}
+        value={value}
         onInput={(e) => live(parseFloat(e.currentTarget.value))}
         onChange={(e) => live(parseFloat(e.currentTarget.value))}
         onPointerUp={(e) => done(parseFloat(e.currentTarget.value))}
         onKeyUp={(e) => done(parseFloat(e.currentTarget.value))}
       />
-      <span className="grade-num">{Math.round(seconds * 100) / 100} s</span>
+      <span className="grade-num">{shown(value, range.unit)}</span>
     </div>
+  );
+}
+
+/**
+ * The settings of the transition at a cut: its Length, then only the controls its kind has (`CUT_CONTROLS`).
+ * One piece, used by the Transition section in Properties and by the menu of the cut on the timeline, so the
+ * two always behave the same.
+ */
+export function TransitionControls({ el }: { el: El }) {
+  const move = el.cutIn;
+  if (!move) return null;
+  const c = CUT_CONTROLS[move.kind] ?? {};
+  const put = (asked: Record<string, unknown>) => dispatch("set_transition", { ids: [el.id], kind: move.kind, ...asked });
+  const way = dirOf(move);
+  return (
+    <>
+      <TransitionSlider el={el} at="seconds" range={{ name: "Length", min: CUT_MOVE_MIN, max: CUT_MOVE_MAX, step: 0.05, usual: usualSeconds(move.kind), unit: "s", hint: "How long it lasts, half before the cut and half after" }} />
+      {c.dir && (
+        <div className={`grade-row ${way !== c.dir[0][0] ? "moved" : ""}`}>
+          <span className="grade-name">Direction</span>
+          <div className="transition-ways" data-name="transition-dir">
+            {c.dir.map(([d, sign, name]) => (
+              <button key={d} type="button" className={`align-btn ${way === d ? "on" : ""}`} data-name={`transition-dir-${d}`} title={name} onClick={() => put({ dir: d })}>
+                {sign}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {c.flip && (
+        <label className={`grade-row transition-flip ${move.flip ? "moved" : ""}`}>
+          <span className="grade-name">{c.flip}</span>
+          <input type="checkbox" data-name="transition-flip" checked={!!move.flip} onChange={(e) => put({ flip: e.target.checked })} />
+        </label>
+      )}
+      {c.color && (
+        <div className={`grade-row transition-color ${move.color ? "moved" : ""}`} data-name="transition-color">
+          <span className="grade-name" title="Double click for the usual colour" onDoubleClick={() => put({ color: null })}>
+            Colour
+          </span>
+          <ColorField
+            value={colorOf(move)}
+            onPreview={(col) => dragPreview("set_transition", { ids: [el.id], kind: move.kind, color: col.slice(0, 7) })}
+            onCommit={(col) => {
+              dragCancel();
+              if (col) put({ color: col.slice(0, 7) });
+            }}
+          />
+        </div>
+      )}
+      {(["strength", "soft", "hold", "line", "count", "angle"] as const).map((k) => c[k] && <TransitionSlider key={k} el={el} at={k} range={c[k]!} />)}
+    </>
   );
 }
 
@@ -74,7 +137,7 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
         </select>
       </label>
       <div className="gap" />
-      <TransitionLength el={el} />
+      <TransitionControls el={el} />
       {real < seconds - 0.005 && <p className="hint">Shortened to {Math.round(real * 100) / 100} s here, so it fits inside the shorter clip.</p>}
       {still && <p className="hint">One of these clips has no more footage past the cut, so its end picture holds still for part of the dissolve.</p>}
       <div className="gap" />

@@ -8,7 +8,7 @@ import { useDismiss } from "./useDismiss";
 import { faveOf, useFavourites } from "./favourites";
 import { setAssetsChip } from "./assetsFind";
 import { setLayout } from "./layout";
-import { TransitionLength } from "./TransitionSection";
+import { TransitionControls } from "./TransitionSection";
 
 /** The ready-made transitions a cut can have. */
 const CHOICES: [CutMoveKind, string][] = CUT_MOVES.map((k) => [k, CUT_MOVE_NAMES[k]]);
@@ -134,7 +134,7 @@ export default function CutMenu({ doc }: { doc: Doc }) {
       </div>
       {el.cutIn && (
         <div className="cut-length" data-name="cut-length">
-          <TransitionLength el={el} />
+          <TransitionControls el={el} />
         </div>
       )}
       {(el.cutIn || copied) && <div className="ctx-line" />}

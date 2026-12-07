@@ -3177,7 +3177,12 @@ export interface SetTransitionArgs extends ControlsAsked {
 }
 
 const setTransition: CommandDef<SetTransitionArgs> = {
-  label: (a) => (a.kind === "cut" ? "Take the transition away" : `${CUT_MOVE_NAMES[a.kind] ?? "Transition"} at the cut`),
+  label: (a) =>
+    a.kind === "cut"
+      ? "Take the transition away"
+      : a.ids.length === 1 && CONTROL_KEYS.some((k) => a[k] !== undefined)
+        ? `Change the ${(CUT_MOVE_NAMES[a.kind] ?? "transition").toLowerCase()}`
+        : `${CUT_MOVE_NAMES[a.kind] ?? "Transition"} at the cut`,
   run: (doc, a) => {
     if (a.kind !== "cut" && !CUT_MOVES.includes(a.kind)) return doc;
     const next = clone(doc);
