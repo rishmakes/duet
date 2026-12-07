@@ -6455,6 +6455,69 @@ button.agent-perm {
 .grade-row.moved input[type="range"]::-webkit-slider-thumb {
   background: var(--accent);
 }
+/* a round dial whose knob points the way an angle goes (#478): a slider bent into a ring, so the same track
+   and the same knob as .grade-row sliders */
+.angle-dial {
+  display: block;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+}
+.angle-dial:active {
+  cursor: grabbing;
+}
+.angle-dial:focus-visible {
+  outline: 1px solid var(--accent);
+  border-radius: 50%;
+}
+.angle-dial-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 4;
+}
+.angle-dial-hand {
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.angle-dial-knob {
+  fill: var(--text);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.angle-dial.moved .angle-dial-knob {
+  fill: var(--accent);
+}
+/* a dial with its number right beside it */
+.angle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.angle-row > .f {
+  flex: 1;
+}
+.grade-row:has(.angle-dial) {
+  height: 44px;
+}
+/* the transition's kind, with its reset at the end of the row */
+.transition-kind {
+  display: flex;
+  gap: 6px;
+}
+.transition-kind > .f {
+  flex: 1;
+  min-width: 0;
+}
+.transition-reset {
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+}
 .grade-temperature input[type="range"] {
   background: linear-gradient(90deg, #4f86d9, #8a8a90 50%, #e3a24a);
 }

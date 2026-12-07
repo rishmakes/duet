@@ -3,6 +3,7 @@ import type { CutRange, NumberKey } from "../document/moves";
 import type { CutMoveKind, Doc, El } from "../document/types";
 import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
 import { clipLength } from "../video/clips";
+import AngleDial from "./AngleDial";
 import { ColorField } from "./ColorPicker";
 import Icon from "./Icons";
 import { pickCut } from "./pickedCut";
@@ -35,24 +36,35 @@ function TransitionSlider({ el, at, range }: { el: El; at: Slid; range: Pick<Cut
     dragCancel();
     if (controlChanged(currentDoc(), el.id, at, v)) dispatch("set_transition", args(v));
   };
+  const moved = Math.abs(value - range.usual) > 0.001;
   return (
-    <div className={`grade-row unit ${Math.abs(value - range.usual) > 0.001 ? "moved" : ""}`} title={range.hint}>
+    <div className={`grade-row unit ${moved ? "moved" : ""}`} title={range.hint}>
       <span className="grade-name" title={`${range.hint}. Double click for the usual`} onDoubleClick={() => done(range.usual)}>
         {range.name}
       </span>
-      <input
-        type="range"
-        data-name={at === "seconds" ? "transition-length" : `transition-${at}`}
-        min={range.min}
-        max={range.max}
-        step={range.step}
-        value={value}
-        onInput={(e) => live(parseFloat(e.currentTarget.value))}
-        onChange={(e) => live(parseFloat(e.currentTarget.value))}
-        onPointerUp={(e) => done(parseFloat(e.currentTarget.value))}
-        onKeyUp={(e) => done(parseFloat(e.currentTarget.value))}
-      />
-      <span className="grade-num">{shown(value, range.unit)}</span>
+      {range.unit === "°" ? (
+        // a dial is small: its number sits right beside it, not across the row
+        <div className="angle-row">
+          <AngleDial name={`transition-${at}`} value={value} moved={moved} onPreview={live} onCommit={done} />
+          <span className="grade-num">{shown(value, range.unit)}</span>
+        </div>
+      ) : (
+        <>
+          <input
+            type="range"
+            data-name={at === "seconds" ? "transition-length" : `transition-${at}`}
+            min={range.min}
+            max={range.max}
+            step={range.step}
+            value={value}
+            onInput={(e) => live(parseFloat(e.currentTarget.value))}
+            onChange={(e) => live(parseFloat(e.currentTarget.value))}
+            onPointerUp={(e) => done(parseFloat(e.currentTarget.value))}
+            onKeyUp={(e) => done(parseFloat(e.currentTarget.value))}
+          />
+          <span className="grade-num">{shown(value, range.unit)}</span>
+        </>
+      )}
     </div>
   );
 }
@@ -136,31 +148,34 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
   const others = cutsIn(doc, scene);
   return (
     <div className="sec" data-name="transition-settings">
-      <label className="f">
-        <span>Kind</span>
-        <select value={move.kind} data-name="transition-kind" onChange={(e) => set(e.target.value as CutMoveKind | "cut")}>
-          {CUT_GROUPS.map(([group, kinds]) => (
-            <optgroup key={group} label={group}>
-              {kinds.map((k) => (
-                <option key={k} value={k}>
-                  {CUT_MOVE_NAMES[k]}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
-      <div className="grade-top">
+      <div className="transition-kind">
+        <label className="f">
+          <span>Kind</span>
+          <select value={move.kind} data-name="transition-kind" onChange={(e) => set(e.target.value as CutMoveKind | "cut")}>
+            {CUT_GROUPS.map(([group, kinds]) => (
+              <optgroup key={group} label={group}>
+                {kinds.map((k) => (
+                  <option key={k} value={k}>
+                    {CUT_MOVE_NAMES[k]}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
         <button
-          className="mini"
+          type="button"
+          className="mini transition-reset"
           data-name="transition-reset"
           disabled={!controlsMoved(move)}
-          title="Put every setting of this transition back to its usual. The length stays"
+          title="Reset: put every setting of this transition back to its usual. The length stays"
+          aria-label="Reset"
           onClick={() => dispatch("set_transition", { ids: [el.id], kind: move.kind, ...allControls({ kind: move.kind, seconds }), label: `Reset the ${CUT_MOVE_NAMES[move.kind].toLowerCase()}` })}
         >
-          Reset
+          <Icon name="restore" size={14} />
         </button>
       </div>
+      <div className="gap" />
       <TransitionControls el={el} />
       {real < seconds - 0.005 && <p className="hint">Shortened to {Math.round(real * 100) / 100} s here, so it fits inside the shorter clip.</p>}
       {move.kind === "strobe" && <p className="hint">Quick flashes can harm people who are sensitive to flashing light. Keep it short, and say so before the video if it flashes a lot.</p>}

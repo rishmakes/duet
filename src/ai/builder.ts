@@ -98,7 +98,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   {
     name: "dev_slide",
-    description: "Builder tool. Drag a slider as a hand would: from where it is to `to`, about 60 moves a second for `ms` milliseconds (600 if left out), then let go. Answers how long each move took to handle and to reach the screen, so a lag can be measured.",
+    description: "Builder tool. Drag a slider as a hand would: from where it is to `to`, about 60 moves a second for `ms` milliseconds (600 if left out), then let go. Answers how long each move took to handle and to reach the screen, so a lag can be measured. On a round angle dial, `to` is in degrees (0 points right, 90 down) and the hand goes round the short way.",
     inputSchema: { type: "object", properties: { ...which, to: num, ms: num }, required: ["to"] },
   },
   {
@@ -526,6 +526,7 @@ async function type(a: Args): Promise<ToolResult> {
 async function slide(a: Args): Promise<ToolResult> {
   const el = find(a);
   if (typeof el === "string") return fail(el);
+  if (el.classList.contains("angle-dial")) return turnDial(el, a);
   if (!(el instanceof HTMLInputElement) || el.type !== "range") return fail(`"${nameOf(el)}" is not a slider.`);
   const from = Number(el.value);
   const to = Number(a.to);
@@ -574,6 +575,32 @@ async function slide(a: Args): Promise<ToolResult> {
   const slow = paint.filter((p) => p > 50).length;
   return {
     text: `Slid "${nameOf(el)}" from ${from} to ${el.value} in ${steps} moves. Work per move: ${avg(work)} ms on average, ${most(work)} ms at most. Move to screen: ${avg(paint)} ms on average, ${most(paint)} ms at most; ${slow} of ${steps} took over 50 ms (smooth is under 17). Style and layout per move: ${avg(layout)} ms on average, ${most(layout)} ms at most. Longest the page was busy: ${Math.round(busy)} ms.`,
+  };
+}
+
+/** Turn a round angle dial (#478) as a hand would: press on its hand, go round the short way to `to`, let go. */
+async function turnDial(el: HTMLElement, a: Args): Promise<ToolResult> {
+  const from = Number(el.getAttribute("aria-valuenow"));
+  const to = Number(a.to);
+  if (!Number.isFinite(to)) return fail("Say which angle to turn to, in degrees.");
+  const turn = ((((to - from) % 360) + 540) % 360) - 180;
+  const steps = Math.max(2, Math.round((typeof a.ms === "number" && a.ms > 0 ? a.ms : 600) / 16));
+  const r = el.getBoundingClientRect();
+  const point = (deg: number) => {
+    const rad = (deg * Math.PI) / 180;
+    return { clientX: r.left + r.width / 2 + Math.cos(rad) * 10, clientY: r.top + r.height / 2 + Math.sin(rad) * 10, bubbles: true, pointerId: 1 };
+  };
+  el.dispatchEvent(new PointerEvent("pointerdown", point(from)));
+  for (let i = 1; i <= steps; i++) {
+    el.dispatchEvent(new PointerEvent("pointermove", point(from + (turn * i) / steps)));
+    await new Promise((done) => setTimeout(done, 16));
+  }
+  const kept = el.isConnected;
+  el.dispatchEvent(new PointerEvent("pointerup", point(to)));
+  await settle();
+  const now = el.isConnected ? el : (find(a) as HTMLElement);
+  return {
+    text: `Turned "${nameOf(el)}" from ${from} degrees to ${now?.getAttribute?.("aria-valuenow")} degrees in ${steps} moves.${kept ? "" : " The dial was built again while it turned, so the drag lost hold of it: a hand would lose it too."}`,
   };
 }
 

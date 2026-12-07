@@ -24,6 +24,7 @@ import { FoldButton } from "./PanelStrip";
 import { rootOf } from "./BeforeAfter";
 import { gradablesIn } from "../document/grade";
 import FontPicker from "./FontPicker";
+import AngleDial, { wrapAngle } from "./AngleDial";
 import { ColorField } from "./ColorPicker";
 import { colorOpacity, withOpacity } from "./color";
 import Icon, { ColourPie } from "./Icons";
@@ -1443,7 +1444,20 @@ export default function PropertiesPanel() {
               <div className="gap" />
               <ColorField value={first.gradient.to} onCommit={(c) => c && set({ gradient: { ...first.gradient!, to: c } }, "Change gradient")} onPreview={(c) => preview({ gradient: { ...first.gradient!, to: c } })} />
               <div className="gap" />
-              <NumField label="Angle" value={first.gradient.angle} onCommit={(n) => set({ gradient: { ...first.gradient!, angle: n } }, "Change gradient angle")} onDrag={(n) => preview({ gradient: { ...first.gradient!, angle: n } })} />
+              <div className="angle-row">
+                <AngleDial
+                  name="gradient-angle"
+                  value={first.gradient.angle}
+                  onPreview={(n) => preview({ gradient: { ...first.gradient!, angle: n } })}
+                  onCommit={(n) => {
+                    // while dragging, the panel shows the preview: drop it, then compare with what is kept (#462)
+                    dragCancel();
+                    const kept = currentDoc().elements[first.id]?.gradient;
+                    if (kept && n !== kept.angle) set({ gradient: { ...kept, angle: n } }, "Change gradient angle");
+                  }}
+                />
+                <NumField label="Angle" value={first.gradient.angle} onCommit={(n) => set({ gradient: { ...first.gradient!, angle: wrapAngle(n) } }, "Change gradient angle")} onDrag={(n) => preview({ gradient: { ...first.gradient!, angle: wrapAngle(n) } })} />
+              </div>
             </>
           ) : (
             <div className="field">
