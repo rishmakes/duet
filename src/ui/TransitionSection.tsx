@@ -1,4 +1,4 @@
-import { CUT_CONTROLS, CUT_GROUPS, NUMBER_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, colorOf, controlOf, cutsIn, dirOf, holdsStill, moveLength, usualSeconds } from "../document/moves";
+import { CUT_CONTROLS, CUT_GROUPS, NUMBER_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, colorOf, controlOf, controlsMoved, cutsIn, dirOf, holdsStill, moveLength, usualSeconds } from "../document/moves";
 import type { CutRange, NumberKey } from "../document/moves";
 import type { CutMoveKind, Doc, El } from "../document/types";
 import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
@@ -150,7 +150,17 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
           ))}
         </select>
       </label>
-      <div className="gap" />
+      <div className="grade-top">
+        <button
+          className="mini"
+          data-name="transition-reset"
+          disabled={!controlsMoved(move)}
+          title="Put every setting of this transition back to its usual. The length stays"
+          onClick={() => dispatch("set_transition", { ids: [el.id], kind: move.kind, ...allControls({ kind: move.kind, seconds }), label: `Reset the ${CUT_MOVE_NAMES[move.kind].toLowerCase()}` })}
+        >
+          Reset
+        </button>
+      </div>
       <TransitionControls el={el} />
       {real < seconds - 0.005 && <p className="hint">Shortened to {Math.round(real * 100) / 100} s here, so it fits inside the shorter clip.</p>}
       {move.kind === "strobe" && <p className="hint">Quick flashes can harm people who are sensitive to flashing light. Keep it short, and say so before the video if it flashes a lot.</p>}

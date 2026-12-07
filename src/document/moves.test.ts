@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
-import { CUT_CONTROLS, CUT_GROUPS, allControls, clipBefore, controlsHelp, controlsLine, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";
+import { CUT_CONTROLS, CUT_GROUPS, allControls, clipBefore, controlsHelp, controlsMoved, controlsLine, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";
 import { parseDoc, serializeDoc } from "./serialize";
 import { docAt } from "./time";
 import { CUT_MOVES, emptyDoc } from "./types";
@@ -675,6 +675,14 @@ describe("transition controls (#446)", () => {
     expect(pasted.elements.b.cutIn).toEqual(from);
     const plain = put(scene(), { kind: "spin" }).elements.b.cutIn!;
     expect(put(pasted, { kind: "spin", ...allControls(plain) }).elements.b.cutIn).toEqual(plain);
+  });
+
+  it("Reset puts every control back to its usual in one step, keeps the length, and names the step", () => {
+    const d = put(scene(), { kind: "light-sweep", seconds: 1, color: "#d4a017", angle: 80, strength: 1.5 });
+    expect(controlsMoved(d.elements.b.cutIn!)).toBe(true);
+    const reset = put(d, { kind: "light-sweep", ...allControls({ kind: "light-sweep", seconds: 1 }), label: "Reset the light sweep" });
+    expect(reset.elements.b.cutIn).toEqual({ kind: "light-sweep", seconds: 1 });
+    expect(controlsMoved(reset.elements.b.cutIn!)).toBe(false);
   });
 
   it("saves the controls, and a file with a bad one opens with it at its usual", () => {

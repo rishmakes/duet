@@ -3174,15 +3174,18 @@ export interface SetTransitionArgs extends ControlsAsked {
   kind: CutMoveKind | "cut";
   /** How long it lasts, in seconds. Left out, it keeps its length, or a new one gets the usual length. */
   seconds?: number;
+  /** The name of the step in history, when the caller knows a better one (Reset). */
+  label?: string;
 }
 
 const setTransition: CommandDef<SetTransitionArgs> = {
   label: (a) =>
-    a.kind === "cut"
+    a.label ??
+    (a.kind === "cut"
       ? "Take the transition away"
       : a.ids.length === 1 && CONTROL_KEYS.some((k) => a[k] !== undefined)
         ? `Change the ${(CUT_MOVE_NAMES[a.kind] ?? "transition").toLowerCase()}`
-        : `${CUT_MOVE_NAMES[a.kind] ?? "Transition"} at the cut`,
+        : `${CUT_MOVE_NAMES[a.kind] ?? "Transition"} at the cut`),
   run: (doc, a) => {
     if (a.kind !== "cut" && !CUT_MOVES.includes(a.kind)) return doc;
     const next = clone(doc);

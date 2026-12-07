@@ -183,6 +183,9 @@ export function cleanControls(kind: CutMoveKind, asked: ControlsAsked): Partial<
 /** Every control of a transition, null where it is at its usual: to put exactly these on another cut. */
 export const allControls = (move: CutMove): ControlsAsked => Object.fromEntries(CONTROL_KEYS.map((k) => [k, move[k] ?? null]));
 
+/** Whether any control of a transition is away from its usual. Only changed controls are kept, so any kept one counts. */
+export const controlsMoved = (move: CutMove) => CONTROL_KEYS.some((k) => move[k] != null);
+
 /** The value of a number control on a transition: its own, or the usual. */
 export const controlOf = (move: CutMove, key: NumberKey, fallback = 1): number =>
   move[key] ?? CUT_CONTROLS[move.kind]?.[key]?.usual ?? fallback;
