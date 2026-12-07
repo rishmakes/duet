@@ -1124,6 +1124,21 @@ const shownRoots = (doc: Doc) => {
   return one ? [one] : doc.rootIds;
 };
 
+/** Kinds that never paint past their box: what is inside them is cut to it. */
+const BOXED = new Set<El["type"]>(["frame", "rect", "ellipse", "image", "video"]);
+
+/**
+ * True when a top-level thing is wholly off screen, so a big page only pays for what can be seen.
+ * Groups, words, paths and copies can reach past their box, so they are always drawn.
+ */
+export function outOfView(doc: Doc, el: El, view: Rect): boolean {
+  if (!BOXED.has(el.type)) return false;
+  const r = worldBounds(doc, el.id);
+  const sh = el.shadow;
+  const pad = (el.strokeWidth || 0) + (sh ? sh.blur + Math.abs(sh.x) + Math.abs(sh.y) : 0);
+  return r.x + r.width + pad < view.x || r.y + r.height + pad < view.y || r.x - pad > view.x + view.width || r.y - pad > view.y + view.height;
+}
+
 /** How far down the canvas a label sits at least, so the bar floating along its top does not cover it. */
 const LABEL_CLEAR = 64;
 
@@ -1168,9 +1183,11 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
   typingId = s.editingId;
   try {
     const checks = getLayout().mode === "photo";
+    const z = s.viewport.zoom;
+    const view = { x: -s.viewport.x / z, y: -s.viewport.y / z, width: w / z, height: h / z };
     for (const id of shownRoots(doc)) {
       const el = doc.elements[id];
-      if (!el) continue;
+      if (!el || outOfView(doc, el, view)) continue;
       if (checks) drawChecks(ctx, el, s.viewport.zoom);
       drawElement(ctx, doc, el, 0, 0);
     }
