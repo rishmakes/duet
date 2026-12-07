@@ -434,7 +434,7 @@ export function clipsSeenIn(doc: Doc, id: string) {
     .filter((e) => e?.type === "video" && !!e.src && !hiddenHere(doc, e));
 }
 
-/** Waits a moment for every clip on the screen to show a picture that copies well. False when one is not there yet: a picture taken now would show it black. */
+/** Waits a moment for every clip on the screen to warm up and show a picture that copies well. False when one is not there yet: a picture taken now would show it black. */
 async function clipsReady(doc: Doc, id: string): Promise<boolean> {
   const clips = clipsSeenIn(doc, id);
   for (let i = 0; i < 100; i++) {
