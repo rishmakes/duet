@@ -1,6 +1,5 @@
-import { CUT_CONTROLS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, colorOf, controlOf, cutsIn, dirOf, holdsStill, moveLength, usualSeconds } from "../document/moves";
+import { CUT_CONTROLS, CUT_GROUPS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, colorOf, controlOf, cutsIn, dirOf, holdsStill, moveLength, usualSeconds } from "../document/moves";
 import type { CutRange } from "../document/moves";
-import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind, Doc, El } from "../document/types";
 import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
 import { clipLength } from "../video/clips";
@@ -129,16 +128,21 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
       <label className="f">
         <span>Kind</span>
         <select value={move.kind} data-name="transition-kind" onChange={(e) => set(e.target.value as CutMoveKind | "cut")}>
-          {CUT_MOVES.map((k) => (
-            <option key={k} value={k}>
-              {CUT_MOVE_NAMES[k]}
-            </option>
+          {CUT_GROUPS.map(([group, kinds]) => (
+            <optgroup key={group} label={group}>
+              {kinds.map((k) => (
+                <option key={k} value={k}>
+                  {CUT_MOVE_NAMES[k]}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
       <div className="gap" />
       <TransitionControls el={el} />
       {real < seconds - 0.005 && <p className="hint">Shortened to {Math.round(real * 100) / 100} s here, so it fits inside the shorter clip.</p>}
+      {move.kind === "strobe" && <p className="hint">Quick flashes can harm people who are sensitive to flashing light. Keep it short, and say so before the video if it flashes a lot.</p>}
       {still && <p className="hint">One of these clips has no more footage past the cut, so its end picture holds still for part of the dissolve.</p>}
       <div className="gap" />
       <div className="transition-actions">

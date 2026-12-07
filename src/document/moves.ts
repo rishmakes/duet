@@ -210,6 +210,15 @@ export function controlsHelp(): string {
     .join("; ");
 }
 
+/** The transitions in families, in the order the cut menu and the Kind list show them. Every kind is in one. */
+export const CUT_GROUPS: [string, CutMoveKind[]][] = [
+  ["Dissolves", ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "dip-color"]],
+  ["Camera", ["zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "lens-warp", "elastic", "film-roll"]],
+  ["Light", ["flash", "light-sweep", "flicker", "strobe"]],
+  ["Wipes", ["luma-fade", "gradient-wipe", "split-panels", "circle"]],
+  ["Warps and glitches", ["wave-warp", "melt", "glitch", "static"]],
+];
+
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
 export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "film-roll" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "circle" || kind === "strobe" || kind === "wave-warp" || kind === "melt";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */

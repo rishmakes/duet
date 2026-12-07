@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
-import { CUT_CONTROLS, allControls, clipBefore, controlsHelp, controlsLine, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";
+import { CUT_CONTROLS, CUT_GROUPS, allControls, clipBefore, controlsHelp, controlsLine, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";
 import { parseDoc, serializeDoc } from "./serialize";
 import { docAt } from "./time";
-import { emptyDoc } from "./types";
+import { CUT_MOVES, emptyDoc } from "./types";
 import type { Doc } from "./types";
 
 /** A 10 s scene with two clips end to end at 4 s on one track, and a third on another track. */
@@ -787,5 +787,10 @@ describe("transition controls (#446)", () => {
     expect(at(put(scene(), { kind: "circle", flip: true }), 4).elements.b.reveal!.flip).toBe(true);
     expect(at(put(scene(), { kind: "circle", soft: 0 }), 4).elements.b.reveal!.soft).toBeGreaterThan(0);
     expect(cam(put(scene(), { kind: "glitch", count: 8 }), "a", 3.95).pieces).toBe(8);
+  });
+
+  it("every transition is in exactly one family", () => {
+    const all = CUT_GROUPS.flatMap(([, kinds]) => kinds);
+    expect([...all].sort()).toEqual([...CUT_MOVES].sort());
   });
 });

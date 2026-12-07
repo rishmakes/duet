@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { CUT_MOVE_NAMES } from "../document/moves";
+import { CUT_GROUPS, CUT_MOVE_NAMES } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind, Doc } from "../document/types";
 import { copyCut, getCopiedCut, getPickedCut, pasteCut, putTransition, recentKinds, watchPickedCut } from "./pickedCut";
@@ -10,13 +10,8 @@ import { setAssetsChip } from "./assetsFind";
 import { setLayout } from "./layout";
 import { TransitionControls } from "./TransitionSection";
 
-/** The ready-made transitions a cut can have. */
-const CHOICES: [CutMoveKind, string][] = CUT_MOVES.map((k) => [k, CUT_MOVE_NAMES[k]]);
-
-const inOrder = (): [CutMoveKind, string][] => {
-  const recent = recentKinds();
-  return [...CHOICES].sort((a, b) => (recent.indexOf(a[0]) + 1 || 99) - (recent.indexOf(b[0]) + 1 || 99));
-};
+/** How many of the transitions used last show at the top of the menu, over the families. */
+const RECENT = 4;
 
 /**
  * The one menu of a cut, opened from its "+" or badge in Edit or a half of its mark in Motion. One at a time:
@@ -80,13 +75,19 @@ export default function CutMenu({ doc }: { doc: Doc }) {
     putTransition(el.id, kind);
   };
   const copied = getCopiedCut();
-  const shown = inOrder().filter(([, name]) => name.toLowerCase().includes(find.trim().toLowerCase()));
-  const starred = faves.flatMap((f) => shown.filter(([k]) => faveOf.transition(k) === f));
-  const row = ([kind, name]: [CutMoveKind, string]) => (
+  const q = find.trim().toLowerCase();
+  const fits = (k: CutMoveKind) => CUT_MOVE_NAMES[k].toLowerCase().includes(q);
+  const starred = faves.flatMap((f) => CUT_MOVES.filter((k) => fits(k) && faveOf.transition(k) === f));
+  // the ones used last on top while nothing is searched, then every family that has a match
+  const groups: [string, CutMoveKind[]][] = [
+    ...(q ? [] : ([["Recent", recentKinds().slice(0, RECENT)]] as [string, CutMoveKind[]][])),
+    ...CUT_GROUPS.map(([g, kinds]): [string, CutMoveKind[]] => [g, kinds.filter(fits)]),
+  ].filter(([, kinds]) => kinds.length);
+  const row = (kind: CutMoveKind) => (
     <div key={kind} className={`cut-row ${el.cutIn?.kind === kind ? "on" : ""}`} data-name={`cut-choice-${kind}`} onClick={() => choose(kind)}>
       {/* a small picture of the transition, moving: one shot giving way to the next */}
       <span className={`cut-preview cut-preview-${kind}`} aria-hidden="true" />
-      {name}
+      {CUT_MOVE_NAMES[kind]}
     </div>
   );
   return createPortal(
@@ -129,8 +130,13 @@ export default function CutMenu({ doc }: { doc: Doc }) {
         </button>
       </div>
       <div className="cut-list">
-        {shown.map(row)}
-        {!shown.length && <div className="cut-none">No transition is called that.</div>}
+        {groups.map(([g, kinds]) => (
+          <div key={g} data-name={`cut-group-${g.toLowerCase()}`}>
+            <div className="cut-group-title">{g}</div>
+            {kinds.map(row)}
+          </div>
+        ))}
+        {!groups.length && <div className="cut-none">No transition is called that.</div>}
       </div>
       {el.cutIn && (
         <div className="cut-length" data-name="cut-length">

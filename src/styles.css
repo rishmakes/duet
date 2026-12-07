@@ -4745,11 +4745,18 @@ option {
 .cut-all:hover {
   color: var(--text);
 }
-/* four rows show at a time; more scroll with a thin bar */
+/* about four rows show at a time; more scroll with a thin bar */
 .cut-list {
-  max-height: 128px;
+  max-height: 150px;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+/* a family's name over its rows in the cut menu: Recent, Dissolves, Camera... */
+.cut-group-title {
+  padding: 6px 6px 2px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.02em;
 }
 .cut-row {
   display: flex;
