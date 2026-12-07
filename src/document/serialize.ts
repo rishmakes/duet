@@ -1,4 +1,5 @@
 import { keepFootage } from "../commands/media";
+import { cleanControls } from "./moves";
 import { isDerived, syncInstances } from "./components";
 import { relayout } from "./layout";
 import { keepTracks, oldTracks } from "./tracks";
@@ -253,6 +254,8 @@ export function parseDoc(text: string): Doc {
     // a transition this version does not know, or with no length, is read as a plain cut
     const move = elements[id].cutIn;
     if (move !== undefined && !(move && (CUT_MOVES as readonly string[]).includes(move.kind) && Number.isFinite(move.seconds) && move.seconds > 0)) delete elements[id].cutIn;
+    // its controls checked the same way the command checks them: a bad or unknown one is read as the usual
+    else if (move) elements[id].cutIn = { kind: move.kind, seconds: move.seconds, ...cleanControls(move.kind, move) };
     delete elements[id].wash;
     delete elements[id].mix;
   }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { CUT_MOVES } from "../document/types";
 import type { CutMove, CutMoveKind } from "../document/types";
+import { allControls } from "../document/moves";
 import { currentDoc, dispatch, getState, select, subscribe } from "../state/store";
 
 /**
@@ -68,7 +69,7 @@ export const draggedKind = (types: readonly string[], read: (t: string) => strin
 };
 
 /**
- * The transition last copied, kind and length, so it can be put on another cut. Kept in this window only:
+ * The transition last copied, kind, length and controls, so it can be put on another cut. Kept in this window only:
  * the system clipboard keeps whatever was copied before, text or things.
  */
 let copied: CutMove | null = null;
@@ -81,10 +82,10 @@ export function copyCut(id: string) {
   if (move) copied = { ...move };
 }
 
-/** Put the copied transition, with its length, on the cut before this clip, and pick it. */
+/** Put the copied transition, with its length and controls, on the cut before this clip, and pick it. */
 export function pasteCut(id: string) {
   if (!copied) return;
-  dispatch("set_transition", { ids: [id], kind: copied.kind, seconds: copied.seconds });
+  dispatch("set_transition", { ids: [id], kind: copied.kind, seconds: copied.seconds, ...allControls(copied) });
   pickCut(id);
 }
 

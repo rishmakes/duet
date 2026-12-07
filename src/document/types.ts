@@ -78,16 +78,40 @@ export interface Key {
 export interface Wash {
   color: string;
   amount: number;
-  band?: { at: number; width: number };
+  band?: { at: number; width: number; angle?: number };
 }
 
-export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker", "split-panels", "elastic", "melt", "film-roll", "static", "circle", "strobe"] as const;
+export const CUT_MOVES = ["dissolve", "dissolve-film", "dissolve-add", "dip-black", "dip-white", "dip-color", "zoom-in", "zoom-out", "whip-pan", "push", "spin", "crash-zoom", "blur-cut", "flash", "light-sweep", "luma-fade", "gradient-wipe", "lens-warp", "wave-warp", "glitch", "flicker", "split-panels", "elastic", "melt", "film-roll", "static", "circle", "strobe"] as const;
 export type CutMoveKind = (typeof CUT_MOVES)[number];
 
-/** A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. */
+/** The way a transition goes: the way its picture moves, its edge travels or its band is laid. */
+export type CutDir = "left" | "right" | "up" | "down";
+
+/**
+ * A transition at a cut: what kind, and how long it lasts in seconds, half before the cut and half after. The
+ * rest are its controls, each left out for the usual look; which ones a kind has is `CUT_CONTROLS` in moves.ts.
+ */
 export interface CutMove {
   kind: CutMoveKind;
   seconds: number;
+  /** How strong, as a share of the usual: 1 is the usual look, 0 none of it, 2 twice as much. */
+  strength?: number;
+  /** Which way it goes. */
+  dir?: CutDir;
+  /** How soft its edge is, or how wide a band of light, as a share of the way across. */
+  soft?: number;
+  /** Its colour, #rrggbb. */
+  color?: string;
+  /** How much of the middle a dip holds the colour fully, as a share of its length. */
+  hold?: number;
+  /** How thick the dark line between two film frames is, as a share of the height; 0 is none. */
+  line?: number;
+  /** How many: panels, slices, or flashes a second. */
+  count?: number;
+  /** The other way round: dark parts first, a circle closing in, a spin turning back. */
+  flip?: boolean;
+  /** Which way a band of light crosses, in degrees clockwise from going right. */
+  angle?: number;
 }
 
 /** A note on the timeline of a frame that plays: a moment with a name and a colour, for the editor. It changes nothing in the picture. */

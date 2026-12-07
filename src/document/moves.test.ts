@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
-import { clipBefore, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";
+import { CUT_CONTROLS, allControls, clipBefore, controlsHelp, controlsLine, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";
 import { parseDoc, serializeDoc } from "./serialize";
 import { docAt } from "./time";
 import { emptyDoc } from "./types";
@@ -634,5 +634,72 @@ describe("transitions at a cut", () => {
     const raw = JSON.parse(serializeDoc(d));
     raw.elements.b.cutIn = { kind: "page-curl", seconds: 1 };
     expect(parseDoc(JSON.stringify(raw)).elements.b.cutIn).toBeUndefined();
+  });
+});
+
+describe("transition controls (#446)", () => {
+  const put = (d: Doc, args: Record<string, unknown>) => runCommand(d, "set_transition", { ids: ["b"], ...args } as never);
+
+  it("keeps only the controls a kind has, in range, and leaves out the usual ones", () => {
+    const d = put(scene(), { kind: "push", dir: "up", strength: 1.5, color: "#123456" });
+    expect(d.elements.b.cutIn).toEqual({ kind: "push", seconds: 0.5, dir: "up" });
+    const z = put(scene(), { kind: "zoom-in", strength: 9 });
+    expect(z.elements.b.cutIn?.strength).toBe(2);
+    expect(put(scene(), { kind: "zoom-in", strength: 1 }).elements.b.cutIn).toEqual({ kind: "zoom-in", seconds: 0.4 });
+    expect(put(scene(), { kind: "split-panels", count: 4.4 }).elements.b.cutIn?.count).toBe(4);
+    expect(put(scene(), { kind: "light-sweep", angle: 400 }).elements.b.cutIn?.angle).toBe(40);
+    expect(put(scene(), { kind: "dip-color", color: "not a colour" }).elements.b.cutIn?.color).toBeUndefined();
+    expect(put(scene(), { kind: "gradient-wipe", dir: "sideways" }).elements.b.cutIn?.dir).toBeUndefined();
+  });
+
+  it("a control left out keeps its value, and null puts it back to usual", () => {
+    const d = put(scene(), { kind: "elastic", dir: "down", strength: 0.5 });
+    const longer = put(d, { kind: "elastic", seconds: 1 });
+    expect(longer.elements.b.cutIn).toEqual({ kind: "elastic", seconds: 1, dir: "down", strength: 0.5 });
+    expect(put(longer, { kind: "elastic", strength: null }).elements.b.cutIn).toEqual({ kind: "elastic", seconds: 1, dir: "down" });
+  });
+
+  it("changing the kind keeps the controls the new kind shares, and drops the rest", () => {
+    const d = put(scene(), { kind: "whip-pan", dir: "up", strength: 1.5 });
+    expect(put(d, { kind: "push" }).elements.b.cutIn).toEqual({ kind: "push", seconds: 0.4, dir: "up" });
+    expect(put(d, { kind: "crash-zoom" }).elements.b.cutIn).toEqual({ kind: "crash-zoom", seconds: 0.4, strength: 1.5 });
+    expect(put(d, { kind: "dissolve" }).elements.b.cutIn).toEqual({ kind: "dissolve", seconds: 0.4 });
+  });
+
+  it("copy, paste and Apply to all put exactly the same controls on, the usual ones too", () => {
+    const from = put(scene(), { kind: "spin", flip: true, strength: 0.5 }).elements.b.cutIn!;
+    const target = put(scene(), { kind: "spin", strength: 1.8 });
+    const pasted = put(target, { kind: from.kind, seconds: from.seconds, ...allControls(from) });
+    expect(pasted.elements.b.cutIn).toEqual(from);
+    const plain = put(scene(), { kind: "spin" }).elements.b.cutIn!;
+    expect(put(pasted, { kind: "spin", ...allControls(plain) }).elements.b.cutIn).toEqual(plain);
+  });
+
+  it("saves the controls, and a file with a bad one opens with it at its usual", () => {
+    const d = put(scene(), { kind: "film-roll", dir: "down", line: 0 });
+    expect(parseDoc(serializeDoc(d)).elements.b.cutIn).toEqual({ kind: "film-roll", seconds: 0.5, dir: "down", line: 0 });
+    const raw = JSON.parse(serializeDoc(d));
+    raw.elements.b.cutIn = { kind: "film-roll", seconds: 0.5, dir: "sideways", line: 5, strength: 2 };
+    expect(parseDoc(JSON.stringify(raw)).elements.b.cutIn).toEqual({ kind: "film-roll", seconds: 0.5, line: 0.2 });
+  });
+
+  it("every control's usual value sits inside its range, and the AI is told about each kind", () => {
+    for (const [kind, c] of Object.entries(CUT_CONTROLS)) {
+      for (const r of [c.strength, c.soft, c.hold, c.line, c.count, c.angle]) if (r) expect(r.usual >= r.min && r.usual <= r.max, kind).toBe(true);
+      expect(controlsHelp()).toContain(`${kind}:`);
+    }
+    expect(controlsLine({ kind: "spin", seconds: 0.4, flip: true, strength: 1.5 })).toBe("strength 150%, anticlockwise");
+  });
+
+  it("a dip to colour covers the cut with its colour, and Hold keeps it full over the middle", () => {
+    const d = put(scene(), { kind: "dip-color", seconds: 1, color: "#2244ff", hold: 0.5 });
+    // the first half of the half before the cut ramps up, the rest holds
+    expect(at(d, 3.8).elements.a.wash).toEqual({ color: "#2244ff", amount: 1 });
+    expect(at(d, 4.2).elements.b.wash).toEqual({ color: "#2244ff", amount: 1 });
+    expect(at(d, 3.6).elements.a.wash?.amount).toBeLessThan(1);
+    expect(at(d, 4.4).elements.b.wash?.amount).toBeLessThan(1);
+    // the usual dip has no hold: only the cut itself is all colour
+    const usual = put(scene(), { kind: "dip-black", seconds: 1 });
+    expect(at(usual, 3.7).elements.a.wash?.amount).toBeLessThan(1);
   });
 });

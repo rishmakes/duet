@@ -4819,13 +4819,17 @@ option {
   0%, 50% { opacity: 0; }
   80%, 100% { opacity: 1; }
 }
-/* Dip to black and Dip to white: the picture goes to the colour and comes back as the next shot */
+/* Dip to black, white and colour: the picture goes to the colour and comes back as the next shot */
 .cut-preview-dip-black::after {
   background: #000;
   animation-name: cut-dip;
 }
 .cut-preview-dip-white::after {
   background: #fff;
+  animation-name: cut-dip;
+}
+.cut-preview-dip-color::after {
+  background: #ff5a36;
   animation-name: cut-dip;
 }
 @keyframes cut-fade {
@@ -13201,7 +13205,8 @@ button.ctx-item.store-make-option:hover {
   animation-name: cut-add-under;
 }
 .asset-tile:hover .cut-preview-dip-black::after,
-.asset-tile:hover .cut-preview-dip-white::after {
+.asset-tile:hover .cut-preview-dip-white::after,
+.asset-tile:hover .cut-preview-dip-color::after {
   animation-name: cut-dip;
 }
 .asset-tile-name {

@@ -1,6 +1,6 @@
 import { fileTimeAt, spanOf } from "./time";
 import { trackRows } from "./tracks";
-import type { CutMove, CutMoveKind, Doc, El, Wash } from "./types";
+import type { CutDir, CutMove, CutMoveKind, Doc, El, Wash } from "./types";
 
 /**
  * Transitions at cuts. A transition belongs to the clip coming in: it says how the picture changes from the
@@ -17,6 +17,7 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   "dissolve-add": "Additive Dissolve",
   "dip-black": "Dip to Black",
   "dip-white": "Dip to White",
+  "dip-color": "Dip to Colour",
   "zoom-in": "Smooth Zoom In",
   "zoom-out": "Smooth Zoom Out",
   "whip-pan": "Whip Pan",
@@ -40,6 +41,174 @@ export const CUT_MOVE_NAMES: Record<CutMoveKind, string> = {
   circle: "Circle",
   strobe: "Strobe",
 };
+
+/** A number control of a transition: its name, its range, its step, its usual value, and how it is shown. */
+export interface CutRange {
+  name: string;
+  min: number;
+  max: number;
+  step: number;
+  usual: number;
+  /** "%" shows it times 100 as a percent, "°" in degrees, "/s" a second, "" as a plain number. */
+  unit: "%" | "°" | "/s" | "";
+  /** What it does, shown on hover and told to the AI. */
+  hint: string;
+}
+
+/** The controls one kind of transition has, besides its length. A kind not listed has none. */
+export interface CutControls {
+  strength?: CutRange;
+  /** The ways it can go, the usual first, each with its small sign and its name. */
+  dir?: [CutDir, string, string][];
+  /** What turning it the other way round does. */
+  flip?: string;
+  /** Its usual colour. */
+  color?: string;
+  soft?: CutRange;
+  hold?: CutRange;
+  line?: CutRange;
+  count?: CutRange;
+  angle?: CutRange;
+}
+
+const strength = (hint: string): CutRange => ({ name: "Strength", min: 0, max: 2, step: 0.05, usual: 1, unit: "%", hint });
+const FOUR: [CutDir, string, string][] = [
+  ["left", "←", "Left"],
+  ["right", "→", "Right"],
+  ["up", "↑", "Up"],
+  ["down", "↓", "Down"],
+];
+const HOLD: CutRange = { name: "Hold", min: 0, max: 0.8, step: 0.05, usual: 0, unit: "%", hint: "How much of the middle stays all colour" };
+const WIPE_SOFT: CutRange = { name: "Softness", min: 0, max: 0.5, step: 0.01, usual: 0.15, unit: "%", hint: "How soft the edge is" };
+
+/**
+ * Every transition's controls: the one place the panel, the cut menu, the file, the AI and the picture learn
+ * which controls a kind has, their ranges and their usual values. A control left out of a transition is at its
+ * usual value, which is the look the transition had before it had controls.
+ */
+export const CUT_CONTROLS: Partial<Record<CutMoveKind, CutControls>> = {
+  "dissolve-add": { strength: strength("How bright the middle gets") },
+  "dip-black": { hold: HOLD },
+  "dip-white": { hold: HOLD },
+  "dip-color": { color: "#ff5a36", hold: HOLD },
+  "zoom-in": { strength: strength("How far it zooms") },
+  "zoom-out": { strength: strength("How far it zooms") },
+  "whip-pan": { dir: FOUR, strength: strength("How much it streaks") },
+  push: { dir: FOUR },
+  spin: { flip: "Anticlockwise", strength: strength("How far it turns") },
+  "crash-zoom": { strength: strength("How hard it punches and shakes") },
+  "blur-cut": {
+    dir: [
+      ["left", "↔", "Sideways"],
+      ["up", "↕", "Up and down"],
+    ],
+    strength: strength("How long the streak is"),
+  },
+  "lens-warp": { strength: strength("How far it bends") },
+  elastic: { dir: FOUR, strength: strength("How far it pulls and stretches") },
+  "film-roll": {
+    dir: [
+      ["up", "↑", "Up"],
+      ["down", "↓", "Down"],
+    ],
+    line: { name: "Frame line", min: 0, max: 0.2, step: 0.01, usual: 0.06, unit: "%", hint: "How thick the dark line between the two pictures is, 0 for none" },
+  },
+  flash: { strength: strength("How bright it burns"), color: "#ffffff" },
+  "light-sweep": {
+    color: "#ffffff",
+    angle: { name: "Angle", min: 0, max: 359, step: 1, usual: 30, unit: "°", hint: "Which way the light crosses" },
+    soft: { name: "Width", min: 0.05, max: 0.8, step: 0.01, usual: 0.35, unit: "%", hint: "How wide the band of light is" },
+  },
+  flicker: { strength: strength("How much the light jumps") },
+  strobe: { color: "#ffffff", count: { name: "Speed", min: 2, max: 30, step: 1, usual: 15, unit: "/s", hint: "How many flashes a second" } },
+  "luma-fade": { soft: WIPE_SOFT, flip: "Dark parts first" },
+  "gradient-wipe": { dir: [FOUR[1], FOUR[0], FOUR[2], FOUR[3]], soft: WIPE_SOFT },
+  "split-panels": {
+    dir: [
+      ["up", "▥", "Upright panels, each from the bottom up"],
+      ["right", "▤", "Flat panels, each from the left"],
+    ],
+    count: { name: "Panels", min: 2, max: 6, step: 1, usual: 3, unit: "", hint: "How many panels" },
+  },
+  circle: { soft: { ...WIPE_SOFT, usual: 0.01 }, flip: "Closes in" },
+  "wave-warp": { strength: strength("How far it ripples") },
+  melt: { strength: strength("How far it runs") },
+  glitch: { strength: strength("How badly it breaks up"), count: { name: "Slices", min: 4, max: 48, step: 1, usual: 24, unit: "", hint: "How many slices it breaks into" } },
+  static: { strength: strength("How thick the static is") },
+};
+
+/** The names of a transition's controls, as they are kept on it. */
+export const CONTROL_KEYS = ["strength", "dir", "soft", "color", "hold", "line", "count", "flip", "angle"] as const;
+export type ControlKey = (typeof CONTROL_KEYS)[number];
+
+/** A transition's controls as asked for: each one a value, or null to put it back to usual. */
+export type ControlsAsked = { [K in ControlKey]?: CutMove[K] | null };
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Only the controls this kind has, each checked and kept in its range; a value at its usual is left out, so a
+ * transition keeps only what was changed. The one way controls are made safe: by the command, and when a file opens.
+ */
+export function cleanControls(kind: CutMoveKind, asked: ControlsAsked): Partial<CutMove> {
+  const c = CUT_CONTROLS[kind] ?? {};
+  const out: Partial<CutMove> = {};
+  for (const key of ["strength", "soft", "hold", "line", "count", "angle"] as const) {
+    const range = c[key];
+    const v = Number(asked[key]);
+    if (!range || asked[key] == null || !Number.isFinite(v)) continue;
+    const step = range.step >= 1 ? Math.round(v) : Math.round(v * 100) / 100;
+    const kept = key === "angle" ? ((step % 360) + 360) % 360 : Math.min(range.max, Math.max(range.min, step));
+    if (kept !== range.usual) out[key] = kept;
+  }
+  if (c.dir && c.dir.some(([d]) => d === asked.dir) && asked.dir !== c.dir[0][0]) out.dir = asked.dir!;
+  if (c.flip && asked.flip === true) out.flip = true;
+  if (c.color && typeof asked.color === "string" && HEX.test(asked.color) && asked.color.toLowerCase() !== c.color) out.color = asked.color.toLowerCase();
+  return out;
+}
+
+/** Every control of a transition, null where it is at its usual: to put exactly these on another cut. */
+export const allControls = (move: CutMove): ControlsAsked => Object.fromEntries(CONTROL_KEYS.map((k) => [k, move[k] ?? null]));
+
+/** The value of a number control on a transition: its own, or the usual. */
+export const controlOf = (move: CutMove, key: "strength" | "soft" | "hold" | "line" | "count" | "angle", fallback = 1): number =>
+  move[key] ?? CUT_CONTROLS[move.kind]?.[key]?.usual ?? fallback;
+
+/** The way a transition goes: its own, or the usual. */
+export const dirOf = (move: CutMove): CutDir => move.dir ?? CUT_CONTROLS[move.kind]?.dir?.[0][0] ?? "left";
+
+/** The colour of a transition: its own, or the usual. */
+export const colorOf = (move: CutMove): string => move.color ?? CUT_CONTROLS[move.kind]?.color ?? "#000000";
+
+/** A short line of a transition's changed controls, in words, for the AI's outline: "strength 150%, dir up". Empty when all are usual. */
+export function controlsLine(move: CutMove): string {
+  const c = CUT_CONTROLS[move.kind] ?? {};
+  return CONTROL_KEYS.filter((k) => move[k] !== undefined)
+    .map((k) => {
+      const range = (c as Record<string, unknown>)[k] as CutRange | undefined;
+      const v = move[k];
+      if (k === "flip") return c.flip?.toLowerCase() ?? "flip";
+      if (typeof v === "number" && range) return `${k} ${range.unit === "%" ? `${Math.round(v * 100)}%` : `${v}${range.unit === "/s" ? " a second" : range.unit}`}`;
+      return `${k} ${v}`;
+    })
+    .join(", ");
+}
+
+/** Every kind's controls in words, for the AI: which it has, what each does and its range. Made from `CUT_CONTROLS`, so it never goes out of date. */
+export function controlsHelp(): string {
+  const said = (k: ControlKey, r: CutRange) =>
+    `${k} (${r.hint.toLowerCase()}, ${r.min} to ${r.max}${r.unit === "%" ? ` where ${r.usual} is usual` : `, usually ${r.usual}`}${r.unit === "°" ? " degrees" : r.unit === "/s" ? " a second" : ""})`;
+  return (Object.entries(CUT_CONTROLS) as [CutMoveKind, CutControls][])
+    .map(([kind, c]) => {
+      const bits: string[] = [];
+      if (c.dir) bits.push(`dir (${c.dir.map(([d, , name]) => `${d}: ${name.toLowerCase()}`).join(", ")}; usually ${c.dir[0][0]})`);
+      if (c.flip) bits.push(`flip (true: ${c.flip.toLowerCase()})`);
+      if (c.color) bits.push(`color (#rrggbb, usually ${c.color})`);
+      for (const k of ["strength", "soft", "hold", "line", "count", "angle"] as const) if (c[k]) bits.push(said(k, c[k]!));
+      return `${kind}: ${bits.join(", ")}`;
+    })
+    .join("; ");
+}
 
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
 export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "film-roll" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "circle" || kind === "strobe" || kind === "wave-warp" || kind === "melt";
@@ -150,6 +319,8 @@ export function moveSpan(move: CutMove, a: El, b: El, at: number, scene: El): { 
 /** One clip's part in one transition. */
 interface Part {
   kind: CutMoveKind;
+  /** The transition itself, with its controls. */
+  move: CutMove;
   /** The clip going out, or the clip coming in. */
   role: "out" | "in";
   /** Whether this clip is drawn over the other one. */
@@ -197,8 +368,8 @@ function planOf(doc: Doc, scene: El): Map<string, Shown> {
     const kind = move.kind;
     const sa = entry(a);
     const sb = entry(b);
-    sa.parts.push({ kind, role: "out", front: !bFront, other: b.id, from, to, cut: at });
-    sb.parts.push({ kind, role: "in", front: bFront, other: a.id, from, to, cut: at });
+    sa.parts.push({ kind, move, role: "out", front: !bFront, other: b.id, from, to, cut: at });
+    sb.parts.push({ kind, move, role: "in", front: bFront, other: a.id, from, to, cut: at });
     if (showsBoth(kind)) {
       sa.end = Math.max(sa.end, to);
       sb.start = Math.min(sb.start, from);
@@ -618,9 +789,12 @@ export function cutLookAt(
       const k = (t - p.from) / len;
       if (p.front) mix = { with: p.other, own: addedAmount(p.role, k), other: addedAmount(p.role === "in" ? "out" : "in", k) };
     } else {
+      // a dip: the colour rises to the cut and falls after it, holding full over the middle `hold` of its length
       const half = len / 2;
-      const amount = !ownSide ? 0 : p.role === "out" ? smooth(clamp01((t - p.from) / half)) : smooth(clamp01(1 - (t - p.cut) / half));
-      if (amount > (wash?.amount ?? 0)) wash = { color: p.kind === "dip-white" ? "#ffffff" : "#000000", amount };
+      const held = half * controlOf(p.move, "hold", 0);
+      const ramp = Math.max(0.001, half - held);
+      const amount = !ownSide ? 0 : p.role === "out" ? smooth(clamp01((t - p.from) / ramp)) : smooth(clamp01(1 - (t - p.cut - held) / ramp));
+      if (amount > (wash?.amount ?? 0)) wash = { color: p.kind === "dip-white" ? "#ffffff" : p.kind === "dip-color" ? colorOf(p.move) : "#000000", amount };
     }
   }
   return { show, ...(wash ? { wash } : {}), ...(mix ? { mix } : {}), ...(camera ? { camera } : {}), ...(reveal ? { reveal } : {}), ...(lift ? { lift } : {}) };

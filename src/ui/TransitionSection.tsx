@@ -1,4 +1,4 @@
-import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, clipBefore, cutsIn, holdsStill, moveLength, usualSeconds } from "../document/moves";
+import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, CUT_MOVE_SECONDS, allControls, clipBefore, cutsIn, holdsStill, moveLength, usualSeconds } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind, Doc, El } from "../document/types";
 import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
@@ -84,7 +84,7 @@ export default function TransitionSection({ doc, el, scene }: { doc: Doc; el: El
           data-name="transition-every-cut"
           disabled={others.length < 2}
           title={others.length < 2 ? "This is the only cut in the scene" : `Put this ${CUT_MOVE_NAMES[move.kind].toLowerCase()} on all ${others.length} cuts in the scene`}
-          onClick={() => dispatch("set_transition", { ids: others, kind: move.kind, seconds })}
+          onClick={() => dispatch("set_transition", { ids: others, kind: move.kind, seconds, ...allControls(move) })}
         >
           <Icon name="cuts-all" size={14} />
           Apply to all cuts

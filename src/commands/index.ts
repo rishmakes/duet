@@ -5,7 +5,8 @@ import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstan
 import { orderByPosition, relayout } from "../document/layout";
 import { CUT_MOVES, MOVING, playsFile } from "../document/types";
 import { soundChanged } from "../document/sound";
-import { CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, clipBefore, usualSeconds } from "../document/moves";
+import { CONTROL_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, cleanControls, clipBefore, usualSeconds } from "../document/moves";
+import type { ControlsAsked } from "../document/moves";
 import type { Blend, Comment, CommentMark, CutMoveKind, Doc, El, ElementType, Key, Layout, Moving, ShapeKey, TextStyle, Transcript } from "../document/types";
 import { fixWords, withWords, wordsOfEdit } from "../document/words";
 import type { WordFix } from "../document/words";
@@ -3166,7 +3167,7 @@ const setEntrance: CommandDef<SetEntranceArgs> = {
 };
 
 // ---- set_transition ----
-export interface SetTransitionArgs {
+export interface SetTransitionArgs extends ControlsAsked {
   /** The clips coming in: each has the transition at the cut just before it. */
   ids: string[];
   /** "cut" takes the transition away and leaves a plain cut. */
@@ -3194,7 +3195,10 @@ const setTransition: CommandDef<SetTransitionArgs> = {
       if (!clipBefore(next, el, scene)) continue;
       const asked = Number(a.seconds);
       const seconds = Math.min(CUT_MOVE_MAX, Math.max(CUT_MOVE_MIN, Number.isFinite(asked) && asked > 0 ? asked : (el.cutIn?.seconds ?? usualSeconds(a.kind))));
-      el.cutIn = { kind: a.kind, seconds: Math.round(seconds * 100) / 100 };
+      // a control left out keeps its value, if the new kind has it too; one given as null goes back to usual
+      const controls: ControlsAsked = { ...el.cutIn };
+      for (const k of CONTROL_KEYS) if (a[k] !== undefined) (controls as Record<string, unknown>)[k] = a[k];
+      el.cutIn = { kind: a.kind, seconds: Math.round(seconds * 100) / 100, ...cleanControls(a.kind, controls) };
       changed = true;
     }
     return changed ? next : doc;
