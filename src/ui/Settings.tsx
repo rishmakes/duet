@@ -9,6 +9,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { setLayout, useLayout } from "./layout";
 import { useTheme } from "./theme";
 import AiTrail from "./AiTrail";
+import { openStore } from "./pages";
 
 interface SettingsProps {
   check?: boolean;
@@ -293,7 +294,7 @@ export default function Settings({ check = false, onClose }: SettingsProps) {
                     className="pill"
                     onClick={() => {
                       onClose();
-                      window.dispatchEvent(new Event("duet:skills-page"));
+                      openStore();
                     }}
                   >
                     Open the Store
@@ -370,7 +371,7 @@ export default function Settings({ check = false, onClose }: SettingsProps) {
                     className="pill"
                     onClick={() => {
                       onClose();
-                      window.dispatchEvent(new Event("duet:skills-page"));
+                      openStore();
                     }}
                   >
                     Open the Store

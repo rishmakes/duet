@@ -15,8 +15,8 @@ import { useJobs, whereItIs } from "./ExportPage";
 import { QUALITIES, exportSize, queueVideo } from "../video/scene";
 import { lastChoice, lastDesign, lastMenuTab, rememberDesign, rememberMenuTab, shortFolder } from "../video/exportPrefs";
 import type { ExportTab } from "../video/exportPrefs";
+import { openExport } from "./pages";
 
-const openPage = (tab: ExportTab, scene?: string) => window.dispatchEvent(new CustomEvent("duet:export-page", { detail: { tab, scene } }));
 
 /** One job in a few words: who asked, and where it is. */
 function glanceLine(j: Job, first: boolean): string {
@@ -158,7 +158,7 @@ function QueuePart({ jobs, close }: { jobs: readonly Job[]; close: () => void })
           data-name="export-open-queue"
           onClick={() => {
             close();
-            openPage("queue");
+            openExport("queue");
           }}
         >
           Open the whole queue ›
@@ -207,7 +207,7 @@ function VideoPart({ setNote, close, started }: { setNote: (s: string) => void; 
         data-name="export-set-up"
         onClick={() => {
           close();
-          openPage("export", scene.id);
+          openExport("export", scene.id);
         }}
       >
         Open Export panel <span>›</span>
@@ -272,7 +272,7 @@ function DesignPart({ photo, setNote, close, started }: { photo: boolean; setNot
         data-name="export-set-up"
         onClick={() => {
           close();
-          openPage("export");
+          openExport("export");
         }}
       >
         Open Export panel <span>›</span>

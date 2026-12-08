@@ -28,7 +28,6 @@ import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { letGoInTimeline, roomUnder } from "./timelineRoom";
 import { MAC } from "./shortcuts";
-import type { ExportTab } from "../video/exportPrefs";
 import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
 import { rowLook, shiftedRows, trackRows } from "../document/tracks";
@@ -40,6 +39,7 @@ import CutSeams from "./CutSeams";
 import CutLinks from "./CutLinks";
 import CutMenu from "./CutMenu";
 import { seamsIn } from "../document/moves";
+import { openExport } from "./pages";
 
 /** The playhead shows only from the right edge of the names, however far the lanes have scrolled (--sl is set on scroll). #327 */
 /**
@@ -78,7 +78,6 @@ interface Picked {
 }
 
 /** Open the Export page: on Export for a scene, or on the line of videos. */
-const openExport = (tab: ExportTab, scene?: string) => window.dispatchEvent(new CustomEvent("duet:export-page", { detail: { tab, scene } }));
 
 const clockText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 

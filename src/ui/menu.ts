@@ -8,6 +8,7 @@ import { currentDoc, getState, redo, undo } from "../state/store";
 import { getLayout, resetLayout, setLayout } from "./layout";
 import { askToFindProject } from "./findProject";
 import { deleteSelection, detachSelection, duplicateSelection, groupSelection, makeComponent, maskSelection, toggleAutoLayout, traceSelection, toggleLock, ungroupSelection } from "./actions";
+import { goHome, openExport } from "./pages";
 
 /**
  * The menu bar at the top of the screen. It holds what people expect to find there, so nothing
@@ -54,7 +55,7 @@ export async function installMenu() {
   const file = await Submenu.new({
     text: "File",
     items: [
-      await item("New project…", () => send("duet:home"), "CmdOrCtrl+N"),
+      await item("New project…", () => goHome(), "CmdOrCtrl+N"),
       await item("Open…", () => void openProject(), "CmdOrCtrl+O"),
       await item("Open a Photoshop file…", () => void openPhotoshopFile()),
       await item("Import an SVG as layers…", () => void openSvgFile()),
@@ -62,7 +63,7 @@ export async function installMenu() {
       await item(
         "Find a project",
         () => {
-          send("duet:home");
+          goHome();
           askToFindProject();
         },
         "CmdOrCtrl+Shift+O",
@@ -74,7 +75,7 @@ export async function installMenu() {
       await line(),
       await item("Cut and join clips", () => send("duet:video-cut")),
       await line(),
-      await item("Export…", () => send("duet:export-page", { tab: "export" })),
+      await item("Export…", () => openExport("export")),
       await item("Export the design data (.json)…", () => void exportDesignData()),
       await line(),
       await PredefinedMenuItem.new({ item: "CloseWindow" }),
@@ -142,7 +143,7 @@ export async function installMenu() {
 
   const windowMenu = await Submenu.new({
     text: "Window",
-    items: [await PredefinedMenuItem.new({ item: "Minimize" }), await PredefinedMenuItem.new({ item: "Maximize" }), await line(), await item("Export panel", () => send("duet:export-page", { tab: "export" }))],
+    items: [await PredefinedMenuItem.new({ item: "Minimize" }), await PredefinedMenuItem.new({ item: "Maximize" }), await line(), await item("Export panel", () => openExport("export"))],
   });
 
   const help = await Submenu.new({

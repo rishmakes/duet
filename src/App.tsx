@@ -42,7 +42,7 @@ import Settings from "./ui/Settings";
 import Home from "./ui/Home";
 import ExportPage from "./ui/ExportPage";
 import RestWarning from "./ui/RestWarning";
-import type { ExportTab } from "./video/exportPrefs";
+import { closeIf, closePage, getPage, goHome, leaveForWork, usePage } from "./ui/pages";
 import SpaceSwitch from "./ui/SpaceSwitch";
 import Kitchen, { RecipesPage } from "./ui/Kitchen";
 import LayersPanel from "./ui/LayersPanel";
@@ -155,43 +155,20 @@ export default function App() {
   }, [project.path]);
   const [theme] = useTheme();
   const [presenting, setPresenting] = useState(false);
-  // Home shows from the first moment, so the studio never flashes up empty while the last design loads behind it
-  const [homeOpen, setHomeOpen] = useState(true);
+  // one page at a time over your work: Home, the Store, Recipes or Export (src/ui/pages.ts)
+  const page = usePage();
+  const homeOpen = page?.name === "home";
+  const exportOpen = page?.name === "export" ? page : null;
   // switching Kitchen or Studio, Design, Video or Photo is kept in the file; Home on top is not a switch
   useEffect(() => {
     if (!project.path || homeOpen) return;
     if (!currentDoc().view?.mode && `${space}/${spaceMode}` === openedIn.current) return;
     setFileView(viewOf(space, spaceMode));
   }, [space, spaceMode]);
-  // Home at launch has nowhere to go back to; Home opened from a project does
-  const [homeFromProject, setHomeFromProject] = useState(false);
   // a project loaded behind Home at launch counts too: the switch can go back to it
   const projectBehind = useStore((s) => !!s.project.file);
-  // the skills open as a page of their own, beside your projects, in any space
-  const [skillsOpen, setSkillsOpen] = useState(false);
-  // what the Store opens on, when something asks for it by name, like Voice to text from Transcribe
-  const [storeOn, setStoreOn] = useState<string | null>(null);
-  const [recipesOpen, setRecipesOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState<{ tab: ExportTab; scene?: string } | null>(null);
-  useEffect(() => {
-    const open = (e: Event) => {
-      setStoreOn((e as CustomEvent<{ thing?: string } | undefined>).detail?.thing ?? null);
-      setSkillsOpen(true);
-    };
-    const openRecipes = () => setRecipesOpen(true);
-    const openExport = (e: Event) => {
-      const d = (e as CustomEvent<{ tab?: ExportTab; scene?: string } | undefined>).detail;
-      setExportOpen({ tab: d?.tab ?? "queue", scene: d?.scene });
-    };
-    window.addEventListener("duet:skills-page", open);
-    window.addEventListener("duet:recipes-page", openRecipes);
-    window.addEventListener("duet:export-page", openExport);
-    return () => {
-      window.removeEventListener("duet:skills-page", open);
-      window.removeEventListener("duet:recipes-page", openRecipes);
-      window.removeEventListener("duet:export-page", openExport);
-    };
-  }, []);
+  // another project on screen leaves the Store, Recipes and Export, however it was opened
+  useEffect(leaveForWork, [project.file]);
   // in full screen there are no window buttons, so the name moves to the very left
   const [full, setFull] = useState(false);
   useEffect(() => {
@@ -224,7 +201,7 @@ export default function App() {
       if (inTauri()) void invoke<string>("default_projects_dir").then((d) => findProjects(d)).catch(() => undefined);
       // a project file double-clicked in Finder or Explorer opens straight in, without Home
       const f = inTauri() ? await invoke<string | null>("launch_file").catch(() => null) : null;
-      if (f) return (setHomeOpen(false), void openProjectAt(f));
+      if (f) return (closePage(), void openProjectAt(f));
     });
     const stops: (() => void)[] = [];
     let alive = true;
@@ -264,16 +241,14 @@ export default function App() {
       startMcp().then((f) => (alive ? stops.push(f) : f()));
       startAgentListeners().then((f) => (alive ? stops.push(f) : f()));
     }
-    // the menu bar and other parts of the app ask for these; Home opens over Kitchen or Studio and leaves the space as it was (#461).
-    // It closes the Export page, so the next file opens on its canvas, not under Export; exports keep going in the queue
-    const openHome = () => (setExportOpen(null), setHomeFromProject(true), setHomeOpen(true));
+    // the menu bar and other parts of the app ask for these; Home opens over Kitchen or Studio and leaves the space as it was (#461)
+    const openHome = goHome;
     // Present has nothing to do with exporting, so it waits while the Export page is open
-    const openPresent = () => !document.querySelector('[data-name="export-page"]') && setPresenting(true);
+    const openPresent = () => getPage()?.name !== "export" && setPresenting(true);
     const openSend = () => setSending(true);
     const openSettings = () => setSettings(true);
     const openVideoCut = () => setVideoCut(true);
     const rebuildMenu = () => void installMenu();
-    window.addEventListener("duet:home", openHome);
     window.addEventListener("duet:present", openPresent);
     window.addEventListener("duet:send-copy", openSend);
     window.addEventListener("duet:settings", openSettings);
@@ -318,7 +293,6 @@ export default function App() {
       stops.forEach((f) => f());
       stop();
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("duet:home", openHome);
       window.removeEventListener("duet:present", openPresent);
       window.removeEventListener("duet:send-copy", openSend);
       window.removeEventListener("duet:settings", openSettings);
@@ -329,7 +303,7 @@ export default function App() {
 
   // The grid follows the panels: their widths, which side they are on, and whether they are shown.
   // changing space leaves the page
-  useEffect(() => setSkillsOpen(false), [dock.space]);
+  useEffect(leaveForWork, [dock.space]);
   // on a small window the panels give way so the canvas keeps its room; nothing is saved, a wider window brings them back
   const win = useWindowWidth();
   const { lw, rw } = fitStudio(win, {
@@ -379,7 +353,7 @@ export default function App() {
       {/* the top row: Home, the name, how it is saved, the kind of work, and Export; on a Mac it shares the row with the window buttons */}
       <header className="top" data-tauri-drag-region>
         <div className="top-side" data-tauri-drag-region>
-          <button className="top-home" data-name="space-home" onClick={() => window.dispatchEvent(new Event("duet:home"))} title="Home: start something new, or open your recent work">
+          <button className="top-home" data-name="space-home" onClick={goHome} title="Home: start something new, or open your recent work">
             <Icon name="home" size={14} />
             Home
           </button>
@@ -390,7 +364,7 @@ export default function App() {
           </span>
         </div>
         {/* Kitchen or Studio, and what Studio is for: in the middle so it stays put whatever the sides hold */}
-        <SpaceSwitch onGo={() => setHomeOpen(false)} />
+        <SpaceSwitch onGo={() => closeIf("home")} />
         <div className="top-side end" data-tauri-drag-region>
           {/* Present comes and goes with Design; the light and dark switch always sits just before Export */}
           {!cooking && dock.mode === "design" && !exportOpen && (
@@ -406,7 +380,7 @@ export default function App() {
           >
             <Icon name={theme === "light" ? "moon" : "sun"} size={15} />
           </button>
-          <ExportMenu pageOpen={!!exportOpen} onBack={() => setExportOpen(null)} />
+          <ExportMenu pageOpen={!!exportOpen} onBack={closePage} />
         </div>
       </header>
       {/* in every space, down the left: your projects, open ones first; they take the place of tabs */}
@@ -468,9 +442,9 @@ export default function App() {
           <ChatPanel docked full />
         </div>
       )}
-      {skillsOpen && <StorePage key={storeOn ?? ""} startOn={storeOn} onClose={() => setSkillsOpen(false)} />}
-      {recipesOpen && <RecipesPage onClose={() => setRecipesOpen(false)} />}
-      {exportOpen && <ExportPage tab={exportOpen.tab} sceneId={exportOpen.scene} onClose={() => setExportOpen(null)} />}
+      {page?.name === "store" && <StorePage key={page.on ?? ""} startOn={page.on} onClose={() => closeIf("store")} />}
+      {page?.name === "recipes" && <RecipesPage onClose={() => closeIf("recipes")} />}
+      {exportOpen && <ExportPage tab={exportOpen.tab} sceneId={exportOpen.scene} onClose={() => closeIf("export")} />}
       <HistoryStrip dev={check} />
       <Versions />
       {presenting && <PresentView onClose={() => setPresenting(false)} />}
@@ -481,7 +455,7 @@ export default function App() {
       <Update />
       <Feedback />
       {settings && <Settings check={check} onClose={() => setSettings(false)} />}
-      {homeOpen && <Home fromProject={homeFromProject || projectBehind} onClose={() => setHomeOpen(false)} />}
+      {page?.name === "home" && <Home fromProject={page.fromProject || projectBehind} onClose={() => closeIf("home")} />}
     </div>
   );
 }

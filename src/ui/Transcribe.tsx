@@ -7,6 +7,7 @@ import type { El, Transcript } from "../document/types";
 import { spanOf } from "../document/time";
 import { pickListeningLine } from "../ai/waitingLines";
 import { VOICE_STOPS } from "./AddOns";
+import { openStore } from "./pages";
 
 /**
  * Transcribe a clip (#340): the box that asks which language is spoken, and the work that follows.
@@ -241,7 +242,7 @@ export async function voiceReady(): Promise<boolean> {
 
 /** Open the Store on Voice to text, for when it is not downloaded yet. */
 export function openVoiceInStore() {
-  window.dispatchEvent(new CustomEvent("duet:skills-page", { detail: { thing: "plugin-voice" } }));
+  openStore("plugin-voice");
 }
 
 /** How far a file is through being heard now, 0 to 100, or undefined when it is not being heard. */

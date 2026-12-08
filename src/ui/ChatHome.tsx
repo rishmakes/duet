@@ -16,6 +16,7 @@ import { askToFindProject, takeFindProject } from "./findProject";
 import { useAiSign } from "../ai/activity";
 import DuetMark from "./DuetMark";
 import { askFeedback } from "./Feedback";
+import { goHome, leaveForWork, openRecipes, openStore } from "./pages";
 
 /** How long ago, in plain words. */
 function ago(ms: number): string {
@@ -515,7 +516,7 @@ function DraftRow({ k, on }: { k: string; on: boolean }) {
   const live = useStore((s) => s.project.name);
   const name = k ? tabTitle(k) : live;
   return (
-    <div className={`chathome-row ${on ? "on" : ""}`} onClick={() => void (!on && openProjectAt(k))} title="Not saved yet">
+    <div className={`chathome-row ${on ? "on" : ""}`} onClick={() => void (on ? leaveForWork() : openProjectAt(k))} title="Not saved yet">
       <div className="chathome-thumb" />
       <div className="chathome-meta">
         <div className="chathome-name">{name}</div>
@@ -547,7 +548,7 @@ function FoldedProject({ k, on }: { k: string; on: boolean }) {
   const ai = useAiSign(file ? k : "");
   const name = k ? tabTitle(k) : live;
   return (
-    <button className={`projects-strip-item ${on ? "on" : ""}`} title={ai?.working ? `${name}: ${ai.text}` : name} aria-label={name} onClick={() => void (!on && openProjectAt(k))}>
+    <button className={`projects-strip-item ${on ? "on" : ""}`} title={ai?.working ? `${name}: ${ai.text}` : name} aria-label={name} onClick={() => void (on ? leaveForWork() : openProjectAt(k))}>
       {src ? <img src={src} alt="" /> : <span>{name.slice(0, 1).toUpperCase()}</span>}
       {ai?.working && (
         <span className="strip-ai" data-name="strip-ai-working">
@@ -566,11 +567,8 @@ export function ProjectsSidebar() {
   const space = useLayout((d) => d.space);
   const folded = useLayout((d) => !d.projectsOpen[d.space]);
   const fold = (open: boolean) => setLayout({ projectsOpen: { ...getLayout().projectsOpen, [space]: open } });
-  // something new starts on Home, where you pick what to make
-  const goHome = () => window.dispatchEvent(new Event("duet:home"));
-  // the skills are a page of their own, over whichever space you are in
-  const openSkills = () => window.dispatchEvent(new Event("duet:skills-page"));
-  const openRecipes = () => window.dispatchEvent(new Event("duet:recipes-page"));
+  // something new starts on Home, where you pick what to make; the Store and Recipes are pages of their own, over whichever space you are in
+  const openSkills = () => openStore();
   const empty = useStore((s) => currentDoc(s).rootIds.length === 0);
   const current = useStore((s) => s.project);
   const [typed, setTyped] = useState("");
@@ -631,7 +629,9 @@ export function ProjectsSidebar() {
         on={r.path === current.file}
         open={isOpen(r.path)}
         onOpen={() => {
+          // a project in the list always brings you to its work, even the one already open behind a page
           if (r.path !== current.file) void openProjectAt(r.path);
+          else leaveForWork();
         }}
         onClose={() => void leave(r.path)}
         onMenu={(x, y) => setMenu({ x, y, r })}
