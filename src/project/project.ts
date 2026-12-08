@@ -31,7 +31,7 @@ const FULL_STEPS = 20;
 
 export const inTauri = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-const baseName = (p: string) => (p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p).replace(/\.duet$/i, "");
+export const baseName = (p: string) => (p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p).replace(/\.duet$/i, "");
 /** A project is a folder whose name ends in .duet. Add the ending if it was left off. */
 const withExt = (p: string) => filePath(/\.duet$/i.test(p) ? p : `${p}.duet`);
 
@@ -81,7 +81,7 @@ const RECENT_KEY = "duet:recent";
 /** How many projects the list keeps. The same everywhere, so opening one never pushes others off. */
 const RECENT_MAX = 200;
 /** Where the list and the last project are kept. Duet dev keeps its own under other names, so it never touches a designer's list. */
-const kept = () => {
+export const kept = () => {
   const own = (key: string) => (checkCopy ? `${key}-dev` : key);
   return {
     getItem: (key: string) => localStorage.getItem(own(key)),

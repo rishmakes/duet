@@ -35,7 +35,9 @@ import { clipPicture, clipPictureOf, fileLength, letGoOfOriginals, seekClips } f
 import { QUALITIES, defaultChoice, exportBusy, queueVideo } from "../video/scene";
 import { aboutTime, allJobs, appendRenderLog, askAgainIn, jobLine, jobsText, secondsLeft, setJobHooks } from "./jobs";
 import { recordStep } from "./trace";
-import { openInBackground, saveNow, saveVersion, tabName } from "../project/project";
+import { baseName, kept, listedProjects, openInBackground, saveNow, saveVersion, tabName } from "../project/project";
+import { filePath } from "../project/paths";
+import { dropNote, findNote, homeKey, HOME_KEPT_MS, keepNote, type HomeNote, type Seat } from "./aiHomes";
 import { findFonts, fontsReport, importSvgPath, importSvgText } from "../project/svgImport";
 import { ICON_SETS, iconSvg, parseIcon, searchIcons } from "../project/icons";
 import { setLayout } from "../ui/layout";
@@ -88,8 +90,8 @@ export const TOOLS: ToolDef[] = [
   {
     name: "work_in_project",
     description:
-      "For an AI connected from outside Duet's own chat: choose which project you work in, by its tab name, or by the full path of a .duet file. A file that is not open yet opens in a tab of its own, off screen, so the designer keeps seeing what they were. You stay in it whichever tab the designer looks at, until you choose another or it is closed. Leave name out to list the open projects. Without this you work in the project that was on screen when you started.",
-    inputSchema: { type: "object", properties: { name: { type: "string", description: "The project's name, as on its tab, or the full path of a .duet file, such as one you made with create_design_file." } } },
+      "For an AI connected from outside Duet's own chat: choose which project you work in, by its name on its tab or on Home, or by the full path of a .duet file. A project that is not open yet opens in a tab of its own, off screen, so the designer keeps seeing what they were. You stay in it whichever tab the designer looks at, until you choose another or it is closed, and when Duet restarts it opens again on your next step. Leave name out to list the open projects. Without this you work in the project that was on screen when you started.",
+    inputSchema: { type: "object", properties: { name: { type: "string", description: "The project's name, as on its tab or on Home, or the full path of a .duet file, such as one you made with create_design_file." } } },
   },
   {
     name: "get_working_rules",
@@ -1463,10 +1465,8 @@ function prepare(tool: string, raw: Args, doc = R.currentDoc()): { args: Args } 
 
 // ---- each AI works in its own project, whichever one is on screen ----
 
-/** The project each AI works in, by the name it goes by, and when it last did something there. */
-const homes = new Map<string, { file: string | null; at: number; thread?: string; chosen?: boolean }>();
-/** An AI quiet for this long is taken to have finished. When it comes back it works on the project on screen. */
-const HOME_KEPT_MS = 10 * 60 * 1000;
+/** The project each AI works in, by the key it goes by (homeKey), and when it last did something there. */
+const homes = new Map<string, { file: string | null; at: number; thread?: string; chosen?: boolean; outside?: boolean }>();
 
 /** The project an AI works in from now on, and the task it works for, if any. Duet's chat sets it when it starts its AI. */
 export function bindAi(by: string, file: string | null, thread?: string) {
@@ -1476,11 +1476,50 @@ export function bindAi(by: string, file: string | null, thread?: string) {
 /** The projects an AI from outside is at work in right now, for the sign on their tabs. */
 export function outsideHomes(): string[] {
   const now = Date.now();
-  return [...homes.entries()].filter(([by, h]) => isOutside(by) && h.file && now - h.at < 60_000).map(([, h]) => h.file as string);
+  return [...homes.values()].filter((h) => h.outside && h.file && now - h.at < 60_000).map((h) => h.file as string);
+}
+
+// ---- each AI from outside finds its project again after Duet restarts (#491) ----
+
+const NOTES_KEY = "duet:ai-homes";
+function loadNotes(): HomeNote[] {
+  try {
+    const notes = JSON.parse(kept().getItem(NOTES_KEY) ?? "[]");
+    return Array.isArray(notes) ? notes : [];
+  } catch {
+    return [];
+  }
+}
+function saveNotes(notes: HomeNote[]) {
+  try {
+    kept().setItem(NOTES_KEY, JSON.stringify(notes));
+  } catch {
+    /* private mode: not kept */
+  }
+}
+
+/** After a restart Duet has forgotten where this AI worked: find its note and open that project quietly. An error to say when the project is gone. */
+async function comeBack(key: string, by: string | undefined, seat: Seat): Promise<string | null> {
+  if (!by || !isOutside(by) || homes.has(key)) return null;
+  const note = findNote(loadNotes(), by, seat, Date.now());
+  if (!note) return null;
+  if (!(await openInBackground(note.file))) {
+    saveNotes(dropNote(loadNotes(), note));
+    return `Duet was restarted, and the project you were working in, "${baseName(note.file)}", could not be opened: it may have been moved or deleted. Nothing was changed. Choose a project with work_in_project, or ask the designer.`;
+  }
+  homes.set(key, { file: note.file, at: Date.now(), outside: true, ...(note.chosen ? { chosen: true } : {}) });
+  return null;
+}
+
+/** Write down where this AI from outside works, so a restart does not lose it. */
+function keepHome(key: string, by: string | undefined, seat: Seat) {
+  const home = homes.get(key);
+  if (!by || !isOutside(by) || !home?.file) return;
+  saveNotes(keepNote(loadNotes(), { by, ...seat, file: home.file, at: home.at, ...(home.chosen ? { chosen: true } : {}) }));
 }
 
 /** The project this AI works in. Null when it was closed while the AI was at work. */
-function roomOf(by?: string, thread?: string): Room | null {
+function roomOf(by?: string, thread?: string, key = by): Room | null {
   // an AI at work on a task says so, and works in that task's project
   const task = taskOf(thread);
   if (task) {
@@ -1491,16 +1530,17 @@ function roomOf(by?: string, thread?: string): Room | null {
   const busy = getChat().busy;
   // Duet's own chat: the AI works in the project of the conversation it was started from
   if (by && !isOutside(by) && busy !== null) return busy === conversationProject() ? liveRoom : roomFor(busy || null);
-  if (!by) return liveRoom;
+  if (!by || !key) return liveRoom;
   const now = Date.now();
-  const home = homes.get(by);
+  const outside = isOutside(by);
+  const home = homes.get(key);
   // a project the AI chose itself is kept until it chooses another, however long it is quiet
   if (home?.chosen) {
     home.at = now;
     return roomFor(home.file);
   }
   if (!home || now - home.at > HOME_KEPT_MS) {
-    homes.set(by, { file: liveRoom.file, at: now });
+    homes.set(key, { file: liveRoom.file, at: now, outside });
     return liveRoom;
   }
   home.at = now;
@@ -1509,7 +1549,7 @@ function roomOf(by?: string, thread?: string): Room | null {
   if (room) return room;
   // The project it started in is gone: closed, or saved for the first time under a new name.
   // It never chose one itself, so it follows the project on screen instead of stopping.
-  homes.set(by, { file: liveRoom.file, at: now });
+  homes.set(key, { file: liveRoom.file, at: now, outside });
   return liveRoom;
 }
 
@@ -1521,7 +1561,7 @@ function openProjects(): { file: string; name: string }[] {
 }
 
 /** An AI from outside chooses the project it works in, and keeps it whichever tab is on screen. A file given by its path opens off screen first. */
-async function workInProject(raw: unknown, by?: string): Promise<ToolResult> {
+async function workInProject(raw: unknown, by?: string, key = by): Promise<ToolResult> {
   let open = openProjects();
   const list = () => open.map((p) => `- ${p.name}${p.file === liveRoom.file ? " (on screen)" : ""}`).join("\n");
   const name = raw && typeof raw === "object" ? (raw as Args).name : undefined;
@@ -1536,10 +1576,17 @@ async function workInProject(raw: unknown, by?: string): Promise<ToolResult> {
     found = open.find((p) => p.file === path);
   } else {
     const want = name.trim().toLowerCase().replace(/\.duet$/, "");
-    found = open.find((p) => p.name.toLowerCase() === want) ?? open.find((p) => p.name.toLowerCase().includes(want));
+    const named = <P extends { name: string }>(ps: P[]) => ps.find((p) => p.name.toLowerCase() === want) ?? ps.find((p) => p.name.toLowerCase().includes(want));
+    found = named(open);
+    // a project on Home that is not open opens off screen, like one given by its path (#491)
+    const listed = found ? undefined : named(listedProjects().filter((p) => !p.missing));
+    if (listed && (await openInBackground(listed.path))) {
+      open = openProjects();
+      found = open.find((p) => p.file === filePath(listed.path));
+    }
   }
-  if (!found) return fail(`No open project is called "${name}". Give the full path of its .duet file to open it, or ask the designer to open it. The open projects:\n${list()}`);
-  homes.set(by, { file: found.file, at: Date.now(), chosen: true });
+  if (!found) return fail(`No project on Home is called "${name}". Give the full path of its .duet file to open it, or ask the designer to open it. The open projects:\n${list()}`);
+  homes.set(key ?? by, { file: found.file, at: Date.now(), chosen: true, outside: true });
   return { text: `You now work in "${found.name}", whichever tab the designer looks at, until you choose another project or it is closed.` };
 }
 
@@ -2379,19 +2426,28 @@ export function scriptStep(doc: Doc, tool: string, raw: unknown): { doc: Doc; va
 }
 
 /** Run one tool call from an agent. `by` is the name of the AI tool that asked, when it said who it is. */
-export async function callTool(name: string, raw: unknown, by?: string, thread?: string): Promise<ToolResult> {
+export async function callTool(name: string, raw: unknown, by?: string, thread?: string, seat: Seat = {}): Promise<ToolResult> {
   // asking how the videos are doing never waits behind anything
   if (name === "jobs") return { text: jobsText() };
-  const result = await inLine(name, raw, by, thread);
+  const result = await inLine(name, raw, by, thread, seat);
   return result.later ? result.later() : result;
 }
 
-function inLine(name: string, raw: unknown, by?: string, thread?: string): Promise<ToolResult> {
+function inLine(name: string, raw: unknown, by: string | undefined, thread: string | undefined, seat: Seat): Promise<ToolResult> {
   return oneAtATime(async () => {
     T = null;
-    if (name === "work_in_project") return workInProject(raw, by);
-    const room = roomOf(by, thread);
+    // an AI from outside is told apart by its go-between too, so two windows of one tool keep their own projects
+    const key = by && isOutside(by) ? homeKey(by, seat) : by;
+    if (name === "work_in_project") {
+      const chosen = await workInProject(raw, by, key);
+      if (key) keepHome(key, by, seat);
+      return chosen;
+    }
+    const gone = key ? await comeBack(key, by, seat) : null;
+    if (gone) return fail(gone);
+    const room = roomOf(by, thread, key);
     if (!room) return fail("The project you were working in has been closed, so nothing was changed. Stop, and tell the designer what you were doing.");
+    if (key) keepHome(key, by, seat);
     R = room;
     return answerTool(name, raw, by);
   });

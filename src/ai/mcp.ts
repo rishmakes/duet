@@ -6,6 +6,7 @@ import { outsideWorking } from "./outside";
 import { TOOLS, callTool } from "./tools";
 import { getChat, subscribeChat } from "./chat";
 import { fromChat, OUTSIDE, toolName } from "./who";
+import { readSeat } from "./aiHomes";
 import { recordStep, startTrace } from "./trace";
 
 /** Answers the questions agents ask over MCP. Duet owns the design, so the answers come from here. */
@@ -25,7 +26,7 @@ let version = "";
 let builder: typeof import("./builder") | null = null;
 
 /** `client` is what the AI tool calls itself, passed on by the bridge or set by Duet's own chat. */
-async function answer(rpc: Rpc, client?: string | null): Promise<unknown> {
+async function answer(rpc: Rpc, client?: string | null, seat?: string | null): Promise<unknown> {
   switch (rpc.method) {
     case "initialize":
       return {
@@ -52,7 +53,7 @@ async function answer(rpc: Rpc, client?: string | null): Promise<unknown> {
       const thread = /\/(task:[\w-]+)$/.exec(client ?? "")?.[1];
       const began = performance.now();
       const at = Date.now();
-      const result = builder?.isBuilderTool(name) ? await builder.callBuilderTool(name, rpc.params?.arguments, by) : await callTool(name, rpc.params?.arguments, by, thread);
+      const result = builder?.isBuilderTool(name) ? await builder.callBuilderTool(name, rpc.params?.arguments, by) : await callTool(name, rpc.params?.arguments, by, thread, tool && !chats ? readSeat(seat) : {});
       // Duet dev keeps the AI trail: what was asked and what came back, word for word
       recordStep({ at, ms: Math.round(performance.now() - began), who: by ?? client ?? "unknown", tool: name, args: rpc.params?.arguments ?? {}, text: result.text, ...(result.image ? { image: result.image } : {}), error: !!result.isError });
       const content: Record<string, unknown>[] = [{ type: "text", text: result.text }];
@@ -85,11 +86,11 @@ export async function startMcp(): Promise<() => void> {
   };
   publishLevel();
   const stopLevel = subscribeChat(publishLevel);
-  const stopRequests = await listen<{ id: number; body: Rpc; client?: string | null }>("mcp-request", async (e) => {
-    const { id, body, client } = e.payload;
+  const stopRequests = await listen<{ id: number; body: Rpc; client?: string | null; seat?: string | null }>("mcp-request", async (e) => {
+    const { id, body, client, seat } = e.payload;
     let response: unknown;
     try {
-      response = { jsonrpc: "2.0", id: body.id, result: await answer(body, client) };
+      response = { jsonrpc: "2.0", id: body.id, result: await answer(body, client, seat) };
     } catch (err) {
       const code = (err as { code?: number }).code ?? -32603;
       response = { jsonrpc: "2.0", id: body.id, error: { code, message: (err as Error).message } };

@@ -53,6 +53,9 @@ fn respond(req: tiny_http::Request, code: u16, body: &str) {
 }
 
 const CLIENT_HEADER: &str = "X-Duet-Client";
+/// Which go-between is asking, and the folder its AI works from, so Duet finds the AI's project
+/// again after it restarts (#491). The go-between keeps running through Duet's restarts.
+const SEAT_HEADER: &str = "X-Duet-Seat";
 
 /// Set on an AI tool Duet's own chat starts, holding its run. The tool hands its surroundings on to the
 /// bridge it starts, so the bridge can tell the chat's AI from the same tool opened in a terminal.
@@ -75,6 +78,15 @@ fn chat_client(said: &str, run: Option<&str>) -> String {
         Some(task) if !task.is_empty() => client_name(&format!("chat:{said}/{task}")),
         _ => said.to_string(),
     }
+}
+
+/// "<session>@<folder>", the folder written so any letter is safe in a header (#491).
+fn seat_of(session: u32, folder: &str) -> String {
+    let safe: String = folder
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"/-_.~:".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    format!("{session}@{safe}")
 }
 
 fn rpc_error(id: &Value, code: i64, message: &str) -> String {
@@ -100,6 +112,12 @@ fn handle(mut req: tiny_http::Request, state: Arc<McpState>, app: AppHandle) {
         .find(|h| h.field.equiv(CLIENT_HEADER))
         .map(|h| client_name(h.value.as_str()))
         .filter(|n| !n.is_empty());
+    // only a key to find the AI's project again: it opens nothing
+    let seat = req
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv(SEAT_HEADER))
+        .map(|h| h.value.as_str().chars().take(600).collect::<String>());
     if req.method() != &tiny_http::Method::Post {
         // We do not offer a server-to-agent event stream.
         return respond(req, 405, "{\"error\":\"use POST\"}");
@@ -137,7 +155,7 @@ fn handle(mut req: tiny_http::Request, state: Arc<McpState>, app: AppHandle) {
     let id = state.next_id.fetch_add(1, Ordering::SeqCst);
     let (tx, rx) = mpsc::channel::<String>();
     state.pending.lock().unwrap().insert(id, tx);
-    if app.emit("mcp-request", json!({"id": id, "body": parsed, "client": client})).is_err() {
+    if app.emit("mcp-request", json!({"id": id, "body": parsed, "client": client, "seat": seat})).is_err() {
         state.pending.lock().unwrap().remove(&id);
         return respond(req, 500, &rpc_error(&rpc_id, -32603, "Duet is not ready"));
     }
@@ -664,12 +682,15 @@ pub fn bridge() {
         serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
     };
     // The answer from the running Duet, or nothing if it is closed or something else took its place.
+    // this go-between and its AI's folder, the same through every restart of Duet
+    let folder = std::env::current_dir().map(|d| d.to_string_lossy().to_string()).unwrap_or_default();
+    let seat = seat_of(std::process::id(), &folder);
     let forward = |line: &str, client: &str| -> Option<String> {
         let session = read_json(duet_dir()?.join("session.json"))?;
         let (port, token) = (session["port"].as_u64()? as u16, session["token"].as_str()?.to_string());
         let mut conn = TcpStream::connect(("127.0.0.1", port)).ok()?;
         let req = format!(
-            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n{CLIENT_HEADER}: {client}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{line}",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n{CLIENT_HEADER}: {client}\r\n{SEAT_HEADER}: {seat}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{line}",
             line.len()
         );
         conn.write_all(req.as_bytes()).ok()?;
@@ -792,8 +813,15 @@ pub(crate) fn http_body(raw: &[u8]) -> String {
 
 #[cfg(test)]
 mod bridge_tests {
-    use super::{chat_client, expand_windows_vars, http_body, offline_answer};
+    use super::{chat_client, expand_windows_vars, http_body, offline_answer, seat_of};
     use serde_json::{json, Value};
+
+    #[test]
+    fn says_which_go_between_and_folder_safely() {
+        assert_eq!(seat_of(42, "/Users/rish/Desktop/DEV/duet"), "42@/Users/rish/Desktop/DEV/duet");
+        // spaces, Windows slashes and other letters cannot break the header
+        assert_eq!(seat_of(7, "C:\\Users\\soumya nath\\Café"), "7@C:%5CUsers%5Csoumya%20nath%5CCaf%C3%A9");
+    }
 
     #[test]
     fn tells_the_chats_ai_from_one_in_a_terminal() {
