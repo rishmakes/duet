@@ -415,7 +415,6 @@ button {
 .left,
 .right {
   background: var(--panel);
-  overflow: auto;
   margin: 0;
   border: 0;
   border-radius: 0;
@@ -423,11 +422,26 @@ button {
 }
 .left {
   grid-area: left;
+  overflow: auto;
   border-right: 1px solid var(--line);
 }
+/* the right panel as two parts: the top bar stays, only the body under it scrolls (#489) */
 .right {
   grid-area: right;
   border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.right-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.right-body.still {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 .panel-title {
   padding: 12px 14px;
@@ -6972,12 +6986,7 @@ input.chathome-name.rename {
   display: none;
 }
 /* the chat as a tab on the right panel in Video: it fills the panel, the box to write in at the bottom */
-.right.right-chat {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.right.right-chat > .chat.docked {
+.right-chat .right-body > .chat.docked {
   flex: 1 1 0;
   min-height: 0;
   display: flex;

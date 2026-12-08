@@ -37,6 +37,7 @@ import { addLayerMask, paintMaskOf } from "../canvas/maskPaint";
 import TransitionSection from "./TransitionSection";
 import { usePickedCut } from "./pickedCut";
 import CaptionCustomize from "./CaptionCustomize";
+import RightPanel from "./RightPanel";
 
 function NumField({
   label,
@@ -1176,10 +1177,9 @@ export default function PropertiesPanel() {
   // in Video the chat sits here as a tab, so it never covers the picture while working by hand
   if (tab === "chat" && mode === "motion") {
     return (
-      <aside className="right right-chat">
-        {switchElement}
+      <RightPanel top={switchElement} className="right-chat" scrolls={false}>
         <ChatPanel docked />
-      </aside>
+      </RightPanel>
     );
   }
 
@@ -1189,12 +1189,6 @@ export default function PropertiesPanel() {
   }
 
   if (tab === "color") {
-    const topElement = (
-      <>
-        {switchElement}
-        {brushSection}
-      </>
-    );
     // Every clip: what is changed goes to every picture and clip in the scene, like a layer over them all
     const root = rootOf(doc, selection[0])?.id ?? openScene;
     if (every && root) {
@@ -1202,41 +1196,39 @@ export default function PropertiesPanel() {
         <ColorPanel
           els={gradablesIn(doc, root).map((id) => doc.elements[id])}
           every={doc.elements[root]?.name ?? ""}
-          top={topElement}
+          top={switchElement}
+          brush={brushSection}
         />
       );
     }
-    return <ColorPanel els={els} top={topElement} />;
+    return <ColorPanel els={els} top={switchElement} brush={brushSection} />;
   }
 
   const cutClip = cutId ? doc.elements[cutId] : null;
   const cutScene = cutClip?.cutIn ? sceneOf(doc, cutClip.id) : null;
   if (cutClip && cutScene) {
     return (
-      <aside className="right">
-        {switchElement}
+      <RightPanel top={switchElement}>
         <div className="panel-title">Transition</div>
         <TransitionSection doc={doc} el={cutClip} scene={cutScene} />
-      </aside>
+      </RightPanel>
     );
   }
 
   if (prototyping && mode === "design" && els.length !== 1) {
     return (
-      <aside className="right">
-        {switchElement}
+      <RightPanel top={switchElement}>
         <div className="panel-title">Prototype</div>
         <div className="empty pad">
           {els.length ? "Pick one thing to connect it." : "Pick a button or a card. Drag the dot beside it onto the screen it should open. Press Present at the top to click through."}
         </div>
-      </aside>
+      </RightPanel>
     );
   }
 
   if (els.length === 0) {
     return (
-      <aside className="right">
-        {switchElement}
+      <RightPanel top={switchElement}>
         {brushSection}
         <div className="panel-title">Design</div>
         <div className="sec">
@@ -1253,7 +1245,7 @@ export default function PropertiesPanel() {
         </div>
         <div className="empty pad">Select something to change it.</div>
         <CommentsList />
-      </aside>
+      </RightPanel>
     );
   }
 
@@ -1282,8 +1274,7 @@ export default function PropertiesPanel() {
   // the Prototype tab holds only what a click or hover does
   if (prototyping && mode === "design" && one) {
     return (
-      <aside className="right">
-        {switchElement}
+      <RightPanel top={switchElement}>
         <div className="panel-title">Prototype</div>
           <div className="sec">
             <Seg value={one.trigger === "hover" ? "hover" : "click"} options={[["click", "On click"], ["hover", "On hover"]]} onPick={(v) => set({ trigger: v === "hover" ? "hover" : "" }, "Change when it happens")} />
@@ -1342,13 +1333,12 @@ export default function PropertiesPanel() {
             <div className="hint2">Drag the dot beside it onto a screen to connect them. Press Present at the top to click through.</div>
           </div>
         {frames.length < 2 && <div className="empty pad">Make another screen to connect to.</div>}
-      </aside>
+      </RightPanel>
     );
   }
 
   return (
-    <aside className="right">
-      {switchElement}
+    <RightPanel top={switchElement}>
       {brushSection}
       <div className="panel-title">{one ? one.name : `${els.length} selected`}</div>
 
@@ -1597,6 +1587,6 @@ export default function PropertiesPanel() {
 
       {keyed && scene && <InAndOut el={keyed} scene={scene} />}
       <CommentsList />
-    </aside>
+    </RightPanel>
   );
 }
