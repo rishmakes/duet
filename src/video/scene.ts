@@ -371,12 +371,26 @@ async function readClips(doc: Doc, now: Doc, sceneId: string, t: number, sx: num
  * AI sees the real footage and not the black box the web view gives when a clip's picture is copied.
  * `draw` is handed the design as it stands at that moment.
  */
-export async function drawWithFootage<T>(doc: Doc, sceneId: string, t: number, scale: number, draw: (now: Doc) => T): Promise<T> {
-  const now = docAt(doc, sceneId, t);
-  await readClips(doc, now, sceneId, t, scale, scale, new Map(), undefined, "clip_still");
-  let out!: T;
-  drawingMade(() => (out = draw(now)));
-  return out;
+export function drawWithFootage<T>(doc: Doc, sceneId: string, t: number, scale: number, draw: (now: Doc) => T): Promise<T> {
+  return oneAtATime(async () => {
+    const now = docAt(doc, sceneId, t);
+    await readClips(doc, now, sceneId, t, scale, scale, new Map(), undefined, "clip_still");
+    let out!: T;
+    drawingMade(() => (out = draw(now)));
+    return out;
+  });
+}
+
+let turn: Promise<unknown> = Promise.resolve();
+/**
+ * Clips read from their files are kept by clip id until drawn, so drawings take turns: two at once, such as
+ * the pictures of two copies of one project or a picture while its project is made into a video, would draw
+ * with each other's frames (#484).
+ */
+export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const mine = turn.then(work, work);
+  turn = mine.catch(() => {});
+  return mine;
 }
 
 /** The kind of file a choice makes, in a designer's words. */
@@ -440,7 +454,7 @@ export async function exportScene(sceneId: string, progress: (done: number) => v
   stop = false;
   held = false;
   pause();
-  holdClips(true);
+  await oneAtATime(async () => holdClips(true));
   let begun = false;
   try {
     await invoke("scene_export_begin", { out: file, fps: FPS, seconds: total / FPS, quality: choice.quality, sounds: choice.mute ? [] : soundsBetween(soundsOf(doc, sceneId), from, to), width, height, master: !!choice.master });
@@ -455,20 +469,21 @@ export async function exportScene(sceneId: string, progress: (done: number) => v
       if (base) now = base.without;
       const drawn = !base || base.over;
       let body = new Uint8Array(0);
-      if (drawn) {
-        await readClips(doc, now, sceneId, t, scale, height / scene.height, sizes, base?.base.id);
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        if (base) ctx.clearRect(0, 0, width, height);
-        else {
-          ctx.fillStyle = "#000000";
-          ctx.fillRect(0, 0, width, height);
-        }
-        // the scene is drawn at the size asked for, sharp at any size because it is drawn, not stretched
-        ctx.setTransform(scale, 0, 0, height / scene.height, 0, 0);
-        const el = now.elements[sceneId];
-        drawingMade(() => drawElement(ctx, now, el, -el.x, -el.y));
-        body = new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer);
-      }
+      if (drawn)
+        body = await oneAtATime(async () => {
+          await readClips(doc, now, sceneId, t, scale, height / scene.height, sizes, base?.base.id);
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          if (base) ctx.clearRect(0, 0, width, height);
+          else {
+            ctx.fillStyle = "#000000";
+            ctx.fillRect(0, 0, width, height);
+          }
+          // the scene is drawn at the size asked for, sharp at any size because it is drawn, not stretched
+          ctx.setTransform(scale, 0, 0, height / scene.height, 0, 0);
+          const el = now.elements[sceneId];
+          drawingMade(() => drawElement(ctx, now, el, -el.x, -el.y));
+          return new Uint8Array(ctx.getImageData(0, 0, width, height).data.buffer);
+        });
       await invoke("scene_export_frame", body, { headers: { "x-duet-frame": JSON.stringify({ base: base?.base ?? null, drawn }) } });
       progress((i + 1) / total);
     }
@@ -479,7 +494,7 @@ export async function exportScene(sceneId: string, progress: (done: number) => v
     if (stop) return null;
     throw e;
   } finally {
-    holdClips(false);
+    await oneAtATime(async () => holdClips(false));
     held = false;
     making = false;
   }

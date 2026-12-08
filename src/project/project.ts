@@ -459,24 +459,30 @@ const offScreenThumbs = new Map<string, string>();
 
 /** One waiting picture per project, so an AI's work in a tab off screen does not put off the picture of the one on screen. */
 const previewTimers = new Map<string, ReturnType<typeof setTimeout>>();
-/** Drawing the preview takes a moment on a big design, so it waits until you pause, never during a save. */
-function previewLater(path: string, doc: Doc, file?: string) {
+/**
+ * Drawing the preview takes a moment on a big design, so it waits until you pause, never during a save.
+ * Which project it belongs to is settled now, not when it is drawn: by then another project may be on screen (#484).
+ */
+export function previewLater(path: string, doc: Doc, file?: string) {
+  const key = pictureKey(path, file);
   clearTimeout(previewTimers.get(path));
   previewTimers.set(
     path,
     setTimeout(() => {
       previewTimers.delete(path);
-      const draw = () => void writePreview(path, doc, file);
+      const draw = () => void writePreview(path, doc, file, key);
       if (typeof requestIdleCallback === "function") requestIdleCallback(draw, { timeout: 4000 });
       else draw();
     }, 8000),
   );
 }
 
-/** A small picture of the first screen, kept with the project in the list of projects. `file` names a project off screen; the one on screen otherwise. */
-async function writePreview(path: string, doc: Doc, file?: string) {
+/** The project a picture belongs to on the list: `file` names a project off screen; the one on screen otherwise. One spelling, as the list keeps it (#483). */
+const pictureKey = (path: string, file?: string) => filePath(file ?? getState().project.file ?? path);
+
+/** A small picture of the first screen, kept with the project in the list of projects. */
+async function writePreview(path: string, doc: Doc, file?: string, key = pictureKey(path, file)) {
   try {
-    const key = file ?? getState().project.file ?? path;
     const mark = designMark(doc);
     // the picture kept already shows this very design: nothing to take again
     if (getRecents().find((r) => r.path === key && r.thumb && r.drawnOf === mark)) return;

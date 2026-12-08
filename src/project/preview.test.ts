@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Doc } from "../document/types";
 import { emptyDoc } from "../document/types";
-import { designMark, previewPng, previewRoot } from "./project";
+import { designMark, getRecents, previewLater, previewPng, previewRoot } from "./project";
+import { setProject } from "../state/store";
+import { runCommand } from "../commands";
 
 const read = vi.hoisted(() => ({ fails: false, calls: [] as { sceneId: string; t: number }[] }));
 vi.mock("../video/scene", () => ({
@@ -11,6 +13,7 @@ vi.mock("../video/scene", () => ({
     return draw(_doc);
   },
 }));
+vi.mock("@tauri-apps/api/core", async (real) => ({ ...(await real<object>()), invoke: async () => null }));
 vi.mock("./exporter", () => ({ renderPng: () => "png" }));
 vi.mock("./assets", () => ({ preloadPictures: async () => {}, flushPictures: async () => {}, picturesIn: () => [] }));
 
@@ -55,5 +58,28 @@ describe("the picture of a project", () => {
     const frame = a.elements[a.rootIds[0]];
     const b = frame ? { ...a, elements: { ...a.elements, [frame.id]: { ...frame, width: frame.width + 1 } } } : { ...a, rootIds: ["x"] };
     expect(designMark(b)).not.toBe(designMark(a));
+  });
+
+  // #484: switching projects while a picture waits put one project's picture on another's card
+  it("goes to the project it was taken of, even when another is open by the time it is drawn", async () => {
+    vi.useFakeTimers();
+    try {
+      const store = new Map<string, string>();
+      vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+      vi.stubGlobal("requestIdleCallback", undefined);
+      store.set("duet:recent", JSON.stringify([{ path: "/p/a.duet", name: "a", opened: 2 }, { path: "/p/b.duet", name: "b", opened: 1 }]));
+      const a = runCommand(emptyDoc(), "create_element", { id: "f", type: "frame", x: 0, y: 0, width: 100, height: 100 });
+      read.fails = false;
+      setProject({ path: "/work/a", file: "/p/a.duet" });
+      previewLater("/work/a", a);
+      setProject({ path: "/work/b", file: "/p/b.duet" });
+      await vi.advanceTimersByTimeAsync(8000);
+      const list = getRecents();
+      expect(list.find((r) => r.path === "/p/a.duet")?.thumb).toBe("data:image/png;base64,png");
+      expect(list.find((r) => r.path === "/p/b.duet")?.thumb).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 });
