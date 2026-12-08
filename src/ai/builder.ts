@@ -42,7 +42,7 @@ How to check a change:
 1. dev_test_design puts the open project away and starts a clean design with no file. Nothing in it is ever saved. Pass sample true for a frame that holds a shape and a group, with a plain shape beside it.
 2. Change the design with the ordinary tools (create_element, set_props and so on) if the check needs more on the canvas.
 3. dev_read_interface says what the panels show, as numbered lines of words. Pass filter to see only lines with a word in them.
-4. dev_press presses something by its name or by its line number. dev_type writes in a box. dev_key presses a key. dev_slide drags a slider and times it.
+4. dev_press presses something by its name or by its line number. dev_type writes in a box. dev_key presses a key. dev_slide drags a slider and times it. dev_hover puts the pointer on something without pressing (leave true takes it off).
 5. Read the interface again to see what changed. Line numbers are only good until the next read.
 5b. dev_look_at_window gives a picture of the whole Duet window, drawn by Duet itself, without the DEV tag (so it looks like the real Duet; the tag stays on the real window). Use it to see how a change looks, and as the starting point of any mockup: start from what is really there, never from a guess.
 6. dev_history lists the last steps and who made each one. dev_errors lists what went wrong since the last look. dev_canvas says what a canvas that looks blank is doing.
@@ -76,6 +76,11 @@ export const BUILDER_TOOLS: ToolDef[] = [
     name: "dev_read_interface",
     description: "Builder tool. What the interface shows right now, as numbered lines of words: buttons, boxes, rows and text, with their marks.",
     inputSchema: { type: "object", properties: { filter: { ...str, description: "Only lines with these words in them." }, max: { ...num, description: "The most lines to give back. 200 if left out." } } },
+  },
+  {
+    name: "dev_hover",
+    description: "Builder tool. Put the pointer on something in the interface, by line number or by name, the way a hand does, without pressing; leave true takes it off again. hold waits that many seconds (up to 5) before answering, so a picture taken next shows what hover brought. It says whether a video inside is playing (#476).",
+    inputSchema: { type: "object", properties: { ...which, leave: { ...bool, description: "True to take the pointer off." }, hold: { ...num, description: "Seconds to wait before answering, up to 5." } } },
   },
   {
     name: "dev_press",
@@ -491,6 +496,27 @@ async function press(a: Args): Promise<ToolResult> {
   }
   await settle();
   return { text: `Pressed "${called}".${errors.length ? ` ${errors.length} errors or warnings are waiting in dev_errors.` : ""}` };
+}
+
+/** The pointer arrives on a thing, or leaves it: enter and leave go to it and to everything around it, as with a real pointer. */
+async function hover(a: Args): Promise<ToolResult> {
+  const el = find(a);
+  if (typeof el === "string") return fail(el);
+  const r = el.getBoundingClientRect();
+  const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  const leave = !!a.leave;
+  el.dispatchEvent(new PointerEvent(leave ? "pointerout" : "pointerover", { ...at, bubbles: true }));
+  el.dispatchEvent(new MouseEvent(leave ? "mouseout" : "mouseover", { ...at, bubbles: true }));
+  for (let on: HTMLElement | null = el; on; on = on.parentElement) {
+    on.dispatchEvent(new PointerEvent(leave ? "pointerleave" : "pointerenter", at));
+    on.dispatchEvent(new MouseEvent(leave ? "mouseleave" : "mouseenter", at));
+  }
+  const hold = Math.min(5, Math.max(0, Number(a.hold) || 0));
+  if (hold) await new Promise((done) => setTimeout(done, hold * 1000));
+  await settle();
+  const video = el.querySelector("video");
+  const playing = video ? ` Its video is ${video.paused ? "still" : "playing"}, at ${video.currentTime.toFixed(2)} s.` : "";
+  return { text: `The pointer ${leave ? "left" : "is on"} "${nameOf(el)}".${playing}${errors.length ? ` ${errors.length} errors or warnings are waiting in dev_errors.` : ""}` };
 }
 
 async function type(a: Args): Promise<ToolResult> {
@@ -933,6 +959,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   }
   if (name === "dev_read_interface") return { text: `${inTestDesign() ? "" : "This is a real project, not a test design.\n"}${readInterface(a.filter, a.max)}` };
   if (name === "dev_press") return press(a);
+  if (name === "dev_hover") return hover(a);
   if (name === "dev_look_at_window") {
     // Duet dev shows a DEV tag and "in Duet dev" so it is never mistaken for the real Duet. The picture leaves them out, so it looks like the real one; keepDevTag brings them back.
     const keep = a.keepDevTag === true;

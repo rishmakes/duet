@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import TransitionCover from "./TransitionCover";
 import { createPortal } from "react-dom";
 import { CUT_GROUPS, CUT_MOVE_NAMES } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
@@ -85,8 +86,7 @@ export default function CutMenu({ doc }: { doc: Doc }) {
   ].filter(([, kinds]) => kinds.length);
   const row = (kind: CutMoveKind) => (
     <div key={kind} className={`cut-row ${el.cutIn?.kind === kind ? "on" : ""}`} data-name={`cut-choice-${kind}`} onClick={() => choose(kind)}>
-      {/* a small picture of the transition, moving: one shot giving way to the next */}
-      <span className={`cut-preview cut-preview-${kind}`} aria-hidden="true" />
+      <TransitionCover kind={kind} className="cut-row-cover" />
       {CUT_MOVE_NAMES[kind]}
     </div>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import TransitionCover from "./TransitionCover";
 import { newId } from "../commands";
 import { hasDesignSystem, liveAssets, liveComponents } from "../commands/designSystem";
 import { componentsIn } from "../document/components";
@@ -658,7 +659,7 @@ function TransitionTile({ kind }: { kind: CutMoveKind }) {
       onDragEnd={() => document.body.classList.remove("dragging-transition")}
       onClick={() => cut && putTransition(cut, kind)}
     >
-      <span className={`asset-tile-face cut-preview cut-preview-${kind}`} aria-hidden="true" />
+      <TransitionCover kind={kind} className="asset-tile-face" />
       <Star fave={faveOf.transition(kind)} name={name} />
       <span className="asset-tile-name">{name}</span>
     </div>
@@ -756,6 +757,7 @@ export default function AssetsPanel() {
               <TransitionTile key={k} kind={k} />
             ))}
           </div>
+          <div className="asset-credit">Photos by Amit</div>
         </Shelf>
       )}
       {video && effectsShelf}
