@@ -158,6 +158,31 @@ fn join_args(clips: &[(Clip, bool)], width: u32, height: u32, out: &str) -> Vec<
     args
 }
 
+/// Where a video is written while it is being made: a hidden name in the same folder, so only a finished
+/// video ever carries its real name, and the last step is a rename on the same drive (#490).
+fn making_path(out: &str) -> PathBuf {
+    let out = std::path::Path::new(out);
+    let stem = out.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = out.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    out.with_file_name(format!(".{stem}.part{ext}"))
+}
+
+/// Give a finished video its real name. Tried a few times, because on Windows an antivirus or the
+/// search indexer can hold a new file for a moment (#490).
+fn give_real_name(part: &std::path::Path, out: &str) -> Result<(), String> {
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(part, out) {
+            Ok(()) => return Ok(()),
+            Err(_) if tries < 10 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(e) => return Err(format!("The video was made but could not be named: {e}")),
+        }
+    }
+}
+
 /// Join the kept part of each clip, in order, into one video file.
 #[tauri::command]
 pub async fn video_export(clips: Vec<Clip>, width: u32, height: u32, out: String) -> Result<(), String> {
@@ -174,10 +199,12 @@ pub async fn video_export(clips: Vec<Clip>, width: u32, height: u32, out: String
             let sound = probe(&clip.path)?.sound;
             with_sound.push((clip, sound));
         }
-        let done = crate::quiet_command(ffmpeg).args(join_args(&with_sound, width, height, &out)).output().map_err(|e| e.to_string())?;
+        let part = making_path(&out);
+        let done = crate::quiet_command(ffmpeg).args(join_args(&with_sound, width, height, &part.to_string_lossy())).output().map_err(|e| e.to_string())?;
         if done.status.success() {
-            return Ok(());
+            return give_real_name(&part, &out);
         }
+        let _ = std::fs::remove_file(&part);
         let said = String::from_utf8_lossy(&done.stderr);
         let last: Vec<&str> = said.lines().rev().take(3).collect();
         Err(format!("The video could not be made. {}", last.into_iter().rev().collect::<Vec<_>>().join(" ")))
@@ -315,6 +342,9 @@ struct Reader {
 /// The video being made right now: ffmpeg waiting for 16-bit pictures, and the clips being read.
 struct Making {
     encoder: Child,
+    /// The hidden file being written, and the real name it gets when done (#490).
+    part: PathBuf,
+    out: String,
     width: u32,
     height: u32,
     fps: u32,
@@ -402,17 +432,17 @@ pub async fn scene_export_begin(out: String, fps: u32, seconds: f64, quality: Op
             }
         }
         let fps = fps.clamp(1, 120);
+        let part = making_path(&out);
         let encoder = crate::quiet_command(ffmpeg)
-            .args(scene_args(fps, seconds, quality.unwrap_or(18), &heard, &out, width, height, master.unwrap_or(false)))
+            .args(scene_args(fps, seconds, quality.unwrap_or(18), &heard, &part.to_string_lossy(), width, height, master.unwrap_or(false)))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| e.to_string())?;
-        let making = Making { encoder, width, height, fps, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
-        if let Some(mut old) = MAKING.lock().map_err(|e| e.to_string())?.replace(making) {
-            let _ = old.encoder.kill();
-            let _ = old.encoder.wait();
+        let making = Making { encoder, part, out, width, height, fps, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
+        if let Some(old) = MAKING.lock().map_err(|e| e.to_string())?.replace(making) {
+            old.throw_away();
         }
         Ok(())
     })
@@ -521,6 +551,14 @@ fn reader_args(b: &Base, width: u32, height: u32, fps: u32, look: &crate::hdr::L
 }
 
 impl Making {
+    /// Give up on this video: stop ffmpeg, then remove the half-made file so it never sits among
+    /// finished videos (#490). Waiting first matters on Windows, where an open file cannot be removed.
+    fn throw_away(mut self) {
+        let _ = self.encoder.kill();
+        let _ = self.encoder.wait();
+        let _ = std::fs::remove_file(&self.part);
+    }
+
     /// The next picture from a clip's reader, or the last one it gave once its file has no picture left.
     /// Empty only when the file never gave one.
     fn read_or_hold(&mut self, key: &str, len: usize, advance: f64) -> Vec<u8> {
@@ -724,8 +762,9 @@ pub async fn scene_export_end() -> Result<(), String> {
         }
         let done = making.encoder.wait().map_err(|e| e.to_string())?;
         if done.success() {
-            return Ok(());
+            return give_real_name(&making.part, &making.out);
         }
+        let _ = std::fs::remove_file(&making.part);
         let last: Vec<&str> = err.lines().rev().take(3).collect();
         Err(format!("The video could not be made. {}", last.into_iter().rev().collect::<Vec<_>>().join(" ")))
     })
@@ -737,9 +776,8 @@ pub async fn scene_export_end() -> Result<(), String> {
 #[tauri::command]
 pub fn scene_export_stop() {
     if let Ok(mut making) = MAKING.lock() {
-        if let Some(mut m) = making.take() {
-            let _ = m.encoder.kill();
-            let _ = m.encoder.wait();
+        if let Some(m) = making.take() {
+            m.throw_away();
         }
     }
 }
@@ -749,12 +787,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_video_is_made_under_a_hidden_name_and_named_when_done() {
+        // the hidden file sits next to the real one and keeps its kind, so ffmpeg writes the same format (#490)
+        let dir = std::env::temp_dir().join(format!("duet-making-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("Day 51 2026-12-08.mp4").to_string_lossy().to_string();
+        let part = making_path(&out);
+        assert_eq!(part, dir.join(".Day 51 2026-12-08.part.mp4"));
+        std::fs::write(&part, b"video").unwrap();
+        give_real_name(&part, &out).unwrap();
+        assert!(!part.exists());
+        assert_eq!(std::fs::read(&out).unwrap(), b"video");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_video_given_up_on_leaves_nothing_behind() {
+        // stopped halfway: ffmpeg is stopped and its half-made file removed (#490)
+        let dir = std::env::temp_dir().join(format!("duet-giveup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join(".Day 51.part.mp4");
+        std::fs::write(&part, b"half").unwrap();
+        let encoder = std::process::Command::new("sh").args(["-c", "sleep 30"]).spawn().unwrap();
+        let m = Making { encoder, part: part.clone(), out: String::new(), width: 1, height: 1, fps: 30, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
+        m.throw_away();
+        assert!(!part.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_clip_holds_its_last_picture_when_its_file_runs_out() {
         // a reader whose file gives two pictures of 4 bytes, then nothing, like a file whose sound outlasts its picture (#479)
         let spawn = |cmd: &str| std::process::Command::new("sh").args(["-c", cmd]).stdout(Stdio::piped()).spawn().unwrap();
         let mut child = spawn("printf AAAABBBB");
         let out = child.stdout.take().unwrap();
-        let mut m = Making { encoder: spawn("true"), width: 1, height: 1, fps: 30, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
+        let mut m = Making { encoder: spawn("true"), part: PathBuf::new(), out: String::new(), width: 1, height: 1, fps: 30, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
         m.readers.insert("c".into(), Reader { child, out, next: 0.0, size: (1, 1) });
         assert_eq!(m.read_or_hold("c", 4, 0.1), b"AAAA");
         assert_eq!(m.read_or_hold("c", 4, 0.1), b"BBBB");
