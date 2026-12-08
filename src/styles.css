@@ -13361,6 +13361,19 @@ button.ctx-item.store-make-option:hover {
   height: 88px;
   border-radius: 10px;
 }
+.asset-tiles.transition-tiles {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px 8px;
+}
+.transition-tiles .asset-tile-face.t-cover {
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+}
+.transition-tiles .asset-tile-name {
+  font-size: 11px;
+  line-height: 1.2;
+}
 .cut-row-cover {
   width: 30px;
   height: 18px;
@@ -14595,16 +14608,6 @@ button.ctx-item.store-make-option:hover {
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
-}
-.export-open {
-  border: none;
-  background: none;
-  font: inherit;
-  padding: 0;
-  cursor: pointer;
-}
-.export-open:hover {
-  color: var(--text);
 }
 .skills-page.export-page {
   padding: 24px max(24px, calc((100% - 1040px) / 2));

@@ -17,7 +17,6 @@ import VolumeLine from "./VolumeLine";
 import { fromLevel, levelText, soundChanged, toLevel } from "../document/sound";
 import { setKeyFocus } from "./keyFocus";
 import { addMedia, clipKind, dropClips, keepDropped } from "../video/scene";
-import { allJobs, subscribeJobs } from "../ai/jobs";
 import { droppedPaths } from "../canvas/CanvasView";
 import { CLIP_DRAG, LAYER_DRAG, draggedFootage, placeFromClips, placeLayerPictures } from "../video/media";
 import { ActButton, SpeedCard, VolumeCard } from "./TimeActions";
@@ -39,7 +38,6 @@ import CutSeams from "./CutSeams";
 import CutLinks from "./CutLinks";
 import CutMenu from "./CutMenu";
 import { seamsIn } from "../document/moves";
-import { openExport } from "./pages";
 
 /** The playhead shows only from the right edge of the names, however far the lanes have scrolled (--sl is set on scroll). #327 */
 /**
@@ -76,8 +74,6 @@ interface Picked {
   t: number;
   props?: Moving[];
 }
-
-/** Open the Export page: on Export for a scene, or on the line of videos. */
 
 const clockText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
@@ -118,11 +114,6 @@ export default function TimeStrip() {
   const rowsRef = useRef<{ items: El[]; track?: { index: number } }[]>([]);
   const [wide, setWide] = useState(600);
   const [zoom, setZoom] = useState(1);
-  // the video being made now, and how many wait after it, whoever asked
-  const [, jobsMoved] = useState(0);
-  useEffect(() => subscribeJobs(() => jobsMoved((n) => n + 1)), []);
-  const making = allJobs().find((j) => j.state === "running");
-  const waitingVideos = allJobs().filter((j) => j.state === "waiting").length;
   const [note, setNote] = useState("");
   // Cut silences: open while its settings show, with each file's loudness once it has been read
   const [hushing, setHushing] = useState(false);
@@ -1710,15 +1701,6 @@ export default function TimeStrip() {
           </button>
         </div>
         {note && <span className="time-note">{note}</span>}
-        {(making || waitingVideos > 0) && (
-          <button className="time-note export-open" data-name="open-export-page" onClick={() => openExport("queue")} title="See every video in the line">
-            {making ? `${making.paused ? "Paused at" : `Making ${making.what},`} ${Math.round(making.done * 100)}%` : ""}
-            {waitingVideos ? `${making ? ", " : ""}${waitingVideos} waiting` : ""}
-          </button>
-        )}
-        <button className="pill primary" data-name="export-video" onClick={() => openExport("export", frame.id)} title="Choose how this scene is made into a video">
-          Export video
-        </button>
       </div>
 
       {sweepBox && <div className="time-sweep" style={{ left: sweepBox.x, top: sweepBox.y, width: sweepBox.w, height: sweepBox.h }} />}

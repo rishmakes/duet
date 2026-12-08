@@ -815,7 +815,7 @@ async function dragExportPart(a: Args): Promise<ToolResult> {
   const strip = document.querySelector<HTMLElement>(".export-page [data-name='export-strip']");
   const handle = strip?.querySelector<HTMLElement>(`[data-name='export-part-${a.end === "end" ? "end" : "start"}']`);
   const scene = currentDoc(getState()).elements[getState().clock.scene ?? ""];
-  if (!strip || !handle || !scene?.duration) return fail("The Export page is not open on a scene. Open it with Export video first.");
+  if (!strip || !handle || !scene?.duration) return fail("The Export page is not open on a scene. Open it from the Export menu first.");
   const s = strip.getBoundingClientRect();
   const h = handle.getBoundingClientRect();
   const y = h.top + h.height / 2;

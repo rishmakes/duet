@@ -752,7 +752,7 @@ export default function AssetsPanel() {
       {!video && componentsShelf}
       {shown.transitions && (
         <Shelf name="assets-transitions" title="Transitions" count={moves.length}>
-          <div className="asset-tiles">
+          <div className="asset-tiles transition-tiles">
             {moves.map((k) => (
               <TransitionTile key={k} kind={k} />
             ))}
