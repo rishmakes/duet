@@ -67,6 +67,10 @@ block2 = "0.6"
 # the Mac's graphics chip makes Voice to text several times faster
 whisper-rs = { version = "0.16", features = ["metal"] }
 
+# Exports draw every pixel in Rust: unoptimised, Duet dev took 30 s for 3 s of video
+[profile.dev]
+opt-level = 1
+
 # Voice to text is far too slow unoptimised, even in development builds
 [profile.dev.package.whisper-rs-sys]
 opt-level = 3
