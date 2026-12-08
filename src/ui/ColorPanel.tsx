@@ -7,7 +7,7 @@ import { GRADE_CONTROLS, canGrade, isNeutral, neutralGrade } from "../document/g
 import type { Grade, GradeNumber } from "../document/grade";
 import { lookFailed } from "../canvas/grade";
 import { CurvesBox, OneColour, SkinBox } from "./ColorTools";
-import RightPanel from "./RightPanel";
+import SidePanel from "./SidePanel";
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const shown = (key: GradeNumber, v: number) => (key === "exposure" ? v.toFixed(2) : key === "lookAmount" ? `${Math.round(v * 100)}%` : String(Math.round(v)));
@@ -76,11 +76,11 @@ export default function ColorPanel({ els, every, top, brush }: { els: El[]; ever
   const [problem, setProblem] = useState("");
   if (graded.length === 0) {
     return (
-      <RightPanel top={top}>
+      <SidePanel side="right" top={top}>
         {brush}
         <div className="panel-title">Colour</div>
         <div className="empty pad">{every !== undefined ? "There are no pictures or clips in this scene yet." : els.length ? "Only pictures and clips have colour to change here." : "Pick a picture or a clip to change its colour."}</div>
-      </RightPanel>
+      </SidePanel>
     );
   }
   const ids = graded.map((e) => e.id);
@@ -100,7 +100,7 @@ export default function ColorPanel({ els, every, top, brush }: { els: El[]; ever
   };
 
   return (
-    <RightPanel top={top}>
+    <SidePanel side="right" top={top}>
       {brush}
       <div className="panel-title">{every !== undefined ? `Every clip in ${every || "this scene"}` : graded.length === 1 ? graded[0].name : `${graded.length} pictures and clips`}</div>
       <div className="sec grade-top">
@@ -139,6 +139,6 @@ export default function ColorPanel({ els, every, top, brush }: { els: El[]; ever
         )}
         {problem && <div className="grade-problem">{problem}</div>}
       </div>
-    </RightPanel>
+    </SidePanel>
   );
 }

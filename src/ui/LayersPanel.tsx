@@ -16,6 +16,7 @@ import { newId } from "../commands";
 import { LAYER_DRAG, layerPictures, setDraggedFootage } from "../video/media";
 import { ask } from "./dialog";
 import { useDismiss } from "./useDismiss";
+import SidePanel from "./SidePanel";
 
 type LeftTab = "clips" | "captions" | "words" | "layers" | "assets";
 /** The left panel's tabs, the same in every space: Video adds what a video is made from and what is said in it. */
@@ -515,9 +516,14 @@ export default function LayersPanel() {
   };
 
   return (
-    <aside className={`left${tab === "words" && video ? " words-tab" : ""}`}>
-      {/* the tabs and the hint stay put while the list under them scrolls */}
-      <div className="left-head">
+    <SidePanel
+      side="left"
+      className={tab === "words" && video ? "words-tab" : undefined}
+      // the Words tab scrolls its own list, under its title
+      scrolls={!(tab === "words" && video)}
+      top={
+        // the tabs and the hint stay put while the list under them scrolls
+        <div>
       <div className="tabs">
         {(video ? VIDEO_TABS : ALL_TABS).map((t) => (
           <button key={t.key} type="button" className={`tab ${tab === t.key ? "on" : ""}`} data-name={`tab-${t.name.toLowerCase()}`} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>
@@ -529,7 +535,9 @@ export default function LayersPanel() {
       </div>
       {tab === "layers" && <Boards doc={doc} dragging={dragging} onDropped={end} />}
       {tab === "layers" && <div className="tip-line">Click a layer to find it. Cmd or Ctrl click to zoom to it.</div>}
-      </div>
+        </div>
+      }
+    >
       {tab === "assets" && <AssetsPanel />}
       {tab === "clips" && video && <ClipsPanel />}
       {tab === "captions" && video && <CaptionsPanel />}
@@ -567,6 +575,6 @@ export default function LayersPanel() {
           }}
         />
       </div>
-    </aside>
+    </SidePanel>
   );
 }

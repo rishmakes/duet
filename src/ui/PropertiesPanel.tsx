@@ -37,7 +37,7 @@ import { addLayerMask, paintMaskOf } from "../canvas/maskPaint";
 import TransitionSection from "./TransitionSection";
 import { usePickedCut } from "./pickedCut";
 import CaptionCustomize from "./CaptionCustomize";
-import RightPanel from "./RightPanel";
+import SidePanel from "./SidePanel";
 
 function NumField({
   label,
@@ -1177,9 +1177,9 @@ export default function PropertiesPanel() {
   // in Video the chat sits here as a tab, so it never covers the picture while working by hand
   if (tab === "chat" && mode === "motion") {
     return (
-      <RightPanel top={switchElement} className="right-chat" scrolls={false}>
+      <SidePanel side="right" top={switchElement} className="right-chat" scrolls={false}>
         <ChatPanel docked />
-      </RightPanel>
+      </SidePanel>
     );
   }
 
@@ -1208,27 +1208,27 @@ export default function PropertiesPanel() {
   const cutScene = cutClip?.cutIn ? sceneOf(doc, cutClip.id) : null;
   if (cutClip && cutScene) {
     return (
-      <RightPanel top={switchElement}>
+      <SidePanel side="right" top={switchElement}>
         <div className="panel-title">Transition</div>
         <TransitionSection doc={doc} el={cutClip} scene={cutScene} />
-      </RightPanel>
+      </SidePanel>
     );
   }
 
   if (prototyping && mode === "design" && els.length !== 1) {
     return (
-      <RightPanel top={switchElement}>
+      <SidePanel side="right" top={switchElement}>
         <div className="panel-title">Prototype</div>
         <div className="empty pad">
           {els.length ? "Pick one thing to connect it." : "Pick a button or a card. Drag the dot beside it onto the screen it should open. Press Present at the top to click through."}
         </div>
-      </RightPanel>
+      </SidePanel>
     );
   }
 
   if (els.length === 0) {
     return (
-      <RightPanel top={switchElement}>
+      <SidePanel side="right" top={switchElement}>
         {brushSection}
         <div className="panel-title">Design</div>
         <div className="sec">
@@ -1245,7 +1245,7 @@ export default function PropertiesPanel() {
         </div>
         <div className="empty pad">Select something to change it.</div>
         <CommentsList />
-      </RightPanel>
+      </SidePanel>
     );
   }
 
@@ -1274,7 +1274,7 @@ export default function PropertiesPanel() {
   // the Prototype tab holds only what a click or hover does
   if (prototyping && mode === "design" && one) {
     return (
-      <RightPanel top={switchElement}>
+      <SidePanel side="right" top={switchElement}>
         <div className="panel-title">Prototype</div>
           <div className="sec">
             <Seg value={one.trigger === "hover" ? "hover" : "click"} options={[["click", "On click"], ["hover", "On hover"]]} onPick={(v) => set({ trigger: v === "hover" ? "hover" : "" }, "Change when it happens")} />
@@ -1333,12 +1333,12 @@ export default function PropertiesPanel() {
             <div className="hint2">Drag the dot beside it onto a screen to connect them. Press Present at the top to click through.</div>
           </div>
         {frames.length < 2 && <div className="empty pad">Make another screen to connect to.</div>}
-      </RightPanel>
+      </SidePanel>
     );
   }
 
   return (
-    <RightPanel top={switchElement}>
+    <SidePanel side="right" top={switchElement}>
       {brushSection}
       <div className="panel-title">{one ? one.name : `${els.length} selected`}</div>
 
@@ -1587,6 +1587,6 @@ export default function PropertiesPanel() {
 
       {keyed && scene && <InAndOut el={keyed} scene={scene} />}
       <CommentsList />
-    </RightPanel>
+    </SidePanel>
   );
 }

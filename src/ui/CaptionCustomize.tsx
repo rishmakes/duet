@@ -9,7 +9,7 @@ import FontPicker from "./FontPicker";
 import { fetchFamily } from "../project/fonts";
 import { ColorField } from "./ColorPicker";
 import CommentsList from "./CommentsList";
-import RightPanel from "./RightPanel";
+import SidePanel from "./SidePanel";
 
 /**
  * Customize (#404): the right panel while captions are the work, either with the Caption styles tab open
@@ -152,7 +152,7 @@ export default function CaptionCustomize({ top }: { top: ReactNode }) {
 
   if (!first || !frame) {
     return (
-      <RightPanel top={top} className="customize" name="customize">
+      <SidePanel side="right" top={top} className="customize" name="customize">
         <div className="cz-head">
           <div className="cz-title">Customize</div>
           <div className="cz-sub">This video has no captions yet.</div>
@@ -163,7 +163,7 @@ export default function CaptionCustomize({ top }: { top: ReactNode }) {
           </button>
           <div className="hint2">Duet listens to what is said and writes it on the video. Then pick a style on the left and change it here.</div>
         </div>
-      </RightPanel>
+      </SidePanel>
     );
   }
 
@@ -192,7 +192,7 @@ export default function CaptionCustomize({ top }: { top: ReactNode }) {
   };
 
   return (
-    <RightPanel top={top} className="customize" name="customize">
+    <SidePanel side="right" top={top} className="customize" name="customize">
       <div className="cz-head cz-head-save">
         <div>
           <div className="cz-title">Customize</div>
@@ -400,6 +400,6 @@ export default function CaptionCustomize({ top }: { top: ReactNode }) {
       </Fold>
 
       <CommentsList />
-    </RightPanel>
+    </SidePanel>
   );
 }
