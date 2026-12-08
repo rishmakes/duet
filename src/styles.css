@@ -2105,7 +2105,7 @@ option {
 }
 
 .zmenu.export {
-  width: 300px;
+  width: 320px;
   padding: 12px;
 }
 .mini.wide {
@@ -2121,55 +2121,6 @@ option {
   background: none;
 }
 
-.zmenu.export .seg2 {
-  padding: 0;
-  cursor: default;
-}
-.zmenu.export .seg2:hover {
-  background: none;
-}
-/* the top-bar dropdown: two halves, Export and Queue */
-.zmenu.export .x-tabs {
-  display: flex;
-  gap: 2px;
-  margin-bottom: 12px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel-2);
-}
-.zmenu.export .x-tabs button {
-  flex: 1;
-  padding: 5px 0;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.zmenu.export .x-tabs button.on {
-  background: var(--accent);
-  color: #fff;
-  font-weight: 600;
-}
-.zmenu.export .x-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.zmenu.export .x-kind-pick,
-.zmenu.export .x-scale {
-  display: flex;
-  margin-bottom: 12px;
-}
-.zmenu.export .x-kind-pick {
-  padding: 0;
-  cursor: default;
-}
-.zmenu.export .x-kind-pick:hover {
-  background: none;
-}
 /* the menu's own rows are divs; the dropdown inside it keeps its own look */
 .zmenu .choose,
 .zmenu .choose-list > div {
@@ -2197,134 +2148,341 @@ option {
 .zmenu .choose-list:hover {
   background: var(--panel);
 }
-.zmenu.export .x-scale button {
-  flex: 1;
-}
-.zmenu.export .x-what-line {
+/* the top of the menu: a picture of what is made, its name and size, and the queue */
+.zmenu.export .x-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: 12px;
+  padding: 2px 0 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
   cursor: default;
 }
-.zmenu.export .x-what-line:hover {
+.zmenu.export .x-head:hover {
   background: none;
 }
-.zmenu.export .x-go {
-  margin-bottom: 8px;
-  text-align: center;
-  font-weight: 600;
-}
-.zmenu.export .x-kind {
+.zmenu.export .x-thumb {
+  position: relative;
+  display: grid;
+  place-items: center;
   flex: none;
-  min-width: 34px;
-  padding: 3px 6px;
-  border-radius: var(--r-sm);
-  background: var(--line);
+  width: 44px;
+  height: 44px;
+}
+.zmenu.export .x-thumb img {
+  max-width: 44px;
+  max-height: 44px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.zmenu.export .x-plus {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
   font-size: 10px;
   font-weight: 700;
-  text-align: center;
 }
-.zmenu.export .x-row {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  margin-top: 12px;
-  padding: 10px 0 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  background: none;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.zmenu.export .x-row:hover {
-  background: none;
-  color: var(--link);
-}
-.zmenu.export .x-row span {
-  color: var(--muted);
-}
-.zmenu.export .x-rows {
-  display: flex;
-  flex-direction: column;
-  margin: 0 -6px;
-}
-.zmenu.export .x-job {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: var(--r-sm);
-  background: var(--panel-2);
-  cursor: default;
-}
-.zmenu.export .x-job:nth-child(even),
-.zmenu.export .x-job:nth-child(even):hover {
-  background: color-mix(in srgb, var(--panel-2) 45%, var(--panel));
-}
-.zmenu.export .x-job:hover {
-  background: var(--panel-2);
-}
-.zmenu.export .x-what {
+.zmenu.export .x-name {
   display: grid;
-  flex: 1;
   gap: 2px;
+  flex: 1;
   min-width: 0;
 }
-.zmenu.export .x-what b {
+.zmenu.export .x-name b,
+.zmenu.export .x-name .x-dim {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.zmenu.export .x-where {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
+.zmenu.export .x-name b {
+  font-size: 14px;
+}
+.zmenu.export .x-queue {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.zmenu.export .x-queue:hover {
+  background: var(--panel-2);
+}
+.zmenu.export .x-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.zmenu.export .x-dim {
   color: var(--muted);
 }
-.zmenu.export .x-job .export-bar {
-  margin-top: 2px;
+/* one line: what it is on the left, the choice on the right */
+.zmenu.export .x-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 11.5px;
 }
-.zmenu.export .x-act {
+.zmenu.export .x-line b {
+  font-weight: 600;
+}
+.zmenu.export .x-key {
+  flex: none;
+  width: 66px;
+  padding-top: 4px;
+  color: var(--muted);
+}
+.zmenu.export .x-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  flex: 1;
+  min-width: 0;
+  min-height: 22px;
+}
+/* a row of choices: a pill, the chosen one lit */
+.zmenu.export .x-seg {
+  display: flex;
+  flex: 1;
+  border-radius: 999px;
+}
+.zmenu.export .x-seg button {
+  flex: 1;
+  padding: 3px 0;
+  border-radius: 999px;
+  font-size: 11px;
+}
+.zmenu.export .x-seg button.on {
+  background: var(--line);
+  box-shadow: none;
+  font-weight: 600;
+}
+.zmenu.export .x-seg button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.zmenu.export .x-seg button:disabled:hover {
+  color: var(--muted);
+}
+.zmenu.export .x-under {
+  width: 100%;
+  font-size: 10px;
+}
+.zmenu.export .x-more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* a line with More settings keeps to one line: what it makes shortens first */
+.zmenu.export .x-val:has(.x-more) {
+  flex-wrap: nowrap;
+}
+.zmenu.export .x-val:has(.x-more) > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zmenu.export .fps-pick .choose {
+  width: 100px;
+}
+.zmenu.export .choose-field {
+  padding: 4px 8px 4px 10px;
+}
+.zmenu.export .fps-pick input {
+  width: 56px;
+  padding: 5px 8px;
+}
+.zmenu.export .x-folder {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zmenu.export .x-link {
   padding: 0;
   border: 0;
   background: none;
   color: var(--link);
   cursor: pointer;
-  font-size: 11px;
 }
-.zmenu.export .x-act:disabled {
-  color: var(--muted);
-  opacity: 0.5;
+/* the foot: Export now, glowing violet; it becomes the liquid bar while this one is made */
+.zmenu.export .x-go,
+.zmenu.export .liquid,
+.zmenu.export .x-busy {
+  margin: 10px 0 2px;
+}
+.zmenu.export .x-go {
+  width: 100%;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4a30c4, #b25fe8);
+  box-shadow: 0 0 11px #9b5cff55;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: box-shadow 0.2s ease, transform 0.1s ease;
+}
+.zmenu.export .x-go:hover {
+  box-shadow: 0 0 16px #9b5cff88;
+}
+.zmenu.export .x-go:active {
+  transform: scale(0.98);
+}
+.zmenu.export .x-go:disabled {
+  opacity: 0.4;
   cursor: default;
 }
-.zmenu.export .x-remove {
+.zmenu.export .x-busy {
+  display: flex;
+  gap: 6px;
+  cursor: default;
+}
+.zmenu.export .x-busy .liquid {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.zmenu.export .x-add {
   flex: none;
-  padding: 2px 4px;
-  border: 0;
-  background: none;
-  color: var(--muted);
+  width: 100px;
+  height: 32px;
+  border: 1px solid #4a4548;
+  border-radius: 999px;
+  background: #2c292c;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
   cursor: pointer;
 }
-.zmenu.export .x-remove:hover {
-  color: var(--text);
+.zmenu.export .x-add:hover {
+  background: var(--line);
 }
-.zmenu.export .x-foot {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.zmenu.export .x-foot .x-act {
-  color: var(--text);
-  font-size: 12px;
-}
-.zmenu.export .x-foot .x-act:disabled {
+.zmenu.export .x-ahead {
+  display: block;
+  margin-top: 6px;
   color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}
+
+/* Duet's one progress bar: violet liquid in a dark pill, its edge rippling, the words on top */
+.liquid {
+  position: relative;
+  display: block;
+  height: 32px;
+  border-radius: 999px;
+  background: #121012;
+  box-shadow: inset 0 0 0 1px #2f2b2e;
+  color: #fff;
+}
+/* the glow around the liquid, outside the pill so it is not cut off */
+.liquid-halo {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  /* never narrower than the bar is tall, or the glow is a thin oval that pokes past the bar's round end */
+  min-width: 32px;
+  border-radius: 999px;
+  box-shadow: 0 0 11px #9b5cff66;
+  pointer-events: none;
+  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease;
+}
+.liquid-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 999px;
+  /* WebKit lets the moving edge slip past a rounded overflow clip; a clip path holds it in */
+  clip-path: inset(0 round 999px);
+}
+/* the liquid: deep violet at the start, light at its edge; it stops 3px short and the edge curve finishes it */
+.liquid-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(90deg, #4a30c4, #b25fe8);
+  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* the edge: a soft S-curve in the fill's last colour, reshaped each frame by LiquidBar */
+.liquid-edge {
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 100%;
+  margin-left: -7px;
+  color: #b25fe8;
+  transition: left 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.liquid-words {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0 14px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.liquid-words b {
+  font-weight: 600;
+}
+.liquid-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.liquid-left {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.liquid-pct {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 700 !important;
+  font-variant-numeric: tabular-nums;
+}
+.liquid-left + .liquid-pct {
+  margin-left: 0;
+}
+/* the same words again in white, shown only over the liquid, so grey never sits on violet */
+.liquid-words.over {
+  position: absolute;
+  inset: 0;
+  transition: clip-path 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.liquid-words.over * {
+  color: #fff;
 }
 .pill:disabled {
   opacity: 0.4;
@@ -14470,25 +14628,15 @@ button.ctx-item.store-make-option:hover {
   flex-direction: column;
   gap: 7px;
 }
+/* a file being made: the same liquid bar as the Export menu (#467) */
+.export-what .liquid {
+  max-width: 520px;
+}
 .export-what b {
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.export-bar {
-  display: block;
-  height: 4px;
-  max-width: 520px;
-  border-radius: 2px;
-  background: var(--panel-3);
-  overflow: hidden;
-}
-.export-bar span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.3s ease;
 }
 .export-who {
   display: flex;
@@ -14697,11 +14845,13 @@ button.ctx-item.store-make-option:hover {
 .export-pick .export-label {
   margin-top: 8px;
 }
-.export-fps {
+/* a video's frame rate: the list, and a box beside it for Custom */
+.fps-pick {
   display: flex;
+  align-items: center;
   gap: 6px;
 }
-.export-fps input {
+.fps-pick input {
   width: 64px;
   min-width: 0;
   padding: 9px 10px;

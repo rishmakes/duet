@@ -425,15 +425,20 @@ export function previewRoot(doc: Doc): string | undefined {
   return screens.find((i) => doc.elements[i].type === "instance" || doc.elements[i].childIds.length > 0) ?? screens[0] ?? doc.rootIds[0];
 }
 
-/**
- * A small picture of the first screen with something on it, as PNG data. A frame that plays is pictured at
- * its first moment, its clips read straight from their files as the AI's look does: a video player that has
- * just loaded copies black (#484). Null when there is nothing to show or a clip cannot be read, so the old picture stays.
- */
+/** A small picture of the first screen with something on it, as PNG data, for the project's card. */
 export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
   const id = previewRoot(doc);
-  if (!id) return null;
+  return id ? pictureOf(doc, id, size) : null;
+}
+
+/**
+ * A small picture of one thing, as PNG data, its longest side at most `size`. A frame that plays is pictured at
+ * its first moment, its clips read straight from their files as the AI's look does: a video player that has
+ * just loaded copies black (#484). Null when a clip cannot be read.
+ */
+export async function pictureOf(doc: Doc, id: string, size: number): Promise<string | null> {
   const el = doc.elements[id];
+  if (!el) return null;
   const k = Math.min(1, size / Math.max(el.width, el.height, 1));
   await preloadPictures(doc);
   const scene = sceneOf(doc, id);
@@ -441,7 +446,7 @@ export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
   try {
     return await drawWithFootage(doc, scene.id, 0, k, (now) => renderPng(now, id, k));
   } catch (e) {
-    logError("project picture", e);
+    logError("picture", e);
     return null;
   }
 }

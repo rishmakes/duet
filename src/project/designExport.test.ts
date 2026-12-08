@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
 import { countFiles, designFileName, kindGroups, plannedFiles, standardEnding } from "./designExport";
-import { pickedTargets, screensByBoard } from "./exporter";
+import { pickedTargets, screensByBoard, videoTarget } from "./exporter";
 
 function screens() {
   let d = runCommand(emptyDoc(), "create_element", { id: "a", type: "frame", x: 0, y: 0, width: 100, height: 100 });
@@ -64,5 +64,21 @@ describe("screensByBoard and pickedTargets", () => {
     expect(screensByBoard(d)[0].screens).toEqual(["a", "b"]);
     expect(pickedTargets(d, [])).toEqual([]);
     expect(pickedTargets(d, ["b"])).toEqual(["b"]);
+  });
+
+  it("makes a video of a picked scene in any view, and design files of a picked screen (#467)", () => {
+    const d = screens();
+    const withScene = { ...d, elements: { ...d.elements, b: { ...d.elements.b, duration: 5 } } };
+    // in Design, picking the scene gives the video rows, not the design rows
+    expect(videoTarget(withScene, ["b"], null)).toBe("b");
+    expect(videoTarget(withScene, ["a"], null)).toBeNull();
+    // two picked: design files of both
+    expect(videoTarget(withScene, ["a", "b"], null)).toBeNull();
+    // in Video with nothing picked: the open scene
+    expect(videoTarget(withScene, [], "b")).toBe("b");
+    expect(videoTarget(d, [], "b")).toBeNull();
+    // a picked clip inside a scene is not a scene: Video keeps the open scene
+    const withClip = { ...withScene, elements: { ...withScene.elements, c: { ...withScene.elements.a, id: "c", parentId: "b", duration: 3 } } };
+    expect(videoTarget(withClip, ["c"], "b")).toBe("b");
   });
 });

@@ -7,10 +7,9 @@ interface Prefs {
   choice?: Omit<ExportChoice, "to" | "dir">;
   design?: DesignFile[];
   dirs?: Record<string, string>;
-  menuTab?: ExportTab;
 }
 
-/** Which half of the top-bar Export menu was open last: making a file, or the line of files being made. */
+/** Which part of the Export page opens: making a file, or the queue of files being made. */
 export type ExportTab = "export" | "queue";
 
 const KEY = "duet.export";
@@ -68,14 +67,4 @@ export function rememberDesign(project: string | null, files: DesignFile[], dir:
   p.design = files;
   keepFolder(p, project, dir);
   write(p);
-}
-
-/** A folder named the short way: its last two parts. */
-export const shortFolder = (dir: string) => dir.split(/[\\/]/).filter(Boolean).slice(-2).join(", ");
-
-/** The half of the Export menu the designer looked at last, so it opens there again. */
-export const lastMenuTab = (): ExportTab => (read().menuTab === "queue" ? "queue" : "export");
-
-export function rememberMenuTab(tab: ExportTab) {
-  write({ ...read(), menuTab: tab });
 }

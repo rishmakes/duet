@@ -1,56 +1,44 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDismiss } from "./useDismiss";
 import Icon from "./Icons";
-import { exportTargets, pickedTargets } from "../project/exporter";
-import { designFileName, queueDesign, standardEnding, takesSize } from "../project/designExport";
-import type { DesignFile } from "../project/designExport";
-import KindSelect from "./KindSelect";
+import { exportTargets, pickedTargets, videoTarget } from "../project/exporter";
+import { KIND_NAMES, countFiles, designFileName, queueDesign, screensFrom, standardEnding, takesSize } from "../project/designExport";
+import type { DesignFile, DesignKind } from "../project/designExport";
+import { pictureOf } from "../project/project";
+import FpsPick from "./FpsPick";
+import { ratioOf } from "./homeLogic";
 import { currentDoc, useStore } from "../state/store";
+import type { Doc } from "../document/types";
 import { useLayout } from "./layout";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { clearFinished, pauseJob, startPlanned, stopJob } from "../ai/jobs";
-import type { Job } from "../ai/jobs";
-import { logError } from "../errorLog";
-import { useJobs, whereItIs } from "./ExportPage";
-import { QUALITIES, exportSize, queueVideo } from "../video/scene";
-import { lastChoice, lastDesign, lastMenuTab, rememberDesign, rememberMenuTab, shortFolder } from "../video/exportPrefs";
-import type { ExportTab } from "../video/exportPrefs";
+import { JobBar, useJobs } from "./ExportPage";
+import LiquidBar from "./LiquidBar";
+import { putFirst } from "../ai/jobs";
+import { SIZES, exportSize, queueVideo, sceneFrom } from "../video/scene";
+import type { ExportChoice } from "../video/scene";
+import { lastChoice, lastDesign, rememberDesign, rememberExport } from "../video/exportPrefs";
+import { chooseFolder, folderName } from "./exportFolder";
 import { openExport } from "./pages";
 
-
-/** One job in a few words: who asked, and where it is. */
-function glanceLine(j: Job, first: boolean): string {
-  const where = j.state === "done" ? "done" : j.state === "stopped" ? "stopped" : j.state === "failed" ? "not made" : whereItIs(j, first);
-  const line = j.by ? `for ${j.by}, ${where}` : where;
-  return line[0].toUpperCase() + line.slice(1);
-}
-
-/** The top-bar Export: two halves, making a file the way the last one was made, and the line of files being made. While the Export page is open it takes you back to your work instead. */
+/** The top-bar Export: makes a file the way the last one was made. The queue lives on the Export page. While that page is open it takes you back to your work instead. */
 export default function ExportMenu({ pageOpen, onBack }: { pageOpen: boolean; onBack: () => void }) {
   const [open, setOpen] = useState(false);
   useDismiss(open, () => setOpen(false), ".zoomwrap.exportwrap");
   const [note, setNote] = useState("");
-  const [tab, setTab] = useState<ExportTab>(lastMenuTab);
   const mode = useLayout((d) => d.mode);
   const jobs = useJobs();
-  const busy = jobs.filter((j) => j.state === "running" || j.state === "waiting");
-  // something to make: an open scene in Video, a screen or a picked thing elsewhere
-  const canMake = useStore((s) => {
-    const doc = currentDoc(s);
-    return mode === "motion" ? !!doc.elements[s.clock.scene ?? ""]?.duration : exportTargets(doc, s.selection).length > 0;
-  });
-  // nothing to make and nothing in the line: the button rests, greyed out; with only the line, it opens on the line
-  const shown: ExportTab = canMake ? tab : "queue";
-  const pick = (t: ExportTab) => {
-    setTab(t);
-    rememberMenuTab(t);
-  };
+  const busy = jobs.filter((j) => j.state === "running" || j.state === "waiting").length;
+  // a video when what is picked plays, in any view; the open scene in Video (#467)
+  const sceneId = useStore((s) => videoTarget(currentDoc(s), s.selection, mode === "motion" ? s.clock.scene : null));
+  // something to make: a scene, or a screen or a picked thing
+  const anything = useStore((s) => exportTargets(currentDoc(s), s.selection).length > 0);
+  const canMake = !!sceneId || (mode !== "motion" && anything);
+  const close = () => setOpen(false);
   const toggle = () => {
     setNote("");
+    // nothing to make but files in the queue: the queue itself is what there is to see
+    if (!canMake) return openExport("queue");
     setOpen(!open);
   };
-  // after an export starts, show the line so the designer sees it begin, without changing which half opens next time
-  const started = () => setTab("queue");
 
   if (pageOpen)
     return (
@@ -66,217 +54,279 @@ export default function ExportMenu({ pageOpen, onBack }: { pageOpen: boolean; on
       <button className="pill primary" data-name="export-menu" disabled={!canMake && !jobs.length} title={!canMake && !jobs.length ? (mode === "motion" ? "Open a scene to export it" : "Draw a frame to export it") : undefined} onClick={toggle}>
         Export
       </button>
-      {open && (canMake || jobs.length > 0) && (
+      {open && canMake && (
         <div className="zmenu export" data-name="export-dropdown">
-          <div className="x-tabs">
-            <button className={shown === "export" ? "on" : ""} data-name="export-tab-export" disabled={!canMake} onClick={() => pick("export")}>
-              Export
-            </button>
-            <button className={shown === "queue" ? "on" : ""} data-name="export-tab-queue" onClick={() => pick("queue")}>
-              Queue{busy.length ? ` · ${busy.length}` : ""}
-            </button>
-          </div>
-          {shown === "export" ? (
-            <>
-              {mode === "motion" ? <VideoPart setNote={setNote} close={() => setOpen(false)} started={started} /> : <DesignPart photo={mode === "photo"} setNote={setNote} close={() => setOpen(false)} started={started} />}
-              {note && <div className="hint2">{note}</div>}
-            </>
-          ) : (
-            <QueuePart jobs={jobs} close={() => setOpen(false)} />
-          )}
+          {sceneId ? <VideoPart sceneId={sceneId} setNote={setNote} close={close} busy={busy} /> : <DesignPart photo={mode === "photo"} setNote={setNote} close={close} busy={busy} />}
+          {note && <div className="hint2">{note}</div>}
         </div>
       )}
     </div>
   );
 }
 
-/** The line of files, newest work first, in rows that alternate so each one is easy to find. */
-function QueuePart({ jobs, close }: { jobs: readonly Job[]; close: () => void }) {
-  const firstWaiting = jobs.find((j) => j.state === "waiting" && !j.planned);
-  const busy = jobs.filter((j) => j.state === "running" || j.state === "waiting");
-  const planned = jobs.some((j) => j.planned && j.state === "waiting");
-  const over = jobs.filter((j) => !busy.includes(j)).reverse();
-  const rows = [...busy, ...over];
-  if (!rows.length) return <div className="hint2">Nothing here yet. Files you export show up in this list.</div>;
+/** A small picture of what is made, drawn again when the design changes. */
+function Thumb({ doc, id, more }: { doc: Doc; id?: string; more: number }) {
+  const [png, setPng] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (id) void pictureOf(doc, id, 96).then((p) => live && setPng(p));
+    else setPng(null);
+    return () => {
+      live = false;
+    };
+  }, [doc, id]);
   return (
-    <>
-      <div className="x-rows">
-        {rows.map((j) => (
-          <div key={j.n} className="x-job" data-name={`export-glance-${j.what}`}>
-            <span className="x-kind">{(j.kind ?? "File").split(/[ ,]/)[0]}</span>
-            <div className="x-what">
-              <b>{j.what}</b>
-              <span className="x-where">
-                {glanceLine(j, j === firstWaiting)}
-                {j.state === "done" && j.file && (
-                  <>
-                    {" · "}
-                    <button className="x-act" data-name="export-glance-show" onClick={() => void revealItemInDir(j.file!).catch((e) => logError("show export", e))}>
-                      Show in Finder
-                    </button>
-                  </>
-                )}
-              </span>
-              {j.state === "running" && (
-                <span className="export-bar">
-                  <span style={{ width: `${Math.round(j.done * 100)}%` }} />
-                </span>
-              )}
-            </div>
-            {j.planned && j.state === "waiting" && (
-              <button className="x-act" data-name="export-glance-start" onClick={() => startPlanned([j.n])}>
-                Start
-              </button>
-            )}
-            {j.state === "running" && (
-              <button className="x-act" data-name="export-glance-pause" onClick={() => pauseJob(j.n, !j.paused)}>
-                {j.paused ? "Resume" : "Pause"}
-              </button>
-            )}
-            <button className="x-remove" data-name="export-glance-remove" title={j.state === "running" ? "Stop making it" : j.state === "waiting" ? "Take it out of the line" : "Take it off the list"} onClick={() => stopJob(j.n)}>
-              ✕
-            </button>
-          </div>
-        ))}
-      </div>
-      <div className="x-foot">
-        {planned && (
-          <button className="x-act" data-name="export-glance-start-all" onClick={() => startPlanned()}>
-            Start
-          </button>
-        )}
-        <button
-          className="x-act"
-          data-name="export-clear-finished"
-          disabled={!over.length}
-          onClick={clearFinished}
-        >
-          Clear finished
-        </button>
-        <button
-          className="x-act"
-          data-name="export-open-queue"
-          onClick={() => {
-            close();
-            openExport("queue");
-          }}
-        >
-          Open the whole queue ›
-        </button>
-      </div>
-    </>
+    <span className="x-thumb">
+      {png && <img src={`data:image/png;base64,${png}`} alt="" />}
+      {more > 0 && <span className="x-plus">+{more}</span>}
+    </span>
   );
 }
 
-/** Video: the open scene, made again the way the last one was, or more options on the full page. */
-function VideoPart({ setNote, close, started }: { setNote: (s: string) => void; close: () => void; started: () => void }) {
+/** A size, and its shape when it has a simple one: "1080 × 1920 · 9:16". */
+function sizeText(el: { width: number; height: number }) {
+  const w = Math.round(el.width);
+  const h = Math.round(el.height);
+  const shape = ratioOf(w, h);
+  return shape ? `${w} × ${h} · ${shape}` : `${w} × ${h}`;
+}
+
+/** The top of the menu: a picture of what is made, its name and size, and the queue on the Export page with how many files are being made. */
+function Head({ doc, id, more = 0, name, size, busy, close }: { doc: Doc; id?: string; more?: number; name: string; size?: string; busy: number; close: () => void }) {
+  return (
+    <div className="x-head">
+      <Thumb doc={doc} id={id} more={more} />
+      <span className="x-name">
+        <b>{name}</b>
+        {size && <span className="x-dim">{size}</span>}
+      </span>
+      <button className="x-queue" data-name="export-open-queue" title="Every file being made, on the Export page" onClick={() => (close(), openExport("queue"))}>
+        <Icon name="queue" size={13} />
+        Queue
+        {busy > 0 && <span className="x-count">{busy}</span>}
+      </button>
+    </div>
+  );
+}
+
+/** One line of the menu: what it is on the left, the choice on the right. */
+const Line = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <span className="x-line">
+    <span className="x-key">{label}</span>
+    <span className="x-val">{children}</span>
+  </span>
+);
+
+/** A row of choices side by side, the chosen one lit. */
+function Seg<T extends string | number>({ name, value, items, onPick }: { name: string; value: T; items: { value: T; label: string; off?: string }[]; onPick: (v: T) => void }) {
+  return (
+    <span className="kind-quiet x-seg">
+      {items.map((it) => (
+        <button key={String(it.value)} className={it.value === value ? "on" : ""} data-name={`${name}-${it.value}`} disabled={!!it.off} title={it.off} onClick={() => onPick(it.value)}>
+          {it.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** The way to every setting, on the Export page. */
+const MoreSettings = ({ onMore }: { onMore: () => void }) => (
+  <button className="x-link x-more" data-name="export-more" title="Every setting, on the Export page" onClick={onMore}>
+    <Icon name="tune" size={13} />
+    More settings
+  </button>
+);
+
+/** Where the files go, and the way to change it. Duet remembers it for this project. */
+function SavesTo({ dir, onPick }: { dir?: string; onPick: (dir: string) => void }) {
+  return (
+    <Line label="Saves to">
+      <span className="x-folder" title={dir ?? folderName()}>
+        {folderName(dir)}
+      </span>
+      <button className="x-link" data-name="export-folder" onClick={async () => {
+        const picked = await chooseFolder("Where this project's files go", dir);
+        if (picked) onPick(picked);
+      }}>
+        Change folder
+      </button>
+    </Line>
+  );
+}
+
+/**
+ * The foot of the menu. Nothing being made: Export now. This one being made: the button becomes its liquid bar,
+ * with the time left and how far it is. Another one being made: a short bar for that one, and Add to queue,
+ * which makes this one right after it. `onGo` puts this one in the line, first among those waiting.
+ */
+function Foot({ from, disabled, title, onGo }: { from: string; disabled?: boolean; title?: string; onGo: () => void }) {
+  const project = useStore((s) => s.project.name);
+  const jobs = useJobs();
+  const [, tick] = useState(0);
+  const mine = [...jobs].reverse().find((j) => j.from === from && j.project === project);
+  // a finished one shows Done for a moment, then the button comes back
+  const justDone = mine?.state === "done" && !!mine.ended && Date.now() - mine.ended < 2500;
+  useEffect(() => {
+    if (!justDone) return;
+    const t = setTimeout(() => tick((n) => n + 1), 2600);
+    return () => clearTimeout(t);
+  }, [justDone]);
+  const running = jobs.find((j) => j.state === "running");
+  if (mine && (mine.state === "running" || mine.state === "waiting" || justDone)) {
+    return <JobBar job={mine} name="export-progress" {...(justDone ? { done: 1, word: "Done" } : {})} />;
+  }
+  if (running)
+    return (
+      <>
+        <span className="x-busy">
+          <LiquidBar done={running.done} name="export-other">
+            <b className="liquid-name">{running.what}</b>
+            <b className="liquid-pct">{Math.round(running.done * 100)}%</b>
+          </LiquidBar>
+          <button className="x-add" data-name="export-add-queue" disabled={disabled} title={title} onClick={onGo}>
+            Add to queue
+          </button>
+        </span>
+        <span className="x-ahead">Add to queue makes this one right after.</span>
+      </>
+    );
+  return (
+    <button className="x-go" data-name="export-now" disabled={disabled} title={title} onClick={onGo}>
+      Export now
+    </button>
+  );
+}
+
+/** Video: the open scene, the way the last one was made: its resolution, frame rate, part, format and folder. */
+function VideoPart({ sceneId, setNote, close, busy }: { sceneId: string; setNote: (s: string) => void; close: () => void; busy: number }) {
   const doc = useStore((s) => currentDoc(s));
-  const sceneId = useStore((s) => s.clock.scene);
   const projectFile = useStore((s) => s.project.file);
   const projectName = useStore((s) => s.project.name);
-  const scene = sceneId ? doc.elements[sceneId] : undefined;
+  const [last, setLast] = useState(() => lastChoice(projectFile));
+  const scene = doc.elements[sceneId];
   if (!scene?.duration) return <div className="hint2">Open a scene first.</div>;
-  const last = lastChoice(projectFile);
-  const [w, h] = exportSize(scene, last.longSide);
-  const part = last.whole || !scene.workArea ? "whole scene" : "work area";
-  const quality = last.master ? "Full quality" : `${QUALITIES.find((q) => q.quality === last.quality)?.name ?? "Own"} quality`;
+  const change = (c: Partial<ExportChoice>) => {
+    const next = { ...last, ...c };
+    setLast(next);
+    rememberExport(projectFile, next);
+  };
+  const long = Math.max(scene.width, scene.height);
+  // a size as big as the scene or bigger is the scene's own: a video is never blown up
+  const longSide = last.longSide >= long ? 0 : last.longSide;
+  const [w, h] = exportSize(scene, longSide);
+  const whole = last.whole || !scene.workArea;
   return (
     <>
-      <span className="x-label">{scene.name}</span>
-      <div className="x-what-line" title={`${w} × ${h}, ${part}, into ${last.dir ? shortFolder(last.dir) : "Documents, Duet, Exports"}`}>
-        <span className="x-kind">{last.master ? "MOV" : "MP4"}</span>
-        <span>
-          {quality} · {last.mute ? "no sound" : "with sound"}
+      <Head doc={doc} id={scene.id} name={scene.name} size={sizeText(scene)} busy={busy} close={close} />
+      <Line label="Resolution">
+        <Seg
+          name="export-size"
+          value={longSide}
+          items={SIZES.map((z) => ({ value: z.longSide, label: z.longSide ? z.name : "Scene", off: z.longSide >= long ? "Bigger than the scene" : undefined }))}
+          onPick={(v) => change({ longSide: v })}
+        />
+        <span className="x-dim x-under">
+          {w} × {h}
         </span>
-      </div>
-      <button
-        className="pill primary wide x-go"
-        data-name="export-last"
-        title="Make it the way your last video was made"
-        onClick={() => {
+      </Line>
+      <Line label="Frame rate">
+        <FpsPick fps={last.fps} onChange={(fps) => change({ fps })} />
+      </Line>
+      <Line label="Part">
+        <Seg
+          name="export-part"
+          value={whole ? "whole" : "area"}
+          items={[
+            { value: "whole", label: "Whole scene" },
+            { value: "area", label: "Work area", off: scene.workArea ? undefined : "Mark a work area on the timeline first" },
+          ]}
+          onPick={(v) => change({ whole: v === "whole" })}
+        />
+      </Line>
+      <Line label="Format">
+        <span>
+          {last.master ? "ProRes MOV" : "MP4"}, {last.mute ? "no sound" : "with sound"}
+        </span>
+        <MoreSettings onMore={() => (close(), openExport("export", scene.id))} />
+      </Line>
+      <SavesTo dir={last.dir} onPick={(dir) => change({ dir })} />
+      <Foot
+        from={sceneFrom(scene.id)}
+        onGo={() => {
           const job = queueVideo(scene.id, last, { project: projectName }, doc);
           setNote("n" in job ? "" : job.error);
-          if ("n" in job) started();
+          if ("n" in job) putFirst([job.n]);
         }}
-      >
-        Export
-      </button>
-      <div className="hint2">Starts now and joins the queue.</div>
-      <button
-        className="x-row"
-        data-name="export-set-up"
-        onClick={() => {
-          close();
-          openExport("export", scene.id);
-        }}
-      >
-        Open Export panel <span>›</span>
-      </button>
+      />
     </>
   );
 }
 
-/** Design and Photo: the picked things, or every screen, as one file type the designer picks here, or more options on the full page. */
-function DesignPart({ photo, setNote, close, started }: { photo: boolean; setNote: (s: string) => void; close: () => void; started: () => void }) {
+/** Design and Photo: what is picked, or the whole board when nothing is, as one file type picked here, with its resolution, what it makes and the folder. */
+function DesignPart({ photo, setNote, close, busy }: { photo: boolean; setNote: (s: string) => void; close: () => void; busy: number }) {
   const selection = useStore((s) => s.selection);
   const doc = useStore((s) => currentDoc(s));
   const projectFile = useStore((s) => s.project.file);
   const projectName = useStore((s) => s.project.name);
   // starts as the first file type made last time; the rest stay remembered for the Export panel
   const [file, setFile] = useState<DesignFile>(() => lastDesign(photo)[0]);
-  // only what is picked: exporting every screen by surprise is a trap
-  const ids = pickedTargets(doc, selection);
-  const what = !ids.length ? "Select screens on the canvas" : ids.length === 1 ? doc.elements[ids[0]].name : `${ids.length} picked things`;
+  const [dir, setDir] = useState(() => lastChoice(projectFile).dir);
+  const picked = pickedTargets(doc, selection).length > 0;
+  const ids = exportTargets(doc, selection);
+  const first = doc.elements[ids[0]];
   const change = (c: Partial<DesignFile>) => {
     const next = { ...file, ...c };
     setFile(file.ending === standardEnding(file) ? { ...next, ending: standardEnding(next) } : next);
   };
+  const files = countFiles(doc, ids, [file]);
+  const sized = takesSize(file.kind);
+  const kinds: DesignKind[] = photo ? ["png", "jpg", "psd"] : ["png", "jpg", "svg", "pdf"];
+  // the size each file comes out at, when every one is the same
+  const sameSize = ids.every((i) => doc.elements[i].width === first.width && doc.elements[i].height === first.height);
+  const k = sized ? file.scale : 1;
+  const makes =
+    file.kind === "pdf"
+      ? `1 PDF · ${ids.length} ${ids.length === 1 ? "page" : "pages"}`
+      : `${files} ${file.kind === "psd" ? "Photoshop file" : KIND_NAMES[file.kind]}${files === 1 ? "" : "s"}${sameSize && file.kind !== "svg" ? ` · ${Math.round(first.width * k)} × ${Math.round(first.height * k)}` : ""}`;
   return (
     <>
-      <span className="x-label">{what}</span>
-      <span className="x-label">File type</span>
-      <div className="x-kind-pick">
-        <KindSelect value={file.kind} photo={photo} onChange={(kind) => change({ kind })} />
-      </div>
-      {takesSize(file.kind) && (
-        <>
-          <span className="x-label">Scale</span>
-          <div className="kind-quiet x-scale">
-            {[1, 2, 3, 4].map((k) => (
-              <button key={k} className={file.scale === k ? "on" : ""} data-name={`export-scale-${k}`} onClick={() => change({ scale: k })}>
-                {k}x
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <button
-        className="pill primary wide x-go"
-        data-name="export-last"
-        disabled={!ids.length}
-        title={ids.length ? `Make ${designFileName(file)} files` : "Select the screens to export first"}
-        onClick={() => {
-          const last = lastChoice(projectFile).dir;
-          const job = queueDesign(ids, file, { project: projectName }, last, doc);
+      <Head
+        doc={doc}
+        id={first.id}
+        more={ids.length - 1}
+        name={picked || ids.length === 1 ? first.name : "Whole board"}
+        size={picked || ids.length === 1 ? sizeText(first) : `${ids.length} screens · nothing picked`}
+        busy={busy}
+        close={close}
+      />
+      <Line label="File type">
+        <Seg name="export-kind" value={file.kind} items={kinds.map((kd) => ({ value: kd, label: KIND_NAMES[kd] }))} onPick={(kd) => change({ kind: kd })} />
+      </Line>
+      <Line label="Resolution">
+        <Seg
+          name="export-scale"
+          value={sized ? file.scale : 0}
+          items={[1, 2, 3, 4].map((n) => ({ value: n, label: `${n}x`, off: sized ? undefined : `${KIND_NAMES[file.kind]} files have no pixel size` }))}
+          onPick={(n) => change({ scale: n })}
+        />
+      </Line>
+      <Line label="Makes">
+        <b>{makes}</b>
+        <MoreSettings onMore={() => (close(), openExport("export"))} />
+      </Line>
+      <SavesTo dir={dir} onPick={setDir} />
+      <Foot
+        from={screensFrom(ids)}
+        title={`Make ${designFileName(file)} files`}
+        onGo={() => {
+          const job = queueDesign(ids, file, { project: projectName }, dir, doc);
           if (!("n" in job)) return setNote(job.error);
-          rememberDesign(projectFile, [file, ...lastDesign(photo).slice(1)], last);
+          putFirst([job.n]);
+          rememberDesign(projectFile, [file, ...lastDesign(photo).slice(1)], dir);
           setNote("");
-          started();
         }}
-      >
-        Export
-      </button>
-      <div className="hint2">Starts now and joins the queue.</div>
-      <button
-        className="x-row"
-        data-name="export-set-up"
-        onClick={() => {
-          close();
-          openExport("export");
-        }}
-      >
-        Open Export panel <span>›</span>
-      </button>
+      />
     </>
   );
 }

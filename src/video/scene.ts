@@ -396,6 +396,9 @@ export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
 /** The kind of file a choice makes, in a designer's words. */
 export const fileKindName = (choice: ExportChoice) => `${choice.master ? "ProRes MOV" : `MP4, ${QUALITIES.find((q) => q.quality === choice.quality)?.name ?? "own quality"}`}${choice.mute ? ", no sound" : ""}`;
 
+/** The mark a video job of this scene carries, so the Export menu can find it again. */
+export const sceneFrom = (sceneId: string) => `scene:${sceneId}`;
+
 /**
  * Put a video in the line of videos, for the designer or an AI alike. The design as it is now is the one
  * made, even if it changes while the video waits its turn: commands never change a document, so holding
@@ -406,7 +409,7 @@ export function queueVideo(sceneId: string, choice: ExportChoice, who: Pick<Job,
   if (!scene?.duration) return { error: "This frame has no length yet." };
   const seconds = scene.workArea && !choice.whole ? scene.workArea.end - scene.workArea.start : scene.duration;
   return addJob(
-    { what: scene.name, kind: fileKindName(choice), seconds, file: choice.to, ...who },
+    { what: scene.name, kind: fileKindName(choice), seconds, file: choice.to, from: sceneFrom(sceneId), ...who },
     async (progress) => {
       await preloadPictures(doc);
       return exportScene(sceneId, progress, choice, doc);

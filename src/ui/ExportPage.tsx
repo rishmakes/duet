@@ -7,13 +7,15 @@ import { currentDoc, dragCancel, dragCommit, dragPreview, useStore } from "../st
 import type { El } from "../document/types";
 import { QUALITIES, SIZES, exportSize, queueVideo } from "../video/scene";
 import type { ExportChoice } from "../video/scene";
-import { lastChoice, rememberExport, shortFolder } from "../video/exportPrefs";
+import { lastChoice, rememberExport } from "../video/exportPrefs";
+import { chooseFolder, folderName } from "./exportFolder";
 import type { ExportTab } from "../video/exportPrefs";
-import { open as openDialog } from "./dialog";
 import ExportPicture from "./ExportPicture";
 import DesignSetUp from "./ExportDesign";
 import { useLayout } from "./layout";
 import Icon from "./Icons";
+import FpsPick from "./FpsPick";
+import LiquidBar from "./LiquidBar";
 
 /**
  * Export, as its own page. Export: how a scene, or a design's screens, are made into files. Queue: every
@@ -42,9 +44,10 @@ const took = (j: Job) => {
   return s === 1 ? "made in 1 second" : s < 90 ? `made in ${s} seconds` : `made in ${Math.round(s / 60)} minutes`;
 };
 
-export function whereItIs(j: Job, first: boolean): string {
+function whereItIs(j: Job, first: boolean): string {
   if (j.planned) return "planned, starts when you press Start";
-  if (j.state === "running") return j.paused ? "paused" : `${Math.round(j.done * 100)}%, ${aboutTime(secondsLeft(j))} left`;
+  // how far and how long are on its liquid bar, just above
+  if (j.state === "running") return j.paused ? "paused" : "being made";
   return first ? "up next" : "waiting";
 }
 
@@ -139,11 +142,7 @@ function QueueTab() {
                   {j.what}
                   {j.kind ? ` · ${j.kind}` : ""}
                 </b>
-                {j.state === "running" && (
-                  <span className="export-bar">
-                    <span style={{ width: `${Math.round(j.done * 100)}%` }} />
-                  </span>
-                )}
+                {j.state === "running" && <JobBar job={j} name="export-row-progress" />}
                 <span className="export-who">
                   <i style={{ background: whoColor(j.by) }} />
                   {j.by ? `Asked by ${j.by}` : "You"} · {whereItIs(j, j === firstWaiting)}
@@ -214,11 +213,25 @@ interface FileRow {
   mute: boolean;
 }
 
-const clockText = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+/** A file being made, as Duet's one liquid bar: what is happening, the time left and how far. The Export menu and the queue both show it (#467). */
+export function JobBar({ job, name, done = job.done, word }: { job: Job; name: string; done?: number; word?: string }) {
+  const says = word ?? (job.state === "waiting" ? (job.planned ? "Planned" : "Waiting") : job.paused ? "Paused" : "Exporting");
+  return (
+    <LiquidBar done={done} name={name}>
+      <b>{says}</b>
+      {job.state === "running" && !job.paused && <span className="liquid-left">{clockText(secondsLeft(job))} left</span>}
+      <b className="liquid-pct">{Math.round(done * 100)}%</b>
+    </LiquidBar>
+  );
+}
+
+/** A time as minutes and seconds, like 1:05. */
+export function clockText(t: number): string {
+  const s = Math.max(0, Math.round(t));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 
 /** Good, Better, Best from left to right on the slider. */
-/** Common frame rates; anything else is typed in as Custom. */
-const FPS_CHOICES = [24, 25, 30, 60];
 const STEPS = [...QUALITIES].reverse();
 const stepOf = (quality: number) => Math.max(0, STEPS.findIndex((q) => q.quality === quality));
 
@@ -272,7 +285,6 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
   const [rows, setRows] = useState<FileRow[]>(() => [{ master: !!base.master, quality: base.quality, mute: !!base.mute }]);
   const [problem, setProblem] = useState("");
   const [look, setLook] = useState<number | null>(null);
-  const [customFps, setCustomFps] = useState(() => !FPS_CHOICES.includes(base.fps));
   if (!scene?.duration) return <p className="export-empty">Open a scene to export it.</p>;
 
   const part = base.whole || !scene.workArea ? { start: 0, end: scene.duration } : scene.workArea;
@@ -329,14 +341,14 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
       <div className="export-right">
         <span className="export-label">Save to</span>
         <div className="export-field">
-          <span title={base.dir ?? "Documents, Duet, Exports"}>{base.dir ? shortFolder(base.dir) : "Documents, Duet, Exports"}</span>
+          <span title={base.dir ?? folderName()}>{folderName(base.dir)}</span>
           <button
             className="pill"
             data-name="export-folder"
             title="Choose the folder this project's videos go into. Duet remembers it."
             onClick={async () => {
-              const dir = await openDialog({ directory: true, title: "Where this project's videos go", defaultPath: base.dir });
-              if (typeof dir === "string" && dir) setBase({ ...base, dir });
+              const dir = await chooseFolder("Where this project's videos go", base.dir);
+              if (dir) setBase({ ...base, dir });
             }}
           >
             Change
@@ -395,42 +407,10 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
               ))}
             </select>
           </label>
-          <label className="export-pick">
+          <div className="export-pick">
             <span className="export-label">Frame rate</span>
-            <span className="export-fps">
-              <select
-                data-name="export-fps"
-                value={customFps ? "custom" : base.fps}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setCustomFps(v === "custom");
-                  if (v !== "custom") setBase({ ...base, fps: Number(v) });
-                }}
-              >
-                {FPS_CHOICES.map((n) => (
-                  <option key={n} value={n}>
-                    {n} fps
-                  </option>
-                ))}
-                <option value="custom">Custom</option>
-              </select>
-              {customFps && (
-                <input
-                  data-name="export-fps-custom"
-                  type="number"
-                  min={1}
-                  max={120}
-                  step={1}
-                  defaultValue={base.fps}
-                  aria-label="Frames per second"
-                  onChange={(e) => {
-                    const n = Math.round(Number(e.target.value));
-                    if (n >= 1 && n <= 120) setBase({ ...base, fps: n });
-                  }}
-                />
-              )}
-            </span>
-          </label>
+            <FpsPick fps={base.fps} onChange={(fps) => setBase({ ...base, fps })} />
+          </div>
         </div>
 
         <div className="export-tiles">

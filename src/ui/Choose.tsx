@@ -28,7 +28,7 @@ export default function Choose<T extends string>({ value, groups, onChange, name
         <div className="choose-list" role="listbox">
           {groups.map((g) => (
             <div key={g.name} role="group" aria-label={g.name}>
-              <div className="choose-group">{g.name}</div>
+              {g.name && <div className="choose-group">{g.name}</div>}
               {g.options.map((o) => (
                 <button
                   type="button"

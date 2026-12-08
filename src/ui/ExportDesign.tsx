@@ -4,8 +4,8 @@ import { countFiles, queueDesign, standardEnding, takesSize } from "../project/d
 import type { DesignFile } from "../project/designExport";
 import { pickedTargets, screensByBoard } from "../project/exporter";
 import { currentDoc, select, useStore } from "../state/store";
-import { lastChoice, lastDesign, rememberDesign, shortFolder } from "../video/exportPrefs";
-import { open as openDialog } from "./dialog";
+import { lastChoice, lastDesign, rememberDesign } from "../video/exportPrefs";
+import { chooseFolder, folderName } from "./exportFolder";
 import ExportPicture from "./ExportPicture";
 import KindSelect from "./KindSelect";
 import { useLayout } from "./layout";
@@ -133,18 +133,14 @@ export default function DesignSetUp({ onQueued }: { onQueued: () => void }) {
       <div className="export-right">
         <span className="export-label">Save to</span>
         <div className="export-field">
-          <span title={dir ?? "Documents, Duet, Exports"}>{dir ? shortFolder(dir) : "Documents, Duet, Exports"}</span>
+          <span title={dir ?? folderName()}>{folderName(dir)}</span>
           <button
             className="pill"
             data-name="export-folder"
             title="Choose the folder this project's files go into. Duet remembers it."
             onClick={async () => {
-              const picked = await openDialog({
-                directory: true,
-                title: "Where this project's files go",
-                defaultPath: dir,
-              });
-              if (typeof picked === "string" && picked) setDir(picked);
+              const picked = await chooseFolder("Where this project's files go", dir);
+              if (picked) setDir(picked);
             }}
           >
             Change

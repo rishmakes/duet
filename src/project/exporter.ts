@@ -1,3 +1,4 @@
+import { sceneOf } from "../document/time";
 import { drawElement } from "../canvas/render";
 import { topLevelOnly, turnOf, turnedBox } from "../document/geometry";
 import type { Doc } from "../document/types";
@@ -14,6 +15,13 @@ export function exportTargets(doc: Doc, selection: string[]): string[] {
 
 /** Only what is picked on the canvas, each thing once (not things inside a picked frame). Nothing picked is nothing. */
 export const pickedTargets = (doc: Doc, selection: string[]): string[] => topLevelOnly(doc, selection.filter((i) => doc.elements[i]));
+
+/** The scene the menu makes a video of: one picked thing that plays, else the open scene in Video. Chosen by what is picked, not by the view (#467). */
+export function videoTarget(doc: Doc, selection: string[], openScene: string | null): string | null {
+  const picked = pickedTargets(doc, selection);
+  if (picked.length === 1 && sceneOf(doc, picked[0])?.id === picked[0]) return picked[0];
+  return openScene && sceneOf(doc, openScene)?.id === openScene ? openScene : null;
+}
 
 /** The screens on every board, board by board, the open one with its own things. A file with one canvas is one group with no name. */
 export function screensByBoard(doc: Doc): { id: string; name: string; open: boolean; screens: string[] }[] {

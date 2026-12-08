@@ -52,6 +52,9 @@ export function plannedFiles(doc: Doc, ids: string[], f: DesignFile, dir: string
   return use.map((id, k) => ({ ids: [id], path: `${dir}/${names[k]}${ending}.${f.kind}` }));
 }
 
+/** The mark a job of these screens carries, so the Export menu can find it again. */
+export const screensFrom = (ids: string[]) => `screens:${ids.join(",")}`;
+
 /** How many files the kinds make from these screens. */
 export const countFiles = (doc: Doc, ids: string[], files: DesignFile[]) => files.reduce((n, f) => n + plannedFiles(doc, ids, f, "", "").length, 0);
 
@@ -77,7 +80,7 @@ export function queueDesign(ids: string[], f: DesignFile, who: Pick<Job, "projec
   let held = false;
   let stop = false;
   return addJob(
-    { what: ids.length === 1 ? doc.elements[ids[0]].name : `${ids.length} screens`, kind: designFileName(f), seconds: 0, ...who },
+    { what: ids.length === 1 ? doc.elements[ids[0]].name : `${ids.length} screens`, kind: designFileName(f), seconds: 0, from: screensFrom(ids), ...who },
     async (progress) => {
       const folder = dir || (await exportsDir());
       await invoke("make_dir", { path: folder });

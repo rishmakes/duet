@@ -17,6 +17,8 @@ export interface Job {
   kind?: string;
   /** The project it comes from. */
   project: string;
+  /** What in the design it is made from, like a scene or some screens, so the Export menu knows its own. */
+  from?: string;
   /** The AI that asked. */
   by?: string;
   /** The file it makes, once known. */
@@ -118,7 +120,7 @@ export function startPlanned(ns?: number[]) {
 /** The next one to be made: the first waiting one that is not planned. */
 const nextUp = () => jobs.find((j) => j.state === "waiting" && !j.planned);
 
-export function addJob(info: Pick<Job, "what" | "kind" | "project" | "by" | "file" | "seconds">, run: (progress: (done: number) => void) => Promise<string | null>, control?: JobControl): Job | { error: string } {
+export function addJob(info: Pick<Job, "what" | "kind" | "project" | "by" | "file" | "seconds" | "from">, run: (progress: (done: number) => void) => Promise<string | null>, control?: JobControl): Job | { error: string } {
   const waiting = jobs.filter((j) => j.state === "waiting").length;
   if (waiting >= MOST_WAITING) return { error: `${waiting} exports are already waiting. Wait for some to finish (ask with jobs), then try again.` };
   // planning only while the line is still: added to a line that is going, it follows that line, made in its turn, or waiting with it while paused
