@@ -548,6 +548,14 @@ describe("SVG export", () => {
     expect(svg).not.toContain("<Jerry>");
   });
 
+  it("draws an outline with no fill instead of failing (#476)", () => {
+    const d = sample();
+    const bar = { ...d.elements.b, fill: null, stroke: "#ffffff", strokeWidth: 6 } as unknown as typeof d.elements.b;
+    const svg = toSvg({ ...d, elements: { ...d.elements, b: bar } }, "f");
+    expect(svg).toContain('fill="none"');
+    expect(svg).toContain('stroke="#ffffff"');
+  });
+
   it("is well formed", () => {
     const svg = toSvg(sample(), "f");
     expect(svg.startsWith("<svg")).toBe(true);

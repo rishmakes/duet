@@ -18,7 +18,9 @@ function colour(c: string): { color: string; opacity: number } {
 }
 
 /** A colour as an SVG attribute, with its see-through part written separately so older vector tools keep it. */
-function paint(kind: "fill" | "stroke", c: string): string {
+function paint(kind: "fill" | "stroke", c: string | null | undefined): string {
+  // an outline with no fill, as an AI may draw one: nothing painted inside
+  if (!c) return `${kind}="none"`;
   const { color, opacity } = colour(c);
   return `${kind}="${esc(color)}"${opacity < 1 ? ` ${kind}-opacity="${num(opacity)}"` : ""}`;
 }
