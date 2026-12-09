@@ -12,7 +12,7 @@ import { chooseFolder, folderName } from "./exportFolder";
 import type { ExportTab } from "../video/exportPrefs";
 import ExportPicture from "./ExportPicture";
 import DesignSetUp from "./ExportDesign";
-import { videoTarget } from "../project/exporter";
+import { pickedTargets, videoTarget } from "../project/exporter";
 import Icon from "./Icons";
 import FpsPick from "./FpsPick";
 import LiquidBar from "./LiquidBar";
@@ -455,6 +455,7 @@ export default function ExportPage({ onClose, tab: startTab, sceneId }: { onClos
   // a video when what is picked is a scene or in one, like the Export menu; only what is picked counts (#494)
   const picked = useStore((s) => videoTarget(currentDoc(s), s.selection));
   const scene = sceneId ?? picked;
+  const anyPicked = useStore((s) => pickedTargets(currentDoc(s), s.selection).length > 0);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -477,7 +478,7 @@ export default function ExportPage({ onClose, tab: startTab, sceneId }: { onClos
           <Icon name="close" size={16} />
         </button>
       </div>
-      {tab === "queue" ? <QueueTab /> : scene ? <SetUpTab key={scene} sceneId={scene} onQueued={() => setTab("queue")} /> : <DesignSetUp onQueued={() => setTab("queue")} />}
+      {tab === "queue" ? <QueueTab /> : scene ? <SetUpTab key={scene} sceneId={scene} onQueued={() => setTab("queue")} /> : anyPicked ? <DesignSetUp onQueued={() => setTab("queue")} /> : <div className="empty pad" data-name="export-nothing">Nothing is picked. Pick a scene, a clip or a frame to export it.</div>}
     </section>
   );
 }

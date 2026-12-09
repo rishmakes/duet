@@ -33,6 +33,8 @@ export default function ExportMenu({ pageOpen, onBack }: { pageOpen: boolean; on
   // something to make: a scene, or a screen or a picked thing
   const anything = useStore((s) => exportTargets(currentDoc(s), s.selection).length > 0);
   const canMake = !!sceneId || anything;
+  // nothing picked: nothing to export, whatever view or scene is open (#494)
+  const picked = useStore((s) => pickedTargets(currentDoc(s), s.selection).length > 0);
   const close = () => setOpen(false);
   const toggle = () => {
     setNote("");
@@ -57,7 +59,18 @@ export default function ExportMenu({ pageOpen, onBack }: { pageOpen: boolean; on
       </button>
       {open && canMake && (
         <div className="zmenu export" data-name="export-dropdown">
-          {sceneId ? <VideoPart sceneId={sceneId} setNote={setNote} close={close} busy={busy} /> : <DesignPart photo={mode === "photo"} setNote={setNote} close={close} busy={busy} />}
+          {sceneId ? (
+            <VideoPart sceneId={sceneId} setNote={setNote} close={close} busy={busy} />
+          ) : picked ? (
+            <DesignPart photo={mode === "photo"} setNote={setNote} close={close} busy={busy} />
+          ) : (
+            <div className="x-nothing" data-name="export-nothing">
+              <span>Nothing is picked. Pick a scene, a clip or a frame to export it.</span>
+              <button className="x-queue" data-name="export-open-queue" onClick={() => (close(), openExport("queue"))}>
+                Queue{busy > 0 ? ` (${busy})` : ""}
+              </button>
+            </div>
+          )}
           {note && <div className="hint2">{note}</div>}
         </div>
       )}
@@ -175,18 +188,13 @@ function Foot({ from, locked, disabled, title, onGo }: { from: string; locked?: 
   }, [done]);
   if (locked)
     return (
-      <>
+      // its liquid bar takes the place of Export now; Add to queue beside it makes another one right after
+      <span className="x-busy">
         <JobBar job={locked} name="export-progress" />
-        <span className="x-busy">
-          <button className="x-go" data-name="export-now" disabled title="Exporting this now">
-            Export now
-          </button>
-          <button className="x-add" data-name="export-add-queue" title="Add to queue makes this one right after." onClick={onGo}>
-            Add to queue
-          </button>
-        </span>
-        <span className="x-ahead">Exporting this now</span>
-      </>
+        <button className="x-add" data-name="export-add-queue" title="Add to queue makes this one again right after." onClick={onGo}>
+          Add to queue
+        </button>
+      </span>
     );
   if (done) return <JobBar job={done} name="export-progress" done={1} word="Done" />;
   if (running)

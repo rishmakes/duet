@@ -2410,6 +2410,19 @@ option {
   opacity: 0.4;
   cursor: default;
 }
+/* nothing picked: a short line saying what to pick, and the way to the queue (#494) */
+.zmenu.export .x-nothing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.zmenu.export .x-nothing .x-queue {
+  flex: none;
+}
 .zmenu.export .x-ahead {
   display: block;
   margin-top: 6px;
