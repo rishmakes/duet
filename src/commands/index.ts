@@ -5,7 +5,7 @@ import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstan
 import { orderByPosition, relayout } from "../document/layout";
 import { CUT_MOVES, MOVING, playsFile } from "../document/types";
 import { soundChanged } from "../document/sound";
-import { CONTROL_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, cleanControls, clipBefore, usualSeconds } from "../document/moves";
+import { CONTROL_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, canCut, cleanControls, clipBefore, usualSeconds } from "../document/moves";
 import type { ControlsAsked } from "../document/moves";
 import type { Blend, Comment, CommentMark, CutMoveKind, Doc, El, ElementType, Key, Layout, Moving, ShapeKey, TextStyle, Transcript } from "../document/types";
 import { fixWords, withWords, wordsOfEdit } from "../document/words";
@@ -3193,7 +3193,7 @@ const setTransition: CommandDef<SetTransitionArgs> = {
     for (const id of a.ids) {
       const el = next.elements[id];
       const scene = sceneOf(next, id);
-      if (!el || !scene || el.type !== "video") continue;
+      if (!el || !scene || !canCut(el)) continue;
       if (a.kind === "cut") {
         if (!el.cutIn) continue;
         delete el.cutIn;

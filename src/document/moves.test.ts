@@ -819,4 +819,44 @@ describe("transition controls (#446)", () => {
     expect(lens({ strength: 0 }).warp).toBeCloseTo(0);
     expect(lens({ strength: 0 }).scale).toBeCloseTo(lens({}).scale);
   });
+
+  it("pictures on a track take transitions between two pictures and with a video clip (#493)", () => {
+    let d = emptyDoc();
+    d = runCommand(d, "create_element", { id: "s", type: "frame", x: 0, y: 0, width: 100, height: 100 });
+    d = runCommand(d, "create_element", { id: "p1", type: "image", parentId: "s", x: 0, y: 0, width: 100, height: 100, props: { src: "one.png" } });
+    d = runCommand(d, "create_element", { id: "p2", type: "image", parentId: "s", x: 0, y: 0, width: 100, height: 100, props: { src: "two.png" } });
+    d = runCommand(d, "create_element", { id: "v", type: "video", parentId: "s", x: 0, y: 0, width: 100, height: 100, props: { src: "v.mp4" } });
+    d = runCommand(d, "create_element", { id: "p3", type: "image", parentId: "s", x: 0, y: 0, width: 100, height: 100, props: { src: "other.png" } });
+    const el = structuredClone(d.elements);
+    el.s.duration = 12;
+    Object.assign(el.p1, { start: 0, end: 4 });
+    Object.assign(el.p2, { start: 4, end: 8 });
+    Object.assign(el.v, { start: 8, end: 12, clipFrom: 0 });
+    Object.assign(el.p3, { start: 4, end: 8, track: "other" });
+    d = { ...d, elements: el };
+
+    expect(seamsIn(d, d.elements.s).map((s) => [s.a.id, s.b.id, s.at])).toEqual([
+      ["p1", "p2", 4],
+      ["p2", "v", 8],
+    ]);
+
+    d = runCommand(d, "set_transition", { ids: ["p2", "v", "p3"], kind: "dissolve", seconds: 1 });
+    expect(d.elements.p2.cutIn).toEqual({ kind: "dissolve", seconds: 1 });
+    expect(d.elements.v.cutIn).toEqual({ kind: "dissolve", seconds: 1 });
+    expect(d.elements.p3.cutIn).toBeUndefined();
+
+    // frame at the cut between two pictures mixes both
+    const mid = at(d, 4);
+    expect(mid.elements.s.childIds).toEqual(["p1", "p2", "p3"]);
+    expect(mid.elements.p1.opacity).toBe(1);
+    expect(mid.elements.p2.opacity).toBeCloseTo(0.5);
+
+    // still pictures never warn of missing footage, whereas an un-trimmed video after a picture still does
+    expect(holdsStill(d, d.elements.p2, d.elements.s, () => 0)).toBe(false);
+    expect(holdsStill(d, d.elements.v, d.elements.s, () => 20)).toBe(true);
+
+    // saving and reopening keeps cutIn on an image
+    const saved = parseDoc(serializeDoc(d));
+    expect(saved.elements.p2.cutIn).toEqual({ kind: "dissolve", seconds: 1 });
+  });
 });

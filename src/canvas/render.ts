@@ -19,6 +19,7 @@ import { RULER, rulerTicks } from "./guides";
 import { getLayout } from "../ui/layout";
 import { FONT_STACK, faceFor, fontCss, layoutText, lineStep, lineWidth, lineWidths, measureText } from "./text";
 import type { TextFace } from "./text";
+import { canCut } from "../document/moves";
 import { hiddenHere } from "../document/tracks";
 import { convertLuminanceToAlpha } from "./layerMask";
 
@@ -238,7 +239,7 @@ function layPicture(ctx: CanvasRenderingContext2D, pic: Picture, el: El, x: numb
     const scale = Math.max(el.width / pw, el.height / ph);
     const w = pw * scale;
     const h = ph * scale;
-    ctx.drawImage(coloured(pic, el, isLivePicture(el.id) ? null : paintKey(el)), x + (el.width - w) / 2, y + (el.height - h) / 2, w, h);
+    paintFrame(ctx, coloured(pic, el, isLivePicture(el.id) ? null : paintKey(el)), el, x, y, w, h);
   } finally {
     ctx.restore();
   }
@@ -257,8 +258,8 @@ function drawImage(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) 
     ctx.fill();
   } else {
     try {
-      // while a stroke is being painted its shadow waits, so a new cut sheet is not made every frame
-      if (!el.shadow || isLivePicture(el.id)) {
+      // while a stroke is being painted or a transition moves the picture, draw live instead of caching a static sheet
+      if (!el.shadow || isLivePicture(el.id) || el.camera || el.reveal) {
         layPicture(ctx, pic, el, x, y);
       } else {
         // A shadow cannot be cast through a cut-out, so the picture is cut to shape on a spare sheet
@@ -292,6 +293,7 @@ function drawImage(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) 
       logError("draw picture", e);
     }
   }
+  paintWash(ctx, el, x, y);
   if (el.stroke && el.strokeWidth > 0) {
     roundedPath(ctx, x, y, el.width, el.height, el.radius);
     ctx.strokeStyle = el.stroke;
@@ -368,6 +370,52 @@ function movedFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el:
   return plain;
 }
 
+/** Draw a fitted picture or clip frame, applying any cut camera move or reveal and copying blended video via a sheet. */
+function paintFrame(ctx: CanvasRenderingContext2D, frame: CanvasImageSource, el: El, x: number, y: number, w: number, h: number) {
+  // a camera move at a cut moves the picture inside the box, so it comes already fitted to the box
+  const zoomed = el.camera || el.reveal ? movedFrame(ctx, frame, el, w, h) : null;
+  const [px, py, pw2, ph2] = zoomed ? [0, 0, el.width, el.height] : [(el.width - w) / 2, (el.height - h) / 2, w, h];
+  if (ctx.globalCompositeOperation === "source-over" || el.type !== "video") {
+    ctx.drawImage(zoomed ?? frame, x + px, y + py, pw2, ph2);
+    return;
+  }
+  // the web view ignores a blend when a video's picture is drawn straight in, so the picture is copied to a canvas first
+  const sheet = sizedSheet((blendSheet ??= document.createElement("canvas")), Math.ceil(el.width), Math.ceil(el.height));
+  const bctx = sheet.getContext("2d");
+  if (!bctx) return;
+  bctx.clearRect(0, 0, sheet.width, sheet.height);
+  bctx.drawImage(zoomed ?? frame, px, py, pw2, ph2);
+  ctx.drawImage(sheet, x, y, el.width, el.height);
+}
+
+/** Cover a picture or clip with its transition colour wash (dip or light-sweep), clipped to its corners. */
+function paintWash(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
+  if (!el.wash || el.wash.amount <= 0) return;
+  const { amount, color, band } = el.wash;
+  ctx.save();
+  roundedPath(ctx, x, y, el.width, el.height, el.radius);
+  ctx.clip();
+  ctx.globalAlpha *= Math.min(1, amount);
+  ctx.globalCompositeOperation = "source-over";
+  if (band) {
+    // a soft band crossing toward its angle: the colour in its middle, fading to nothing at each side. 0 along
+    // its way is where it first touches the box, 1 where it leaves it
+    const a = (band.angle * Math.PI) / 180;
+    const [dx, dy] = [Math.cos(a), Math.sin(a)];
+    const reach = (Math.abs(dx) * el.width + Math.abs(dy) * el.height) / 2;
+    const along = (u: number) => [x + el.width / 2 + dx * reach * (2 * u - 1), y + el.height / 2 + dy * reach * (2 * u - 1)] as const;
+    const g = ctx.createLinearGradient(...along(band.at - band.width), ...along(band.at + band.width));
+    // the same colour, see-through, so the fade does not pass through grey (a wash colour is always #rrggbb)
+    const clear = `${color}00`;
+    g.addColorStop(0, clear);
+    g.addColorStop(0.5, color);
+    g.addColorStop(1, clear);
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = color;
+  ctx.fillRect(x, y, el.width, el.height);
+  ctx.restore();
+}
+
 /** A video clip, at the moment its player is on. It fills its box and what does not fit is cut off. */
 
 function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
@@ -387,51 +435,19 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
   if (pic && pw && ph) {
     try {
       const k = Math.max(el.width / pw, el.height / ph);
-      const w = pw * k;
-      const h = ph * k;
-      const frame = coloured(pic, el, null);
-      // a camera move at a cut moves the picture inside the box, so it comes already fitted to the box
-      const zoomed = el.camera || el.reveal ? movedFrame(ctx, frame, el, w, h) : null;
-      const [px, py, pw2, ph2] = zoomed ? [0, 0, el.width, el.height] : [(el.width - w) / 2, (el.height - h) / 2, w, h];
-      if (ctx.globalCompositeOperation === "source-over") {
-        ctx.drawImage(zoomed ?? frame, x + px, y + py, pw2, ph2);
-      } else {
-        // the web view ignores a blend when a video's picture is drawn straight in, so the picture is copied to a canvas first
-        const sheet = sizedSheet((blendSheet ??= document.createElement("canvas")), Math.ceil(el.width), Math.ceil(el.height));
-        const bctx = sheet.getContext("2d");
-        if (bctx) {
-          bctx.clearRect(0, 0, sheet.width, sheet.height);
-          bctx.drawImage(zoomed ?? frame, px, py, pw2, ph2);
-          ctx.drawImage(sheet, x, y, el.width, el.height);
-        }
-      }
+      paintFrame(ctx, coloured(pic, el, null), el, x, y, pw * k, ph * k);
     } catch (e) {
       logError("draw clip", e);
     }
   }
-  // a dip to a colour at a cut covers the clip with that colour
-  if (el.wash && el.wash.amount > 0) {
-    const { amount, color, band } = el.wash;
-    ctx.globalAlpha *= Math.min(1, amount);
-    ctx.globalCompositeOperation = "source-over";
-    if (band) {
-      // a soft band crossing toward its angle: the colour in its middle, fading to nothing at each side. 0 along
-      // its way is where it first touches the box, 1 where it leaves it
-      const a = (band.angle * Math.PI) / 180;
-      const [dx, dy] = [Math.cos(a), Math.sin(a)];
-      const reach = (Math.abs(dx) * el.width + Math.abs(dy) * el.height) / 2;
-      const along = (u: number) => [x + el.width / 2 + dx * reach * (2 * u - 1), y + el.height / 2 + dy * reach * (2 * u - 1)] as const;
-      const g = ctx.createLinearGradient(...along(band.at - band.width), ...along(band.at + band.width));
-      // the same colour, see-through, so the fade does not pass through grey (a wash colour is always #rrggbb)
-      const clear = `${color}00`;
-      g.addColorStop(0, clear);
-      g.addColorStop(0.5, color);
-      g.addColorStop(1, clear);
-      ctx.fillStyle = g;
-    } else ctx.fillStyle = color;
-    ctx.fillRect(x, y, el.width, el.height);
-  }
+  paintWash(ctx, el, x, y);
   ctx.restore();
+}
+
+/** Draw a picture or a video clip directly, without its mix. */
+function drawCutItem(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
+  if (el.type === "image") drawImage(ctx, el, x, y);
+  else drawClip(ctx, el, x, y);
 }
 
 /**
@@ -443,7 +459,7 @@ function drawClip(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
 function drawMix(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: number, y: number) {
   const mix = el.mix!;
   const back = doc.elements[mix.with];
-  if (!back || hiddenHere(doc, back)) return drawClip(ctx, el, x, y);
+  if (!back || hiddenHere(doc, back)) return drawCutItem(ctx, el, x, y);
   const bx = x - el.x + back.x;
   const by = y - el.y + back.y;
   if (mix.light && drawInLight(ctx, el, x, y, back, bx, by)) return;
@@ -456,9 +472,9 @@ function drawMix(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: number, y: 
   }
   ctx.globalCompositeOperation = "lighter";
   ctx.globalAlpha = alpha * mix.other;
-  drawClip(ctx, back, bx, by);
+  drawCutItem(ctx, back, bx, by);
   ctx.globalAlpha = alpha * mix.own;
-  drawClip(ctx, el, x, y);
+  drawCutItem(ctx, el, x, y);
   ctx.restore();
 }
 
@@ -487,7 +503,7 @@ function drawInLight(ctx: CanvasRenderingContext2D, el: El, x: number, y: number
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
     g.setTransform(sx, 0, 0, sy, -ux * sx, -uy * sy);
-    drawClip(g, c, cx, cy);
+    drawCutItem(g, c, cx, cy);
   }
   const mixed = mixInLight(sheets[0], sheets[1], mix.other, mix.own);
   if (!mixed) return false;
@@ -876,14 +892,9 @@ function drawElementBody(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: num
     return;
   }
 
-  if (el.type === "image") {
-    drawImage(ctx, el, x, y);
-    return;
-  }
-
-  if (el.type === "video") {
+  if (canCut(el)) {
     if (el.mix) drawMix(ctx, doc, el, x, y);
-    else drawClip(ctx, el, x, y);
+    else drawCutItem(ctx, el, x, y);
     return;
   }
 

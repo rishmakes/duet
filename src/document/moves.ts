@@ -268,9 +268,12 @@ function editRows(doc: Doc, parent: El): Map<string, number> | null {
   return rows;
 }
 
+/** Things that can sit on either side of a cut with a transition. */
+export const canCut = (el: { type: string }) => el.type === "video" || el.type === "image";
+
 /** The clip that ends where this one starts, on the same track as Edit shows it: the other side of its cut. */
 export function clipBefore(doc: Doc, el: El, scene: El): El | null {
-  if (el.type !== "video" || !el.parentId) return null;
+  if (!canCut(el) || !el.parentId) return null;
   const parent = doc.elements[el.parentId];
   if (!parent) return null;
   const rows = editRows(doc, parent);
@@ -280,7 +283,7 @@ export function clipBefore(doc: Doc, el: El, scene: El): El | null {
   let gap = TOUCH;
   for (const id of parent.childIds) {
     const o = doc.elements[id];
-    if (!o || o.id === el.id || o.type !== "video" || !sameTrack(o)) continue;
+    if (!o || o.id === el.id || !canCut(o) || !sameTrack(o)) continue;
     const s = spanOf(o, scene);
     if (s.start >= at) continue;
     const d = Math.abs(s.end - at);
@@ -406,7 +409,7 @@ function planOf(doc: Doc, scene: El): Map<string, Shown> {
 
 /** The time a thing shows in its frame: its own span, widened where a transition shows it past its ends. */
 export function shownSpanOf(doc: Doc, el: El, scene: El): { start: number; end: number } {
-  const s = el.type === "video" ? planOf(doc, scene).get(el.id) : undefined;
+  const s = canCut(el) ? planOf(doc, scene).get(el.id) : undefined;
   return s ? { start: s.start, end: s.end } : spanOf(el, scene);
 }
 
@@ -785,7 +788,7 @@ export function cutLookAt(
   scene: El,
   t: number,
 ): { show: number; wash?: Wash; mix?: NonNullable<El["mix"]>; camera?: NonNullable<El["camera"]>; reveal?: NonNullable<El["reveal"]>; lift?: number } | null {
-  if (el.type !== "video") return null;
+  if (!canCut(el)) return null;
   const s = planOf(doc, scene).get(el.id);
   if (!s) return null;
   let show = 1;
@@ -858,7 +861,7 @@ export function holdsStill(doc: Doc, after: El, scene: El, fileLength: (src: str
   if (!before || !after.cutIn || !showsBoth(after.cutIn.kind)) return false;
   const half = moveLength(after.cutIn, before, after, scene) / 2;
   const a = spanOf(before, scene);
-  const afterA = (fileLength(before.src) - fileTimeAt(before, a.start, a.end)) / (before.speed || 1);
-  const beforeB = after.clipFrom / (after.speed || 1);
+  const afterA = before.type === "video" ? (fileLength(before.src) - fileTimeAt(before, a.start, a.end)) / (before.speed || 1) : Infinity;
+  const beforeB = after.type === "video" ? after.clipFrom / (after.speed || 1) : Infinity;
   return afterA < half - 0.01 || beforeB < half - 0.01;
 }
