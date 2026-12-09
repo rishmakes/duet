@@ -16,11 +16,15 @@ export function exportTargets(doc: Doc, selection: string[]): string[] {
 /** Only what is picked on the canvas, each thing once (not things inside a picked frame). Nothing picked is nothing. */
 export const pickedTargets = (doc: Doc, selection: string[]): string[] => topLevelOnly(doc, selection.filter((i) => doc.elements[i]));
 
-/** The scene the menu makes a video of: one picked thing that plays, else the open scene in Video. Chosen by what is picked, not by the view (#467). */
-export function videoTarget(doc: Doc, selection: string[], openScene: string | null): string | null {
-  const picked = pickedTargets(doc, selection);
-  if (picked.length === 1 && sceneOf(doc, picked[0])?.id === picked[0]) return picked[0];
-  return openScene && sceneOf(doc, openScene)?.id === openScene ? openScene : null;
+/**
+ * The scene the menu makes a video of: the scene everything picked belongs to (the scene itself or things in it).
+ * Only what is picked counts, never the view or the open scene: nothing picked is nothing to export (#494, Rish:
+ * "based on selection").
+ */
+export function videoTarget(doc: Doc, selection: string[]): string | null {
+  const scenes = new Set(pickedTargets(doc, selection).map((id) => sceneOf(doc, id)?.id ?? ""));
+  const [only] = [...scenes];
+  return scenes.size === 1 && only ? only : null;
 }
 
 /** The screens on every board, board by board, the open one with its own things. A file with one canvas is one group with no name. */

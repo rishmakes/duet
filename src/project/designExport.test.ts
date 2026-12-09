@@ -70,15 +70,14 @@ describe("screensByBoard and pickedTargets", () => {
     const d = screens();
     const withScene = { ...d, elements: { ...d.elements, b: { ...d.elements.b, duration: 5 } } };
     // in Design, picking the scene gives the video rows, not the design rows
-    expect(videoTarget(withScene, ["b"], null)).toBe("b");
-    expect(videoTarget(withScene, ["a"], null)).toBeNull();
+    expect(videoTarget(withScene, ["b"])).toBe("b");
+    expect(videoTarget(withScene, ["a"])).toBeNull();
     // two picked: design files of both
-    expect(videoTarget(withScene, ["a", "b"], null)).toBeNull();
-    // in Video with nothing picked: the open scene
-    expect(videoTarget(withScene, [], "b")).toBe("b");
-    expect(videoTarget(d, [], "b")).toBeNull();
-    // a picked clip inside a scene is not a scene: Video keeps the open scene
+    expect(videoTarget(withScene, ["a", "b"])).toBeNull();
+    // nothing picked is nothing, even with a scene open (#494)
+    expect(videoTarget(withScene, [])).toBeNull();
+    // a picked clip inside a scene makes that scene's video
     const withClip = { ...withScene, elements: { ...withScene.elements, c: { ...withScene.elements.a, id: "c", parentId: "b", duration: 3 } } };
-    expect(videoTarget(withClip, ["c"], "b")).toBe("b");
+    expect(videoTarget(withClip, ["c"])).toBe("b");
   });
 });

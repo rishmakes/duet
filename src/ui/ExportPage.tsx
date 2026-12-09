@@ -12,7 +12,7 @@ import { chooseFolder, folderName } from "./exportFolder";
 import type { ExportTab } from "../video/exportPrefs";
 import ExportPicture from "./ExportPicture";
 import DesignSetUp from "./ExportDesign";
-import { useLayout } from "./layout";
+import { videoTarget } from "../project/exporter";
 import Icon from "./Icons";
 import FpsPick from "./FpsPick";
 import LiquidBar from "./LiquidBar";
@@ -275,12 +275,11 @@ function PartStrip({ scene, part, disabled, onDragged, onLook }: { scene: El; pa
   );
 }
 
-function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => void }) {
+function SetUpTab({ sceneId, onQueued }: { sceneId: string; onQueued: () => void }) {
   const doc = useStore((s) => currentDoc(s));
   const projectFile = useStore((s) => s.project.file);
   const projectName = useStore((s) => s.project.name);
-  const openScene = useStore((s) => s.clock.scene);
-  const scene = doc.elements[sceneId ?? openScene ?? ""];
+  const scene = doc.elements[sceneId];
   const jobs = useJobs();
   const [base, setBase] = useState<ExportChoice>(() => lastChoice(projectFile));
   const [rows, setRows] = useState<FileRow[]>(() => [{ master: !!base.master, quality: base.quality, mute: !!base.mute }]);
@@ -453,7 +452,9 @@ export default function ExportPage({ onClose, tab: startTab, sceneId }: { onClos
   const [tab, setTab] = useState<ExportTab>(startTab);
   useEffect(() => setTab(startTab), [startTab, sceneId]);
   const busy = useJobs().filter((j) => j.state === "running" || j.state === "waiting").length;
-  const video = useLayout((d) => d.mode) === "motion";
+  // a video when what is picked is a scene or in one, like the Export menu; only what is picked counts (#494)
+  const picked = useStore((s) => videoTarget(currentDoc(s), s.selection));
+  const scene = sceneId ?? picked;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -476,7 +477,7 @@ export default function ExportPage({ onClose, tab: startTab, sceneId }: { onClos
           <Icon name="close" size={16} />
         </button>
       </div>
-      {tab === "queue" ? <QueueTab /> : video ? <SetUpTab key={sceneId} sceneId={sceneId} onQueued={() => setTab("queue")} /> : <DesignSetUp onQueued={() => setTab("queue")} />}
+      {tab === "queue" ? <QueueTab /> : scene ? <SetUpTab key={scene} sceneId={scene} onQueued={() => setTab("queue")} /> : <DesignSetUp onQueued={() => setTab("queue")} />}
     </section>
   );
 }
