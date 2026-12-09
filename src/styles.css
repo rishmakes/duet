@@ -2447,6 +2447,8 @@ option {
   top: 0;
   bottom: 0;
   left: 0;
+  /* never narrower than the bar is tall: the liquid starts as a round cap, the glow the same size */
+  min-width: 32px;
   border-radius: 999px;
   box-shadow: 0 0 11px #9b5cff66;
   pointer-events: none;
@@ -2460,24 +2462,33 @@ option {
   /* WebKit lets the moving edge slip past a rounded overflow clip; a clip path holds it in */
   clip-path: inset(0 round 999px);
 }
-/* the liquid: deep violet at the start, light at its edge; it stops 3px short and the edge curve finishes it */
-.liquid-fill {
+/* the liquid's body: as wide as the amount made, never narrower than the bar is tall, so it starts as a round cap */
+.liquid-body {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  background: linear-gradient(90deg, #4a30c4, #b25fe8);
-  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  min-width: 32px;
+  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease;
 }
-/* the edge: a soft S-curve in the fill's last colour, reshaped each frame by LiquidBar */
+/* the liquid: deep violet at the start, light at its edge; it stops 3px short and the edge curve finishes it */
+.liquid-fill {
+  position: absolute;
+  inset: 0 3px 0 0;
+  background: linear-gradient(90deg, #4a30c4, #b25fe8);
+}
+.liquid-fill.full {
+  right: 0;
+}
+/* the edge: a soft S-curve in the fill's last colour on the body's right side, reshaped each frame by LiquidBar */
 .liquid-edge {
   position: absolute;
   top: 0;
+  left: 100%;
   width: 14px;
   height: 100%;
   margin-left: -7px;
   color: #b25fe8;
-  transition: left 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .liquid-words {
   position: relative;

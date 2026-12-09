@@ -37,32 +37,29 @@ function useSway(path: React.RefObject<SVGPathElement | null>, on: boolean) {
  * its edge sways like liquid; at the end the edge is gone and the pill is full. What it says sits on top, given
  * as children, drawn white wherever the liquid is under it.
  */
-/** How tall the bar is (styles.css .liquid): the liquid is never narrower than this once it has started. */
-const CAP = 32;
-
 export default function LiquidBar({ done, name, children }: { done: number; name: string; children: React.ReactNode }) {
   const p = Math.max(0, Math.min(1, done));
   const full = p >= 0.999;
   const edge = !full && p > 0;
   const path = useRef<SVGPathElement>(null);
   useSway(path, edge);
-  // the liquid starts as a round cap as wide as the bar is tall, the same size as its glow: a few pixels of
-  // fill inside a full round glow looked like a dark blob at the start (#494)
-  const reach = `max(${CAP}px, ${p * 100}%)`;
   return (
     // a span, not a div: menus style every div inside them as a row to click
     <span className="liquid" data-name={name} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}>
-      <span className="liquid-halo" style={{ width: reach, opacity: p > 0 ? 1 : 0 }} />
+      <span className="liquid-halo" style={{ width: `${p * 100}%`, opacity: p > 0 ? 1 : 0 }} />
       <span className="liquid-clip">
-        <span className="liquid-fill" style={{ width: full ? "100%" : p > 0 ? `calc(${reach} - 3px)` : 0 }} />
-        {edge && (
-          <svg className="liquid-edge" style={{ left: reach }} viewBox="0 0 14 32" preserveAspectRatio="none" aria-hidden="true">
-            <path ref={path} d={edgePath(0)} fill="currentColor" />
-          </svg>
-        )}
+        {/* the liquid and its edge move as one: the edge rides on the body's right side, so they never part (#494) */}
+        <span className="liquid-body" style={{ width: full ? "100%" : `${p * 100}%`, opacity: p > 0 ? 1 : 0 }}>
+          <span className={`liquid-fill${full ? " full" : ""}`} />
+          {edge && (
+            <svg className="liquid-edge" viewBox="0 0 14 32" preserveAspectRatio="none" aria-hidden="true">
+              <path ref={path} d={edgePath(0)} fill="currentColor" />
+            </svg>
+          )}
+        </span>
       </span>
       <span className="liquid-words">{children}</span>
-      <span className="liquid-words over" aria-hidden="true" style={{ clipPath: p > 0 ? `inset(0 calc(100% - ${reach}) 0 0)` : "inset(0 100% 0 0)" }}>
+      <span className="liquid-words over" aria-hidden="true" style={{ clipPath: `inset(0 ${100 - p * 100}% 0 0)` }}>
         {children}
       </span>
     </span>
