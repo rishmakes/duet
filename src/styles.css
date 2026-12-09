@@ -2447,8 +2447,6 @@ option {
   top: 0;
   bottom: 0;
   left: 0;
-  /* never narrower than the bar is tall, or the glow is a thin oval that pokes past the bar's round end */
-  min-width: 32px;
   border-radius: 999px;
   box-shadow: 0 0 11px #9b5cff66;
   pointer-events: none;
