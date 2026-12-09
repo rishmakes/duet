@@ -370,6 +370,26 @@ export async function appendRenderLog(line: string) {
   }
 }
 
+/** The element ids a job is making files from, parsed from its `from` mark (`scene:<id>` or `screens:<id1,id2>`). */
+function jobIds(from?: string): string[] {
+  if (!from) return [];
+  if (from.startsWith("scene:")) return from.length > 6 ? [from.slice(6)] : [];
+  if (from.startsWith("screens:")) return from.slice(8).split(",").filter(Boolean);
+  return [];
+}
+
+/**
+ * The running job that is exporting any of these element ids right now, or undefined when none is.
+ * Waiting jobs never lock.
+ */
+export function exportingJob(ids: readonly string[], jobs: readonly Job[], project?: string): Job | undefined {
+  if (!ids.length) return undefined;
+  const picked = new Set(ids);
+  return jobs.find(
+    (j) => j.state === "running" && (project === undefined || j.project === project) && jobIds(j.from).some((id) => picked.has(id)),
+  );
+}
+
 /** Only for tests: start the line afresh. */
 export function resetJobs() {
   jobs.length = 0;

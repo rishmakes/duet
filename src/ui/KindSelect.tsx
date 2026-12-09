@@ -12,7 +12,7 @@ const HINTS: Record<DesignKind, string> = {
 };
 
 /** The one place a designer picks a file type for screens, grouped as Picture, Vector, Document (and Layered in Photo). */
-export default function KindSelect({ value, photo, onChange }: { value: DesignKind; photo: boolean; onChange: (k: DesignKind) => void }) {
+export default function KindSelect({ value, photo, onChange, disabled }: { value: DesignKind; photo: boolean; onChange: (k: DesignKind) => void; disabled?: boolean }) {
   const groups = kindGroups(photo).map((g) => ({ name: g.name, options: g.kinds.map((k) => ({ value: k, label: KIND_NAMES[k], hint: HINTS[k] })) }));
-  return <Choose name="export-kind" value={value} groups={groups} onChange={onChange} />;
+  return <Choose name="export-kind" value={value} groups={groups} onChange={onChange} disabled={disabled} />;
 }

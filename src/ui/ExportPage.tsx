@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { aboutTime, addPlanned, afterLine, allJobs, clearFinished, guessSeconds, holdLine, lineHeld, setAfterLine, startPlanned, moveJob, pauseJob, putFirst, secondsLeft, stopJob, subscribeJobs } from "../ai/jobs";
+import { aboutTime, addPlanned, afterLine, allJobs, clearFinished, exportingJob, guessSeconds, holdLine, lineHeld, setAfterLine, startPlanned, moveJob, pauseJob, putFirst, secondsLeft, stopJob, subscribeJobs } from "../ai/jobs";
 import type { AfterLine, Job } from "../ai/jobs";
 import { logError } from "../errorLog";
 import { currentDoc, dragCancel, dragCommit, dragPreview, useStore } from "../state/store";
@@ -239,11 +239,11 @@ const stepOf = (quality: number) => Math.max(0, STEPS.findIndex((q) => q.quality
  * The scene as a strip: the part that is made is lit, and its two ends drag. Dragging marks the work area,
  * the same one the timeline shows, so the two never disagree. While an end moves, the picture shows that moment.
  */
-function PartStrip({ scene, part, onDragged, onLook }: { scene: El; part: { start: number; end: number }; onDragged: () => void; onLook: (t: number | null) => void }) {
+function PartStrip({ scene, part, disabled, onDragged, onLook }: { scene: El; part: { start: number; end: number }; disabled?: boolean; onDragged: () => void; onLook: (t: number | null) => void }) {
   const strip = useRef<HTMLDivElement>(null);
   const length = scene.duration;
   const grab = (e: React.PointerEvent, which: "start" | "end") => {
-    if (e.button !== 0) return;
+    if (disabled || e.button !== 0) return;
     e.preventDefault();
     const box = strip.current!.getBoundingClientRect();
     let moved = false;
@@ -267,10 +267,10 @@ function PartStrip({ scene, part, onDragged, onLook }: { scene: El; part: { star
   };
   const at = (t: number) => `${(t / length) * 100}%`;
   return (
-    <div className="export-strip" ref={strip} data-name="export-strip">
+    <div className={`export-strip ${disabled ? "disabled" : ""}`} ref={strip} data-name="export-strip" title={disabled ? "Exporting this now" : undefined}>
       <span className="export-strip-lit" style={{ left: at(part.start), width: `${((part.end - part.start) / length) * 100}%` }} />
-      <span className="export-strip-end" data-name="export-part-start" style={{ left: at(part.start) }} title="Drag to choose where the video starts" onPointerDown={(e) => grab(e, "start")} />
-      <span className="export-strip-end" data-name="export-part-end" style={{ left: at(part.end) }} title="Drag to choose where the video ends" onPointerDown={(e) => grab(e, "end")} />
+      <span className="export-strip-end" data-name="export-part-start" style={{ left: at(part.start) }} title={disabled ? undefined : "Drag to choose where the video starts"} onPointerDown={(e) => grab(e, "start")} />
+      <span className="export-strip-end" data-name="export-part-end" style={{ left: at(part.end) }} title={disabled ? undefined : "Drag to choose where the video ends"} onPointerDown={(e) => grab(e, "end")} />
     </div>
   );
 }
@@ -281,12 +281,14 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
   const projectName = useStore((s) => s.project.name);
   const openScene = useStore((s) => s.clock.scene);
   const scene = doc.elements[sceneId ?? openScene ?? ""];
+  const jobs = useJobs();
   const [base, setBase] = useState<ExportChoice>(() => lastChoice(projectFile));
   const [rows, setRows] = useState<FileRow[]>(() => [{ master: !!base.master, quality: base.quality, mute: !!base.mute }]);
   const [problem, setProblem] = useState("");
   const [look, setLook] = useState<number | null>(null);
   if (!scene?.duration) return <p className="export-empty">Open a scene to export it.</p>;
 
+  const locked = exportingJob([scene.id], jobs, projectName);
   const part = base.whole || !scene.workArea ? { start: 0, end: scene.duration } : scene.workArea;
   const span = part.end - part.start;
   const sameSize = base.longSide === 0 || base.longSide >= Math.max(scene.width, scene.height);
@@ -327,12 +329,12 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
             {clockText(part.start)} to {clockText(part.end)}
           </span>
         </div>
-        <PartStrip scene={scene} part={part} onDragged={() => setBase((b) => ({ ...b, whole: false }))} onLook={setLook} />
+        <PartStrip scene={scene} part={part} disabled={!!locked} onDragged={() => setBase((b) => ({ ...b, whole: false }))} onLook={setLook} />
         <div className="kind-quiet export-part">
-          <button className={base.whole || !scene.workArea ? "on" : ""} data-name="export-whole" onClick={() => setBase({ ...base, whole: true })}>
+          <button className={base.whole || !scene.workArea ? "on" : ""} data-name="export-whole" disabled={!!locked} onClick={() => setBase({ ...base, whole: true })}>
             Whole scene
           </button>
-          <button className={base.whole || !scene.workArea ? "" : "on"} data-name="export-work-area" disabled={!scene.workArea} title={scene.workArea ? undefined : "Drag the ends of the strip to choose a part"} onClick={() => setBase({ ...base, whole: false })}>
+          <button className={base.whole || !scene.workArea ? "" : "on"} data-name="export-work-area" disabled={!!locked || !scene.workArea} title={scene.workArea ? undefined : "Drag the ends of the strip to choose a part"} onClick={() => setBase({ ...base, whole: false })}>
             Work area
           </button>
         </div>
@@ -345,6 +347,7 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
           <button
             className="pill"
             data-name="export-folder"
+            disabled={!!locked}
             title="Choose the folder this project's videos go into. Duet remembers it."
             onClick={async () => {
               const dir = await chooseFolder("Where this project's videos go", base.dir);
@@ -359,16 +362,16 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
         {rows.map((r, i) => (
           <div className="export-file export-card" key={i} data-name="export-file">
             <div className="export-file-top">
-              <select data-name="export-kind" value={r.master ? "master" : "mp4"} onChange={(e) => setRow(i, { master: e.target.value === "master" })}>
+              <select data-name="export-kind" value={r.master ? "master" : "mp4"} disabled={!!locked} onChange={(e) => setRow(i, { master: e.target.value === "master" })}>
                 <option value="mp4">MP4</option>
                 <option value="master">ProRes MOV</option>
               </select>
               <label className="export-sound">
                 Sound
-                <button type="button" className={`sw ${r.mute ? "" : "on"}`} role="switch" aria-checked={!r.mute} data-name="export-sound" title={r.mute ? "No sound in this file" : "Sound in this file"} onClick={() => setRow(i, { mute: !r.mute })} />
+                <button type="button" className={`sw ${r.mute ? "" : "on"}`} role="switch" aria-checked={!r.mute} data-name="export-sound" disabled={!!locked} title={r.mute ? "No sound in this file" : "Sound in this file"} onClick={() => setRow(i, { mute: !r.mute })} />
               </label>
               {rows.length > 1 && (
-                <button className="export-x" data-name="export-file-remove" title="Do not make this file" onClick={() => setRows(rows.filter((_, k) => k !== i))}>
+                <button className="export-x" data-name="export-file-remove" disabled={!!locked} title="Do not make this file" onClick={() => setRows(rows.filter((_, k) => k !== i))}>
                   ✕
                 </button>
               )}
@@ -377,10 +380,10 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
               <span className="export-full">Full quality, to keep editing or grading elsewhere</span>
             ) : (
               <div className="export-quality">
-                <input type="range" min={0} max={STEPS.length - 1} step={1} value={stepOf(r.quality)} data-name="export-quality" onChange={(e) => setRow(i, { quality: STEPS[Number(e.target.value)].quality })} />
+                <input type="range" min={0} max={STEPS.length - 1} step={1} value={stepOf(r.quality)} disabled={!!locked} data-name="export-quality" onChange={(e) => setRow(i, { quality: STEPS[Number(e.target.value)].quality })} />
                 <div>
                   {STEPS.map((q, k) => (
-                    <button key={q.name} className={k === stepOf(r.quality) ? "on" : ""} onClick={() => setRow(i, { quality: q.quality })}>
+                    <button key={q.name} className={k === stepOf(r.quality) ? "on" : ""} disabled={!!locked} onClick={() => setRow(i, { quality: q.quality })}>
                       {q.name}
                     </button>
                   ))}
@@ -389,14 +392,14 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
             )}
           </div>
         ))}
-        <button className="export-add" data-name="export-add-file" onClick={() => setRows([...rows, { ...rows[rows.length - 1], master: !rows[rows.length - 1].master }])}>
+        <button className="export-add" data-name="export-add-file" disabled={!!locked} onClick={() => setRows([...rows, { ...rows[rows.length - 1], master: !rows[rows.length - 1].master }])}>
           + Add a file type
         </button>
 
         <div className="export-file export-two">
           <label className="export-pick">
             <span className="export-label">Size</span>
-            <select data-name="export-size" value={sameSize ? 0 : base.longSide} onChange={(e) => setBase({ ...base, longSide: Number(e.target.value) })}>
+            <select data-name="export-size" value={sameSize ? 0 : base.longSide} disabled={!!locked} onChange={(e) => setBase({ ...base, longSide: Number(e.target.value) })}>
               <option value={0}>
                 Match scene, {exportSize(scene, 0).join(" × ")}
               </option>
@@ -409,7 +412,7 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
           </label>
           <div className="export-pick">
             <span className="export-label">Frame rate</span>
-            <FpsPick fps={base.fps} onChange={(fps) => setBase({ ...base, fps })} />
+            <FpsPick fps={base.fps} disabled={!!locked} onChange={(fps) => setBase({ ...base, fps })} />
           </div>
         </div>
 
@@ -428,8 +431,13 @@ function SetUpTab({ sceneId, onQueued }: { sceneId?: string; onQueued: () => voi
           </div>
         </div>
         {problem && <p className="export-problem">{problem}</p>}
+        {locked && (
+          <p className="export-locking" data-name="export-locking">
+            Exporting this now
+          </p>
+        )}
         <div className="export-go">
-          <button className="pill primary" data-name="export-now" onClick={() => go(true)} title="Make it next, before anything still waiting">
+          <button className="pill primary" data-name="export-now" disabled={!!locked} onClick={() => go(true)} title={locked ? "Exporting this now" : "Make it next, before anything still waiting"}>
             Export now
           </button>
           <button className="pill" data-name="export-add-queue" onClick={() => go(false)} title="Plan it in the line. It starts when you press Start in the Queue">

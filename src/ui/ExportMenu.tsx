@@ -12,7 +12,8 @@ import type { Doc } from "../document/types";
 import { useLayout } from "./layout";
 import { JobBar, useJobs } from "./ExportPage";
 import LiquidBar from "./LiquidBar";
-import { putFirst } from "../ai/jobs";
+import { exportingJob, putFirst } from "../ai/jobs";
+import type { Job } from "../ai/jobs";
 import { SIZES, exportSize, queueVideo, sceneFrom } from "../video/scene";
 import type { ExportChoice } from "../video/scene";
 import { lastChoice, lastDesign, rememberDesign, rememberExport } from "../video/exportPrefs";
@@ -118,11 +119,11 @@ const Line = ({ label, children }: { label: string; children: React.ReactNode })
 );
 
 /** A row of choices side by side, the chosen one lit. */
-function Seg<T extends string | number>({ name, value, items, onPick }: { name: string; value: T; items: { value: T; label: string; off?: string }[]; onPick: (v: T) => void }) {
+function Seg<T extends string | number>({ name, value, items, onPick, disabled }: { name: string; value: T; items: { value: T; label: string; off?: string }[]; onPick: (v: T) => void; disabled?: boolean }) {
   return (
     <span className="kind-quiet x-seg">
       {items.map((it) => (
-        <button key={String(it.value)} className={it.value === value ? "on" : ""} data-name={`${name}-${it.value}`} disabled={!!it.off} title={it.off} onClick={() => onPick(it.value)}>
+        <button key={String(it.value)} className={it.value === value ? "on" : ""} data-name={`${name}-${it.value}`} disabled={disabled || !!it.off} title={it.off} onClick={() => onPick(it.value)}>
           {it.label}
         </button>
       ))}
@@ -139,13 +140,13 @@ const MoreSettings = ({ onMore }: { onMore: () => void }) => (
 );
 
 /** Where the files go, and the way to change it. Duet remembers it for this project. */
-function SavesTo({ dir, onPick }: { dir?: string; onPick: (dir: string) => void }) {
+function SavesTo({ dir, onPick, disabled }: { dir?: string; onPick: (dir: string) => void; disabled?: boolean }) {
   return (
     <Line label="Saves to">
       <span className="x-folder" title={dir ?? folderName()}>
         {folderName(dir)}
       </span>
-      <button className="x-link" data-name="export-folder" onClick={async () => {
+      <button className="x-link" data-name="export-folder" disabled={disabled} onClick={async () => {
         const picked = await chooseFolder("Where this project's files go", dir);
         if (picked) onPick(picked);
       }}>
@@ -156,26 +157,38 @@ function SavesTo({ dir, onPick }: { dir?: string; onPick: (dir: string) => void 
 }
 
 /**
- * The foot of the menu. Nothing being made: Export now. This one being made: the button becomes its liquid bar,
- * with the time left and how far it is. Another one being made: a short bar for that one, and Add to queue,
- * which makes this one right after it. `onGo` puts this one in the line, first among those waiting.
+ * The foot of the menu. Nothing being made: Export now. This one being made: its liquid bar, Export now
+ * disabled with "Exporting this now", and Add to queue still working. Another one being made: a short bar
+ * for that one, and Add to queue, which makes this one right after it.
  */
-function Foot({ from, disabled, title, onGo }: { from: string; disabled?: boolean; title?: string; onGo: () => void }) {
+function Foot({ from, locked, disabled, title, onGo }: { from: string; locked?: Job; disabled?: boolean; title?: string; onGo: () => void }) {
   const project = useStore((s) => s.project.name);
   const jobs = useJobs();
   const [, tick] = useState(0);
-  const mine = [...jobs].reverse().find((j) => j.from === from && j.project === project);
+  const running = jobs.find((j) => j.state === "running");
   // a finished one shows Done for a moment, then the button comes back
-  const justDone = mine?.state === "done" && !!mine.ended && Date.now() - mine.ended < 2500;
+  const done = !disabled && !running ? [...jobs].reverse().find((j) => j.from === from && j.project === project && j.state === "done" && !!j.ended && Date.now() - j.ended < 2500) : undefined;
   useEffect(() => {
-    if (!justDone) return;
+    if (!done) return;
     const t = setTimeout(() => tick((n) => n + 1), 2600);
     return () => clearTimeout(t);
-  }, [justDone]);
-  const running = jobs.find((j) => j.state === "running");
-  if (mine && (mine.state === "running" || mine.state === "waiting" || justDone)) {
-    return <JobBar job={mine} name="export-progress" {...(justDone ? { done: 1, word: "Done" } : {})} />;
-  }
+  }, [done]);
+  if (locked)
+    return (
+      <>
+        <JobBar job={locked} name="export-progress" />
+        <span className="x-busy">
+          <button className="x-go" data-name="export-now" disabled title="Exporting this now">
+            Export now
+          </button>
+          <button className="x-add" data-name="export-add-queue" title="Add to queue makes this one right after." onClick={onGo}>
+            Add to queue
+          </button>
+        </span>
+        <span className="x-ahead">Exporting this now</span>
+      </>
+    );
+  if (done) return <JobBar job={done} name="export-progress" done={1} word="Done" />;
   if (running)
     return (
       <>
@@ -203,9 +216,11 @@ function VideoPart({ sceneId, setNote, close, busy }: { sceneId: string; setNote
   const doc = useStore((s) => currentDoc(s));
   const projectFile = useStore((s) => s.project.file);
   const projectName = useStore((s) => s.project.name);
+  const jobs = useJobs();
   const [last, setLast] = useState(() => lastChoice(projectFile));
   const scene = doc.elements[sceneId];
   if (!scene?.duration) return <div className="hint2">Open a scene first.</div>;
+  const locked = exportingJob([scene.id], jobs, projectName);
   const change = (c: Partial<ExportChoice>) => {
     const next = { ...last, ...c };
     setLast(next);
@@ -223,6 +238,7 @@ function VideoPart({ sceneId, setNote, close, busy }: { sceneId: string; setNote
         <Seg
           name="export-size"
           value={longSide}
+          disabled={!!locked}
           items={SIZES.map((z) => ({ value: z.longSide, label: z.longSide ? z.name : "Scene", off: z.longSide >= long ? "Bigger than the scene" : undefined }))}
           onPick={(v) => change({ longSide: v })}
         />
@@ -231,12 +247,13 @@ function VideoPart({ sceneId, setNote, close, busy }: { sceneId: string; setNote
         </span>
       </Line>
       <Line label="Frame rate">
-        <FpsPick fps={last.fps} onChange={(fps) => change({ fps })} />
+        <FpsPick fps={last.fps} disabled={!!locked} onChange={(fps) => change({ fps })} />
       </Line>
       <Line label="Part">
         <Seg
           name="export-part"
           value={whole ? "whole" : "area"}
+          disabled={!!locked}
           items={[
             { value: "whole", label: "Whole scene" },
             { value: "area", label: "Work area", off: scene.workArea ? undefined : "Mark a work area on the timeline first" },
@@ -250,9 +267,10 @@ function VideoPart({ sceneId, setNote, close, busy }: { sceneId: string; setNote
         </span>
         <MoreSettings onMore={() => (close(), openExport("export", scene.id))} />
       </Line>
-      <SavesTo dir={last.dir} onPick={(dir) => change({ dir })} />
+      <SavesTo dir={last.dir} disabled={!!locked} onPick={(dir) => change({ dir })} />
       <Foot
         from={sceneFrom(scene.id)}
+        locked={locked}
         onGo={() => {
           const job = queueVideo(scene.id, last, { project: projectName }, doc);
           setNote("n" in job ? "" : job.error);
@@ -269,11 +287,13 @@ function DesignPart({ photo, setNote, close, busy }: { photo: boolean; setNote: 
   const doc = useStore((s) => currentDoc(s));
   const projectFile = useStore((s) => s.project.file);
   const projectName = useStore((s) => s.project.name);
+  const jobs = useJobs();
   // starts as the first file type made last time; the rest stay remembered for the Export panel
   const [file, setFile] = useState<DesignFile>(() => lastDesign(photo)[0]);
   const [dir, setDir] = useState(() => lastChoice(projectFile).dir);
   const picked = pickedTargets(doc, selection).length > 0;
   const ids = exportTargets(doc, selection);
+  const locked = exportingJob(picked ? ids : [], jobs, projectName);
   const first = doc.elements[ids[0]];
   const change = (c: Partial<DesignFile>) => {
     const next = { ...file, ...c };
@@ -301,12 +321,13 @@ function DesignPart({ photo, setNote, close, busy }: { photo: boolean; setNote: 
         close={close}
       />
       <Line label="File type">
-        <Seg name="export-kind" value={file.kind} items={kinds.map((kd) => ({ value: kd, label: KIND_NAMES[kd] }))} onPick={(kd) => change({ kind: kd })} />
+        <Seg name="export-kind" value={file.kind} disabled={!!locked} items={kinds.map((kd) => ({ value: kd, label: KIND_NAMES[kd] }))} onPick={(kd) => change({ kind: kd })} />
       </Line>
       <Line label="Resolution">
         <Seg
           name="export-scale"
           value={sized ? file.scale : 0}
+          disabled={!!locked}
           items={[1, 2, 3, 4].map((n) => ({ value: n, label: `${n}x`, off: sized ? undefined : `${KIND_NAMES[file.kind]} files have no pixel size` }))}
           onPick={(n) => change({ scale: n })}
         />
@@ -315,10 +336,12 @@ function DesignPart({ photo, setNote, close, busy }: { photo: boolean; setNote: 
         <b>{makes}</b>
         <MoreSettings onMore={() => (close(), openExport("export"))} />
       </Line>
-      <SavesTo dir={dir} onPick={setDir} />
+      <SavesTo dir={dir} disabled={!!locked} onPick={setDir} />
       <Foot
         from={screensFrom(ids)}
-        title={`Make ${designFileName(file)} files`}
+        locked={locked}
+        disabled={!picked}
+        title={!picked ? "Pick a frame to export" : `Make ${designFileName(file)} files`}
         onGo={() => {
           const job = queueDesign(ids, file, { project: projectName }, dir, doc);
           if (!("n" in job)) return setNote(job.error);

@@ -7,7 +7,7 @@ const FPS_CHOICES = [24, 25, 30, 60];
 const OPTIONS = [{ name: "", options: [...FPS_CHOICES.map((n) => ({ value: String(n), label: `${n} fps` })), { value: "custom", label: "Custom" }] }];
 
 /** The one place a video's frame rate is picked: the common ones in a list, or Custom to type any from 1 to 120. */
-export default function FpsPick({ fps, onChange }: { fps: number; onChange: (fps: number) => void }) {
+export default function FpsPick({ fps, onChange, disabled }: { fps: number; onChange: (fps: number) => void; disabled?: boolean }) {
   const [custom, setCustom] = useState(() => !FPS_CHOICES.includes(fps));
   return (
     <span className="fps-pick">
@@ -15,6 +15,7 @@ export default function FpsPick({ fps, onChange }: { fps: number; onChange: (fps
         name="export-fps"
         value={custom ? "custom" : String(fps)}
         groups={OPTIONS}
+        disabled={disabled}
         onChange={(v) => {
           setCustom(v === "custom");
           if (v !== "custom") onChange(Number(v));
@@ -28,6 +29,7 @@ export default function FpsPick({ fps, onChange }: { fps: number; onChange: (fps
           max={120}
           step={1}
           defaultValue={fps}
+          disabled={disabled}
           aria-label="Frames per second"
           onChange={(e) => {
             const n = Math.round(Number(e.target.value));

@@ -307,9 +307,13 @@ button {
   color: var(--muted);
   transition: transform 0.15s ease;
 }
-.choose-field:hover,
+.choose-field:hover:not(:disabled),
 .choose-field.open {
   border-color: var(--muted);
+}
+.choose-field:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .choose-field.open svg {
   transform: rotate(180deg);
@@ -1322,6 +1326,10 @@ body.eyedropping * {
 .sw.on::after {
   left: 14px;
 }
+.sw:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .add {
   margin: 8px 6px;
   padding: 8px;
@@ -2331,6 +2339,10 @@ option {
   color: var(--link);
   cursor: pointer;
 }
+.zmenu.export .x-link:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 /* the foot: Export now, glowing violet; it becomes the liquid bar while this one is made */
 .zmenu.export .x-go,
 .zmenu.export .liquid,
@@ -2351,20 +2363,28 @@ option {
   cursor: pointer;
   transition: box-shadow 0.2s ease, transform 0.1s ease;
 }
-.zmenu.export .x-go:hover {
+.zmenu.export .x-go:hover:not(:disabled) {
   box-shadow: 0 0 16px #9b5cff88;
 }
-.zmenu.export .x-go:active {
+.zmenu.export .x-go:active:not(:disabled) {
   transform: scale(0.98);
 }
 .zmenu.export .x-go:disabled {
   opacity: 0.4;
+  box-shadow: none;
   cursor: default;
 }
 .zmenu.export .x-busy {
   display: flex;
   gap: 6px;
   cursor: default;
+}
+.zmenu.export .x-busy .x-go {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
 }
 .zmenu.export .x-busy .liquid {
   flex: 1;
@@ -2383,8 +2403,12 @@ option {
   font-weight: 700;
   cursor: pointer;
 }
-.zmenu.export .x-add:hover {
+.zmenu.export .x-add:hover:not(:disabled) {
   background: var(--line);
+}
+.zmenu.export .x-add:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .zmenu.export .x-ahead {
   display: block;
@@ -14645,6 +14669,12 @@ button.ctx-item.store-make-option:hover {
   border-radius: var(--r-sm);
   background: var(--line);
 }
+.export-strip.disabled {
+  opacity: 0.45;
+}
+.export-strip.disabled .export-strip-end {
+  cursor: default;
+}
 .export-strip-lit {
   position: absolute;
   top: 0;
@@ -14767,8 +14797,18 @@ button.ctx-item.store-make-option:hover {
   color: var(--text);
   font: inherit;
 }
-.export-file select:disabled {
+.export-file select:disabled,
+.fps-pick input:disabled,
+.export-ending:disabled,
+.export-x:disabled,
+.export-add:disabled,
+.export-quality input:disabled,
+.export-quality div button:disabled {
   opacity: 0.45;
+  cursor: default;
+}
+.export-sound:has(.sw:disabled) {
+  cursor: default;
 }
 .export-x {
   flex: none;
@@ -14836,8 +14876,8 @@ button.ctx-item.store-make-option:hover {
   color: var(--text);
   font-weight: 600;
 }
-.export-x:hover,
-.export-add:hover {
+.export-x:hover:not(:disabled),
+.export-add:hover:not(:disabled) {
   color: var(--text);
 }
 .export-add {
@@ -14875,6 +14915,11 @@ button.ctx-item.store-make-option:hover {
 .export-problem {
   margin: 0;
   color: var(--danger, #e5534b);
+  font-size: 12px;
+}
+.export-locking {
+  margin: 0;
+  color: var(--muted);
   font-size: 12px;
 }
 .export-go {

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { addPlanned, putFirst } from "../ai/jobs";
+import { addPlanned, exportingJob, putFirst } from "../ai/jobs";
 import { countFiles, queueDesign, standardEnding, takesSize } from "../project/designExport";
 import type { DesignFile } from "../project/designExport";
 import { pickedTargets, screensByBoard } from "../project/exporter";
 import { currentDoc, select, useStore } from "../state/store";
 import { lastChoice, lastDesign, rememberDesign } from "../video/exportPrefs";
 import { chooseFolder, folderName } from "./exportFolder";
+import { useJobs } from "./ExportPage";
 import ExportPicture from "./ExportPicture";
 import KindSelect from "./KindSelect";
 import { useLayout } from "./layout";
@@ -40,10 +41,12 @@ export default function DesignSetUp({ onQueued }: { onQueued: () => void }) {
   const [files, setFiles] = useState<DesignFile[]>(() => lastDesign(photo));
   const [dir, setDir] = useState(() => lastChoice(projectFile).dir);
   const [problem, setProblem] = useState("");
+  const jobs = useJobs();
   const shown = boards.flatMap((b) => b.screens).filter((id) => doc.elements[id]);
   if (!shown.length) return <p className="export-empty">Nothing to export yet. Draw a frame first.</p>;
 
   const ids = shown.filter((id) => ticked.has(id));
+  const locked = exportingJob(ids, jobs, projectName);
   const made = countFiles(doc, ids, files);
   const tick = (id: string) => {
     const next = new Set(ticked);
@@ -137,6 +140,7 @@ export default function DesignSetUp({ onQueued }: { onQueued: () => void }) {
           <button
             className="pill"
             data-name="export-folder"
+            disabled={!!locked}
             title="Choose the folder this project's files go into. Duet remembers it."
             onClick={async () => {
               const picked = await chooseFolder("Where this project's files go", dir);
@@ -150,23 +154,23 @@ export default function DesignSetUp({ onQueued }: { onQueued: () => void }) {
         <span className="export-label">Files you get from each screen</span>
         {files.map((f, i) => (
           <div className="export-file" key={i} data-name="export-file">
-            <KindSelect value={f.kind} photo={photo} onChange={(kind) => setFile(i, { kind })} />
-            <select data-name="export-scale" value={f.scale} disabled={!takesSize(f.kind)} title={takesSize(f.kind) ? undefined : "This kind keeps its own size"} onChange={(e) => setFile(i, { scale: Number(e.target.value) })}>
+            <KindSelect value={f.kind} photo={photo} disabled={!!locked} onChange={(kind) => setFile(i, { kind })} />
+            <select data-name="export-scale" value={f.scale} disabled={!!locked || !takesSize(f.kind)} title={takesSize(f.kind) ? undefined : "This kind keeps its own size"} onChange={(e) => setFile(i, { scale: Number(e.target.value) })}>
               {[1, 2, 3, 4].map((k) => (
                 <option key={k} value={k}>
                   {k}x
                 </option>
               ))}
             </select>
-            <input className="export-ending" data-name="export-ending" value={f.ending} placeholder="Name ending" title="Goes after each screen's name, like Home@2x" onChange={(e) => setFile(i, { ending: e.target.value })} />
+            <input className="export-ending" data-name="export-ending" value={f.ending} disabled={!!locked} placeholder="Name ending" title="Goes after each screen's name, like Home@2x" onChange={(e) => setFile(i, { ending: e.target.value })} />
             {files.length > 1 && (
-              <button className="export-x" data-name="export-file-remove" title="Do not make this file" onClick={() => setFiles(files.filter((_, k) => k !== i))}>
+              <button className="export-x" data-name="export-file-remove" disabled={!!locked} title="Do not make this file" onClick={() => setFiles(files.filter((_, k) => k !== i))}>
                 ×
               </button>
             )}
           </div>
         ))}
-        <button className="export-add" data-name="export-add-file" onClick={() => setFiles([...files, { kind: "jpg", scale: 1, ending: "" }])}>
+        <button className="export-add" data-name="export-add-file" disabled={!!locked} onClick={() => setFiles([...files, { kind: "jpg", scale: 1, ending: "" }])}>
           + Add a file type
         </button>
 
@@ -185,11 +189,28 @@ export default function DesignSetUp({ onQueued }: { onQueued: () => void }) {
           </div>
         </div>
         {problem && <p className="export-problem">{problem}</p>}
+        {locked && (
+          <p className="export-locking" data-name="export-locking">
+            Exporting this now
+          </p>
+        )}
         <div className="export-go">
-          <button className="pill primary" data-name="export-now" disabled={!made} onClick={() => go(true)} title="Make it next, before anything still waiting">
+          <button
+            className="pill primary"
+            data-name="export-now"
+            disabled={!made || !!locked}
+            onClick={() => go(true)}
+            title={!ids.length ? "Pick a screen to export" : locked ? "Exporting this now" : !made ? "Tick a frame to export" : "Make it next, before anything still waiting"}
+          >
             Export now
           </button>
-          <button className="pill" data-name="export-add-queue" disabled={!made} onClick={() => go(false)} title="Plan it in the line. It starts when you press Start in the Queue">
+          <button
+            className="pill"
+            data-name="export-add-queue"
+            disabled={!made}
+            onClick={() => go(false)}
+            title={!ids.length ? "Pick a screen to export" : !made ? "Tick a frame to export" : "Plan it in the line. It starts when you press Start in the Queue"}
+          >
             Add to queue
           </button>
         </div>

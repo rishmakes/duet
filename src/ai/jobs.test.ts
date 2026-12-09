@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addPlanned, startPlanned, MOST_WAITING, REST_WARNING, aboutTime, afterLine, cancelRest, restingAt, setAfterLine, addJob, allJobs, askAgainIn, clearFinished, holdLine, jobsText, lineHeld, moveJob, pauseJob, resetJobs, setJobHooks, stopJob } from "./jobs";
+import { addPlanned, startPlanned, MOST_WAITING, REST_WARNING, aboutTime, afterLine, cancelRest, exportingJob, restingAt, setAfterLine, addJob, allJobs, askAgainIn, clearFinished, holdLine, jobsText, lineHeld, moveJob, pauseJob, resetJobs, setJobHooks, stopJob } from "./jobs";
 import type { Job } from "./jobs";
 
 const tick = () => new Promise((ok) => setTimeout(ok, 0));
@@ -264,5 +264,42 @@ describe("after the line", () => {
     done();
     await vi.advanceTimersByTimeAsync(REST_WARNING);
     expect(rested).toEqual(["shutdown"]);
+  });
+});
+
+describe("exportingJob", () => {
+  const job = (over: Partial<Job>): Job => ({
+    n: 1,
+    what: "Scene",
+    project: "Demo",
+    state: "running",
+    done: 0.5,
+    seconds: 10,
+    asked: 1,
+    ...over,
+  });
+
+  it("returns undefined when nothing is picked", () => {
+    expect(exportingJob([], [job({ from: "scene:s1" })], "Demo")).toBeUndefined();
+  });
+
+  it("matches the running scene or screen, including inside a multi-screen job", () => {
+    const runningScene = job({ n: 1, from: "scene:s1" });
+    const runningScreens = job({ n: 2, from: "screens:a,b" });
+    expect(exportingJob(["s1"], [runningScene], "Demo")).toBe(runningScene);
+    expect(exportingJob(["a"], [runningScreens], "Demo")).toBe(runningScreens);
+    expect(exportingJob(["b", "c"], [runningScreens], "Demo")).toBe(runningScreens);
+  });
+
+  it("does not match another target or another project", () => {
+    const running = job({ from: "screens:a,b", project: "Demo" });
+    expect(exportingJob(["c"], [running], "Demo")).toBeUndefined();
+    expect(exportingJob(["a"], [running], "Other")).toBeUndefined();
+  });
+
+  it("never locks for waiting or finished jobs", () => {
+    expect(exportingJob(["s1"], [job({ state: "waiting", from: "scene:s1" })], "Demo")).toBeUndefined();
+    expect(exportingJob(["s1"], [job({ state: "waiting", planned: true, from: "scene:s1" })], "Demo")).toBeUndefined();
+    expect(exportingJob(["s1"], [job({ state: "done", from: "scene:s1" })], "Demo")).toBeUndefined();
   });
 });
