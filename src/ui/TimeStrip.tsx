@@ -16,9 +16,9 @@ import ClipFace from "./ClipFace";
 import VolumeLine from "./VolumeLine";
 import { fromLevel, levelText, soundChanged, toLevel } from "../document/sound";
 import { setKeyFocus } from "./keyFocus";
-import { addMedia, clipKind, dropClips, keepDropped } from "../video/scene";
-import { droppedPaths } from "../canvas/CanvasView";
-import { CLIP_DRAG, LAYER_DRAG, draggedFootage, placeFromClips, placeLayerPictures } from "../video/media";
+import { addMedia } from "../video/scene";
+import { CLIP_DRAG, LAYER_DRAG, draggedFootage, dropFilesOnTimeline, droppedFilesPaths, droppedPaths, mediaKind, placeFromClips, placeLayerPictures } from "../video/media";
+import type { PlaceWhere } from "../video/media";
 import { ActButton, SpeedCard, VolumeCard } from "./TimeActions";
 import { editToolForKey, keyPutsDownEditTool } from "./Toolbar";
 import type { TimeTool } from "./layout";
@@ -849,6 +849,14 @@ export default function TimeStrip() {
     if (!rowEl || !Number.isFinite(ri)) return { ri: null, above: false, at };
     const b = rowEl.getBoundingClientRect();
     return { ri, above: e.clientY < b.top + Math.max(8, b.height * 0.3), at };
+  };
+
+  /** Edit: the track under the pointer, or a new one on top (at the top edge, a new track above). Motion: above the picked layer, or on top. */
+  const dropWhere = (place: { ri: number | null; above: boolean }, push: boolean): PlaceWhere => {
+    const row = place.ri !== null ? rowsRef.current[place.ri] : undefined;
+    const picked = getState().selection.filter((id) => currentDoc().elements[id]?.parentId === frame.id);
+    const top = frame.childIds.filter((id) => picked.includes(id)).pop();
+    return look === "cut" ? { track: row?.track, aside: place.above, push } : top ? { above: top } : { layers: true };
   };
 
   /** What the ghost of footage on its way in looks like on a row: where it sits, and how far later things move. */
@@ -1740,53 +1748,32 @@ export default function TimeStrip() {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) (setSnap(null), setGhost(null));
         }}
         onDrop={(e) => {
-          // a clip, sound or picture dragged from Clips lands at the moment under the pointer
+          // a clip, sound or picture dragged from Clips, Layers or the computer lands at the moment under the pointer
           const fromLayers = e.dataTransfer.getData(LAYER_DRAG);
           const fromClips = fromLayers ? "" : e.dataTransfer.getData(CLIP_DRAG);
+          const hasFiles = !fromLayers && !fromClips && (Array.from(e.dataTransfer.files).some((f) => mediaKind(f.name)) || droppedPaths(e.dataTransfer).some((p) => mediaKind(p)));
+          if (!fromLayers && !fromClips && !hasFiles) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setSnap(null);
+          setGhost(null);
+          const place = dropPlace(e);
+          seek(place.at);
+          const where = dropWhere(place, e.metaKey || e.ctrlKey);
           if (fromLayers) {
-            e.preventDefault();
-            e.stopPropagation();
-            setSnap(null);
-            setGhost(null);
-            const place = dropPlace(e);
-            seek(place.at);
-            const row = place.ri !== null ? rowsRef.current[place.ri] : undefined;
-            const picked = getState().selection.filter((id) => currentDoc().elements[id]?.parentId === frame.id);
-            const top = frame.childIds.filter((id) => picked.includes(id)).pop();
-            const where = look === "cut" ? { track: row?.track, aside: place.above, push: e.metaKey || e.ctrlKey } : top ? { above: top } : { layers: true };
             const ids: string[] = JSON.parse(fromLayers);
             if (!placeLayerPictures(frame.id, ids, place.at, where).length) setNote("Only pictures can be dropped here from Layers.");
             return;
           }
           if (fromClips) {
-            e.preventDefault();
-            e.stopPropagation();
-            setSnap(null);
-            setGhost(null);
-            const place = dropPlace(e);
-            const at = place.at;
-            seek(at);
-            // Edit: the track under the pointer, or a new one on top; at the top edge of a track, a new track above it.
-            // Motion: just above the picked layer, or on top.
-            const row = place.ri !== null ? rowsRef.current[place.ri] : undefined;
-            const picked = getState().selection.filter((id) => currentDoc().elements[id]?.parentId === frame.id);
-            const top = frame.childIds.filter((id) => picked.includes(id)).pop();
-            const where = look === "cut" ? { track: row?.track, aside: place.above, push: e.metaKey || e.ctrlKey } : top ? { above: top } : { layers: true };
-            void placeFromClips(frame.id, JSON.parse(fromClips), at, where).then((problems) => problems.length && setNote(problems.join(" ")));
+            void placeFromClips(frame.id, JSON.parse(fromClips), place.at, where).then((problems) => problems.length && setNote(problems.join(" ")));
             return;
           }
-          const files = Array.from(e.dataTransfer.files).filter((f) => clipKind(f.name));
-          if (!files.length) return;
-          e.preventDefault();
-          e.stopPropagation();
-          setSnap(null);
-          const known = droppedPaths(e.dataTransfer).filter((p) => clipKind(p));
-          const at = dropTime(e.clientX);
-          seek(at);
+          const pathsPromise = droppedFilesPaths(e.dataTransfer, mediaKind);
           void (async () => {
             try {
-              const paths = known.length ? known : await keepDropped(files);
-              const problems = await dropClips(frame.id, paths, at);
+              const paths = await pathsPromise;
+              const problems = await dropFilesOnTimeline(frame.id, paths, place.at, where);
               if (problems.length) setNote(problems.join(" "));
             } catch (err) {
               setNote(String(err instanceof Error ? err.message : err));

@@ -1,7 +1,8 @@
 import { message } from "../ui/dialog";
 import { onOpenBoard, openBoard, pinnedOn } from "../document/boards";
 import { linkDot, onLinkDot, screenAt, screenOf } from "./links";
-import { clipKind, dropClips, keepDropped } from "../video/scene";
+import { clipKind, dropClips } from "../video/scene";
+import { droppedFilesPaths } from "../video/media";
 import { getLayout, setLayout, useLayout } from "../ui/layout";
 import { isMouseWheel, wheelZoomFactor } from "../ui/wheel";
 import ZoomControl from "../ui/ZoomControl";
@@ -172,23 +173,6 @@ function layStroke(ctx: CanvasRenderingContext2D, stroke: Pick<StrokeState, "isE
   ctx.globalCompositeOperation = stroke.isEraser ? "destination-out" : "source-over";
   ctx.drawImage(stroke.strokeSheet, 0, 0);
   ctx.restore();
-}
-
-/** Where files dragged in from the computer are, when the system says so. */
-export function droppedPaths(data: DataTransfer): string[] {
-  const out: string[] = [];
-  for (const kind of ["text/uri-list", "public.file-url", "text/plain"]) {
-    for (const line of data.getData(kind).split(/\r?\n/)) {
-      if (!line.startsWith("file://")) continue;
-      try {
-        const path = decodeURIComponent(new URL(line.trim()).pathname);
-        if (!out.includes(path)) out.push(path);
-      } catch {
-        // not a place on the computer
-      }
-    }
-  }
-  return out;
 }
 
 const CREATE_TOOLS: Tool[] = ["frame", "rect", "ellipse", "text"];
@@ -2318,26 +2302,25 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         const files = all.filter((f) => !isPhotoshopFile(f.name) && !isSvgFile(f.name));
         // a video or a sound is not read into Duet: it is played from where it is, so its place on the computer is needed
         if (files.some((f) => clipKind(f.name))) {
-          const known = droppedPaths(e.dataTransfer).filter((p) => clipKind(p));
-          const clips = files.filter((f) => clipKind(f.name));
           const frame = at ? frameAt(workDoc(), at.x, at.y) : null;
-          void (async () => {
-            let paths = known;
-            let problems: string[] = [];
-            try {
-              if (!frame) problems = ["Drop a clip onto a frame."];
-              else {
-                // when the system does not say where the file is, Duet keeps its own copy beside the projects
-                if (!paths.length) paths = await keepDropped(clips);
+          if (!frame) {
+            void message("Drop a clip onto a frame.", { title: "Duet", kind: "info" });
+          } else {
+            const pathsPromise = droppedFilesPaths(e.dataTransfer, clipKind);
+            void (async () => {
+              let paths: string[] = [];
+              let problems: string[] = [];
+              try {
+                paths = await pathsPromise;
                 problems = await dropClips(frame, paths);
+              } catch (err) {
+                problems = [String(err instanceof Error ? err.message : err)];
               }
-            } catch (err) {
-              problems = [String(err instanceof Error ? err.message : err)];
-            }
-            // Duet stays in the space you are in: dropping a clip never switches it (#451)
-            if (paths.length && frame && !problems.length) select([frame]);
-            if (problems.length) void message(problems.join(" "), { title: "Duet", kind: "info" });
-          })();
+              // Duet stays in the space you are in: dropping a clip never switches it (#451)
+              if (paths.length && !problems.length) select([frame]);
+              if (problems.length) void message(problems.join(" "), { title: "Duet", kind: "info" });
+            })();
+          }
         }
         void placeFiles(files, at);
       }}

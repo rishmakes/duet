@@ -174,6 +174,22 @@ export const BUILDER_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "dev_drop_file",
+    description:
+      "Builder tool. Drop a file from the computer onto the timeline in Edit at a track and second, without giving its path on the drag (testing the Windows path). keys are held (cmd pushes clips along instead of covering them). top true drops on the top edge of the track, which makes a new track above. The answer lists clips on the tracks with start/end and what Media now holds.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { ...str, description: "Full path on disk to a video, sound, or picture file." },
+        track: { ...str, description: "The name of the track to drop it on." },
+        at: { ...num, description: "The second on the timeline where it lands." },
+        keys: held,
+        top: { ...bool, description: "True to drop on the top edge of the track: a new track above it." },
+      },
+      required: ["path", "track", "at"],
+    },
+  },
+  {
     name: "dev_drag",
     description: "Builder tool. Drag across the canvas with the current tool, through points in design coordinates (the same as x and y of elements on the page). Two points or more.",
     inputSchema: {
@@ -832,17 +848,14 @@ async function dragExportPart(a: Args): Promise<ToolResult> {
   return { text: `Dragged the ${a.end === "end" ? "end" : "start"} to ${a.to} s. The page says it makes ${said}. Work area: ${wa ? `${wa.start} to ${wa.end} s` : "none (whole scene)"}.` };
 }
 
-async function dropFootage(a: Args): Promise<ToolResult> {
-  // a row in Media, by the name it shows (its length shows beside it)
-  const source = Array.from(document.querySelectorAll<HTMLElement>(".clip-row[draggable='true']")).find((r) => r.textContent?.trim().startsWith(String(a.item ?? "")));
-  if (!source) return fail(`Nothing in Media is called "${a.item}".`);
-  const row = Array.from(document.querySelectorAll<HTMLElement>("[data-row]")).find((r) => r.querySelector(".time-name")?.textContent?.trim().startsWith(String(a.track ?? "")));
+async function timelineDropSpot(trackName: string, atRaw: number, top?: boolean): Promise<{ row: HTMLElement; spot: HTMLElement; at: number; x: number; y: number } | ToolResult> {
+  const row = Array.from(document.querySelectorAll<HTMLElement>("[data-row]")).find((r) => r.querySelector(".time-name")?.textContent?.trim().startsWith(trackName));
   const lane = row?.querySelector<HTMLElement>(".time-lane");
-  if (!row || !lane) return fail(`No track called "${a.track}" on the timeline. Open the video in Edit first.`);
+  if (!row || !lane) return fail(`No track called "${trackName}" on the timeline. Open the video in Edit first.`);
   const s = getState();
   const frame = s.clock.scene ? currentDoc(s).elements[s.clock.scene] : null;
   if (!frame?.duration) return fail("No video is open on the timeline.");
-  const at = Math.max(0, Number(a.at) || 0);
+  const at = Math.max(0, Number(atRaw) || 0);
   // that second is scrolled into sight first, the way a hand would
   const lanes = row.closest<HTMLElement>(".time-lanes");
   if (lanes) {
@@ -853,9 +866,19 @@ async function dropFootage(a: Args): Promise<ToolResult> {
   const lr = lane.getBoundingClientRect();
   const rr = row.getBoundingClientRect();
   const x = lr.left + (at * lr.width) / frame.duration;
-  const y = a.top ? rr.top + 3 : rr.top + rr.height * 0.6;
+  const y = top ? rr.top + 3 : rr.top + rr.height * 0.6;
   const spot = document.elementFromPoint(x, y);
-  if (!(spot instanceof HTMLElement) || !row.contains(spot)) return fail(`Second ${at} of "${a.track}" is not in sight. Scroll the timeline to it first.`);
+  if (!(spot instanceof HTMLElement) || !row.contains(spot)) return fail(`Second ${at} of "${trackName}" is not in sight. Scroll the timeline to it first.`);
+  return { row, spot, at, x, y };
+}
+
+async function dropFootage(a: Args): Promise<ToolResult> {
+  // a row in Media, by the name it shows (its length shows beside it)
+  const source = Array.from(document.querySelectorAll<HTMLElement>(".clip-row[draggable='true']")).find((r) => r.textContent?.trim().startsWith(String(a.item ?? "")));
+  if (!source) return fail(`Nothing in Media is called "${a.item}".`);
+  const target = await timelineDropSpot(String(a.track ?? ""), Number(a.at), Boolean(a.top));
+  if ("text" in target) return target;
+  const { row, spot, at, x, y } = target;
   const data = new DataTransfer();
   const init = { bubbles: true, cancelable: true, dataTransfer: data, clientX: x, clientY: y, ...heldKeys(a.keys) };
   source.dispatchEvent(new DragEvent("dragstart", { ...init, clientX: 0, clientY: 0 }));
@@ -870,6 +893,36 @@ async function dropFootage(a: Args): Promise<ToolResult> {
   await new Promise((done) => setTimeout(done, 800));
   await settle();
   return { text: `Dropped "${a.item}" on ${a.track}${a.top ? " (top edge)" : ""} at ${at} s. While over it the ghost said: ${said ? `"${said}"` : "nothing"}.\nNow:\n${timelineNow()}` };
+}
+
+async function dropFile(a: Args): Promise<ToolResult> {
+  const path = String(a.path ?? "").trim();
+  if (!path) return fail("Give the path to a file on disk.");
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    const bin = atob(await invoke<string>("read_binary_file", { path }));
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } catch (e) {
+    return fail(`Could not read "${path}": ${String(e instanceof Error ? e.message : e)}`);
+  }
+  const target = await timelineDropSpot(String(a.track ?? ""), Number(a.at), Boolean(a.top));
+  if ("text" in target) return target;
+  const { spot, at, x, y } = target;
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? "file";
+  const before = (currentDoc().media ?? []).length;
+  const data = new DataTransfer();
+  data.items.add(new File([bytes], name));
+  const init = { bubbles: true, cancelable: true, dataTransfer: data, clientX: x, clientY: y, ...heldKeys(a.keys) };
+  spot.dispatchEvent(new DragEvent("dragenter", init));
+  spot.dispatchEvent(new DragEvent("dragover", init));
+  await settle();
+  spot.dispatchEvent(new DragEvent("drop", init));
+  // the file is kept and read from disk before it lands on Media and the timeline: a big clip takes a while
+  for (let waited = 0; waited < 30000 && (currentDoc().media ?? []).length === before; waited += 200) await new Promise((done) => setTimeout(done, 200));
+  await settle();
+  const media = (currentDoc().media ?? []).map((m) => m.name);
+  return { text: `Dropped "${name}" on ${a.track}${a.top ? " (top edge)" : ""} at ${at} s.\nNow:\n${timelineNow()}\nMedia: ${media.join(", ") || "empty"}` };
 }
 
 async function drag(a: Args): Promise<ToolResult> {
@@ -987,6 +1040,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   if (name === "dev_drag") return drag(a);
   if (name === "dev_drag_clip") return dragClip(a);
   if (name === "dev_drop_footage") return dropFootage(a);
+  if (name === "dev_drop_file") return dropFile(a);
   if (name === "dev_drag_box") return dragBox(a);
   if (name === "dev_drop_transition") return dropTransition(a);
   if (name === "dev_drag_export") return dragExport(a);

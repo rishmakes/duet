@@ -27,14 +27,9 @@ interface Info {
   sound: boolean;
 }
 
-/** Ask for video files and put them in the frame, starting at the moment the clock is on. Returns what could not be read. */
-export async function addClips(sceneId: string): Promise<string[]> {
-  const picked = await open({ multiple: true, title: "Bring in clips", filters: [{ name: "Video", extensions: KINDS }] });
-  return placeClips(sceneId, picked === null ? [] : Array.isArray(picked) ? picked : [picked]);
-}
-
 /** A small line at the bottom of the window while something slow is going on. */
 function busy(text: string | null) {
+  if (typeof document === "undefined") return;
   let el = document.getElementById("busy-note");
   if (!text) return el?.remove();
   if (!el) {
@@ -153,11 +148,6 @@ export async function placeMedia(sceneId: string, paths: string[]): Promise<stri
   const isSound = (p: string) => SOUNDS.includes(p.split(".").pop()?.toLowerCase() ?? "");
   const clips = await placeClips(sceneId, paths.filter((p) => !isSound(p)));
   return clips.concat(await placeSounds(sceneId, paths.filter(isSound)));
-}
-
-export async function addSounds(sceneId: string): Promise<string[]> {
-  const picked = await open({ multiple: true, title: "Bring in sound", filters: [{ name: "Sound", extensions: SOUNDS }] });
-  return placeSounds(sceneId, picked === null ? [] : Array.isArray(picked) ? picked : [picked]);
 }
 
 /** Put sound files in a scene, from the moment the clock is on. Returns what could not be read. */

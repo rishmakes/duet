@@ -6,6 +6,7 @@ import type { MediaItem } from "../document/types";
 import { currentDoc, dispatch, select } from "../state/store";
 import { addPicture } from "../project/assets";
 import { fileLength } from "./clips";
+import { keepDropped } from "./scene";
 
 /** Bringing clips, sounds, pictures and whole folders into Clips, and from Clips onto the timeline. */
 
@@ -198,4 +199,45 @@ export async function placeFromClips(sceneId: string, list: ToPlace | ToPlace[],
   const placed = items.map((it) => it.id).filter((id) => currentDoc().elements[id]);
   if (placed.length) select(placed);
   return problems;
+}
+
+/** Where files dragged in from the computer are, when the system says so. */
+export function droppedPaths(data: DataTransfer): string[] {
+  const out: string[] = [];
+  for (const kind of ["text/uri-list", "public.file-url", "text/plain"]) {
+    for (const line of data.getData(kind).split(/\r?\n/)) {
+      if (!line.startsWith("file://")) continue;
+      try {
+        const path = decodeURIComponent(new URL(line.trim()).pathname);
+        if (!out.includes(path)) out.push(path);
+      } catch {
+        // not a place on the computer
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Paths for files dropped from the computer. Uses what the system says when it gives paths, or keeps a
+ * copy beside the projects when it does not (such as Windows). Must be called before the drop handler yields.
+ */
+export async function droppedFilesPaths(data: DataTransfer, filter: (path: string) => unknown, filterKnown = true): Promise<string[]> {
+  const known = droppedPaths(data);
+  const kept = filterKnown ? known.filter((p) => filter(p)) : known;
+  if (kept.length) return kept;
+  const files = Array.from(data.files).filter((f) => filter(f.name));
+  return files.length ? keepDropped(files) : [];
+}
+
+/**
+ * Files dropped onto the timeline: add them to Media first (clips, sounds and pictures), then place them
+ * on the target track at `at` the same way a drag from Media does. Returns what could not be read.
+ */
+export async function dropFilesOnTimeline(sceneId: string, paths: string[], at: number, where: PlaceWhere = {}): Promise<string[]> {
+  const items = await mediaFrom(paths);
+  if (!items.length) return [];
+  dispatch("add_media", { items });
+  const toPlace: ToPlace[] = items.flatMap((m) => (m.kind !== "folder" && m.src ? [{ src: m.src, kind: m.kind, name: m.name }] : []));
+  return toPlace.length ? placeFromClips(sceneId, toPlace, at, where) : [];
 }

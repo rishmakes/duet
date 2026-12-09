@@ -5,15 +5,13 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Icon from "./Icons";
 import type { IconName } from "./Icons";
 import { lengthText } from "../canvas/render";
-import { droppedPaths } from "../canvas/CanvasView";
 import { newId } from "../commands";
 import { inside as within, usedFiles } from "../commands/media";
 import type { Doc, MediaItem } from "../document/types";
 import { currentDoc, dispatch, getState, select, useStore } from "../state/store";
 import { drawLoudness, peaksOf, stripOf } from "../video/faces";
 import { openScene as openOnTimeline } from "../video/play";
-import { keepDropped } from "../video/scene";
-import { CLIP_DRAG, lengthOf, mediaFrom, mediaKind, pickFolderIntoClips, pickIntoClips, placeFromClips, PICTURE_SECONDS, setDraggedFootage } from "../video/media";
+import { CLIP_DRAG, droppedFilesPaths, lengthOf, mediaFrom, mediaKind, pickFolderIntoClips, pickIntoClips, placeFromClips, PICTURE_SECONDS, setDraggedFootage } from "../video/media";
 import type { ToPlace } from "../video/media";
 import { useDismiss } from "./useDismiss";
 import { MAC } from "./shortcuts";
@@ -277,13 +275,11 @@ export default function ClipsPanel() {
   const inside = at && byId.get(at)?.kind === "folder" ? at : null;
 
   const bring = async (e: React.DragEvent, into?: string) => {
-    const files = Array.from(e.dataTransfer.files);
-    let paths = droppedPaths(e.dataTransfer);
-    // the system did not say where the files are: keep a copy beside the projects, as the timeline does
-    if (!paths.length && files.length) paths = await keepDropped(files.filter((f) => mediaKind(f.name)));
+    const hasFiles = e.dataTransfer.files.length > 0;
+    const paths = await droppedFilesPaths(e.dataTransfer, mediaKind, false);
     const items = await mediaFrom(paths, into);
     if (items.length) dispatch("add_media", { items });
-    else if (paths.length || files.length) setNote("Media holds video, sound and pictures. Those files are none of these.");
+    else if (paths.length || hasFiles) setNote("Media holds video, sound and pictures. Those files are none of these.");
   };
 
   const onDropHere = (e: React.DragEvent, into: string | null) => {
