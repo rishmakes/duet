@@ -1,13 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { CutMoveKind } from "../document/types";
 
-/** How long the icon takes to fade before the transition plays, as in the approved covers (#476). */
-const ICON_FADE_MS = 300;
-
 /**
  * A transition's cover, the same in Assets and in the menu on a cut (#476). At rest: Amit's photo with the
- * transition's big faded icon. With the pointer on the tile it sits in: the icon fades, then the real
- * transition, made by Duet itself, loops. Pointer gone: it stops and the icon comes back.
+ * transition's big faded icon. With the pointer on the tile it sits in: the real transition, made by Duet
+ * itself, plays at once and loops while the icon fades away (Rish: "no delay, hover immediate"). Pointer gone: it stops and the icon comes back.
  * The clips and icons are files in public/transitions/, so they cost nothing until shown.
  */
 export default function TransitionCover({ kind, className = "" }: { kind: CutMoveKind; className?: string }) {
@@ -18,13 +15,11 @@ export default function TransitionCover({ kind, className = "" }: { kind: CutMov
     const host = cover.current?.parentElement;
     const video = clip.current;
     if (!host || !video) return;
-    let wait = 0;
     const enter = () => {
       cover.current?.classList.add("playing");
-      wait = window.setTimeout(() => void video.play().catch(() => undefined), ICON_FADE_MS);
+      void video.play().catch(() => undefined);
     };
     const leave = () => {
-      clearTimeout(wait);
       cover.current?.classList.remove("playing");
       video.pause();
       video.currentTime = 0;

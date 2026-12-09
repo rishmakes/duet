@@ -13326,7 +13326,7 @@ button.ctx-item.store-make-option:hover {
   flex-direction: column;
   gap: 6px;
 }
-/* a transition's cover (#476): Amit's photo with the big faded icon; on hover the icon fades, then the real transition loops */
+/* a transition's cover (#476): Amit's photo with the big faded icon; on hover the real transition plays at once while the icon fades */
 .t-cover {
   position: relative;
   flex: none;
