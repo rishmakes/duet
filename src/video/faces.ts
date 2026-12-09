@@ -25,6 +25,21 @@ export function stripOf(src: string): Promise<Strip | null> {
   return p;
 }
 
+/**
+ * Loudness bars across a canvas, one column at a time, each as tall as the loudest slice it covers, around the
+ * line `mid`, at most `band` tall. `slices` says which loudness values column x covers. Shared by a clip's bar on
+ * the timeline and a sound's tile in Media.
+ */
+export function drawLoudness(g: CanvasRenderingContext2D, loud: Uint8Array, columns: number, mid: number, band: number, slices: (x: number) => [number, number]) {
+  for (let x = 0; x < columns; x++) {
+    const [a, b] = slices(x);
+    let top = 0;
+    for (let i = Math.max(0, Math.min(a, b)); i < Math.min(loud.length, Math.max(a, b)); i++) top = Math.max(top, loud[i]);
+    const h = Math.max(1, (top / 255) * band);
+    g.fillRect(x, mid - h / 2, 1, h);
+  }
+}
+
 export function peaksOf(src: string): Promise<Uint8Array | null> {
   if (!src || !inApp()) return Promise.resolve(null);
   let p = peaks.get(src);

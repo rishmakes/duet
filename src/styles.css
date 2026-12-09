@@ -12060,11 +12060,23 @@ button.ctx-item.store-make-option:hover {
   transition: color 0.15s ease;
 }
 /* Clips: the clips, sounds and pictures a video is made from, in folders you keep */
+/* Media keeps its view bar at the bottom while its list scrolls above it; other panels keep normal .side-body scrolling (#247). */
+.side-body:has(> .clips) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .clips {
   display: flex;
   flex-direction: column;
-  min-height: calc(100% - 44px);
+  flex: 1;
+  min-height: 0;
   border-radius: var(--r-sm);
+}
+.media-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 .clips.drop-top {
   box-shadow: inset 0 0 0 2px var(--accent);
@@ -12102,37 +12114,12 @@ button.ctx-item.store-make-option:hover {
   cursor: pointer;
   padding: 2px 4px;
 }
-.clips-tools {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 8px 4px;
-}
-.clips-shows {
-  display: flex;
-  gap: 2px;
-}
-.clips-shows button {
-  flex: 1;
-  padding: 3px 0;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-.clips-shows button:hover {
-  color: var(--text);
-}
-.clips-shows button.on {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 .clips-actions {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 4px;
+  padding: 8px 8px 4px;
 }
 .clips-find {
   flex: 1;
@@ -12172,7 +12159,6 @@ button.ctx-item.store-make-option:hover {
 }
 .clips-list {
   padding: 2px 0;
-  flex: 1;
 }
 .clip-row .name {
   flex: 1;
@@ -12217,18 +12203,7 @@ button.ctx-item.store-make-option:hover {
     height: 26px;
   }
 }
-.clips-head {
-  padding: 8px 14px 4px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
 /* Media: the filter and view buttons, the way back out of a folder, and the grid */
-.clips-actions {
-  padding: 8px 8px 4px;
-}
 .clips-btn.on {
   background: var(--accent-soft);
   color: var(--accent);
@@ -12237,6 +12212,7 @@ button.ctx-item.store-make-option:hover {
   color: var(--accent);
 }
 .media-back {
+  flex: none;
   margin: 2px 6px;
   color: var(--muted);
   cursor: pointer;
@@ -12258,6 +12234,7 @@ button.ctx-item.store-make-option:hover {
   display: grid;
   /* three even columns, whatever the panel's width */
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
   gap: 10px;
   padding: 6px 10px;
 }
@@ -12294,9 +12271,27 @@ button.ctx-item.store-make-option:hover {
   display: grid;
   place-items: center;
   aspect-ratio: 16 / 10;
+  overflow: hidden;
   border-radius: var(--r-sm);
   background: var(--panel-2);
   color: var(--muted);
+}
+.media-tile-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  opacity: 0;
+}
+.media-tile-preview.ready {
+  opacity: 1;
+}
+.media-tile-preview.wave {
+  object-fit: fill;
+  background: var(--time-sound-soft);
+  color: var(--time-sound);
 }
 .media-tile-face.kind-scene {
   background: var(--accent-soft);
@@ -12311,10 +12306,6 @@ button.ctx-item.store-make-option:hover {
   background: var(--panel);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
-}
-.media-grid {
-  flex: 1;
-  align-content: start;
 }
 .media-show {
   width: auto;
@@ -12337,25 +12328,16 @@ button.ctx-item.store-make-option:hover {
   left: 5px;
   top: 3px;
 }
-/* the foot of Media: remove what is picked on the left, list or grid on the right */
+/* the foot of Media: remove what is picked on the left, list or grid on the right, pinned at the bottom */
 .media-foot {
-  position: sticky;
-  bottom: 0;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
   border-top: 1px solid var(--line);
+  border-bottom: 3px solid var(--line);
   background: var(--panel);
-}
-.media-foot-tip {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 11px;
 }
 .media-views {
   display: flex;
@@ -12373,15 +12355,6 @@ button.ctx-item.store-make-option:hover {
   padding: 8px 14px;
   color: var(--muted);
   font-size: 11px;
-}
-.clips-list,
-.media-grid {
-  flex: none;
-}
-.media-hint {
-  flex: 1;
-}
-.media-hint {
   opacity: 0.55;
 }
 /* Media: a bin on the thing under the pointer, and boxes to tick several while selecting */
@@ -12508,10 +12481,6 @@ button.ctx-item.store-make-option:hover {
 .clip-row:hover .clip-length {
   display: inline;
   visibility: hidden;
-}
-/* a firmer edge under Media, so it reads apart from the timeline below */
-.media-foot {
-  border-bottom: 3px solid var(--line);
 }
 /* with several picked, the bin is off and the length stays */
 .clips.several .clip-row:hover .clip-length {

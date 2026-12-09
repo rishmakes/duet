@@ -2,7 +2,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { memo, useEffect, useRef, useState } from "react";
 import { fileTimeAt } from "../document/time";
 import type { El } from "../document/types";
-import { PEAK_SLICE, frameAt, peaksOf, stripOf } from "../video/faces";
+import { PEAK_SLICE, drawLoudness, frameAt, peaksOf, stripOf } from "../video/faces";
 import type { Strip } from "../video/faces";
 
 /** Wider than this is stretched, so a very long bar stays a size a canvas can be. */
@@ -68,15 +68,11 @@ function ClipFace({ el, from, pps, width, height, on }: { el: El; from: number; 
       const band = (video ? VIDEO_WAVE : height) - 6;
       g.fillStyle = video ? "rgba(255, 255, 255, 0.85)" : getComputedStyle(c).color;
       const mid = video ? pic + VIDEO_WAVE / 2 : height / 2;
-      for (let x = 0; x < w; x++) {
-        // the loudest slice among those this column covers
+      // the slices of the file under each column, where the clip was cut from and at its speed
+      drawLoudness(g, loud, w, mid, band, (x) => {
         const a = Math.floor(fileTimeAt(el, from, from + (x * per) / pps) / PEAK_SLICE);
-        const b = Math.max(a + 1, Math.floor(fileTimeAt(el, from, from + ((x + 1) * per) / pps) / PEAK_SLICE));
-        let top = 0;
-        for (let i = Math.max(0, Math.min(a, b)); i < Math.min(loud.length, Math.max(a, b)); i++) top = Math.max(top, loud[i]);
-        const h = Math.max(1, (top / 255) * band);
-        g.fillRect(x, mid - h / 2, 1, h);
-      }
+        return [a, Math.max(a + 1, Math.floor(fileTimeAt(el, from, from + ((x + 1) * per) / pps) / PEAK_SLICE))];
+      });
     }
     // only where the clip was cut from and its speed change what is drawn, so an edit elsewhere draws nothing again
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Icon from "./Icons";
 import type { IconName } from "./Icons";
@@ -9,6 +10,7 @@ import { newId } from "../commands";
 import { inside as within, usedFiles } from "../commands/media";
 import type { Doc, MediaItem } from "../document/types";
 import { currentDoc, dispatch, getState, select, useStore } from "../state/store";
+import { drawLoudness, peaksOf, stripOf } from "../video/faces";
 import { openScene as openOnTimeline } from "../video/play";
 import { keepDropped } from "../video/scene";
 import { CLIP_DRAG, lengthOf, mediaFrom, mediaKind, pickFolderIntoClips, pickIntoClips, placeFromClips, PICTURE_SECONDS, setDraggedFootage } from "../video/media";
@@ -76,7 +78,7 @@ const without = (set: Set<string>, id: string) => new Set([...set].filter((x) =>
 
 type View = "list" | "grid";
 const VIEW_KEY = "duet.media.view";
-const savedView = (): View => {
+export const savedView = (): View => {
   try {
     // the clips show as tiles, three across, unless the designer picked the list
     return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
@@ -84,6 +86,116 @@ const savedView = (): View => {
     return "grid";
   }
 };
+
+export type TilePreview =
+  | { kind: "image"; url: string }
+  | { kind: "video"; src: string }
+  | { kind: "sound"; src: string }
+  | null;
+
+const fileUrl = (src: string) =>
+  typeof window !== "undefined" && "__TAURI_INTERNALS__" in window ? convertFileSrc(src) : src;
+
+/** What a grid tile previews before falling back to its kind icon: a picture's own file, a video's strip first frame, or a sound's loudness bars. */
+export function tilePreviewOf(m: Pick<Entry, "kind" | "src">): TilePreview {
+  if (!m.src) return null;
+  if (m.kind === "image") return { kind: "image", url: fileUrl(m.src) };
+  if (m.kind === "video") return { kind: "video", src: m.src };
+  if (m.kind === "sound") return { kind: "sound", src: m.src };
+  return null;
+}
+
+/** Real preview inside a Media grid tile, keeping the kind icon visible until the preview is ready (or if it fails). */
+function TilePreviewFace({ item }: { item: Entry }) {
+  const preview = tilePreviewOf(item);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const key = preview ? `${preview.kind}:${"url" in preview ? preview.url : preview.src}` : "";
+
+  useEffect(() => {
+    setReady(false);
+    setFailed(false);
+    if (!preview) return;
+    if (preview.kind === "image") {
+      if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) setReady(true);
+      return;
+    }
+    let live = true;
+    if (preview.kind === "video") {
+      void stripOf(preview.src).then((s) => {
+        if (!live || !s) return;
+        const img = new Image();
+        img.onload = () => {
+          const c = canvasRef.current;
+          const g = c?.getContext("2d");
+          if (!live || !c || !g) return;
+          c.width = s.width;
+          c.height = s.height;
+          g.drawImage(img, 0, 0, s.width, s.height, 0, 0, s.width, s.height);
+          setReady(true);
+        };
+        img.onerror = () => live && setFailed(true);
+        img.src = convertFileSrc(s.path);
+      });
+    } else if (preview.kind === "sound") {
+      void peaksOf(preview.src).then((loud) => {
+        const c = canvasRef.current;
+        const g = c?.getContext("2d");
+        if (!live || !c || !g || !loud || !loud.length) return;
+        const w = 96;
+        const h = 60;
+        c.width = w;
+        c.height = h;
+        g.clearRect(0, 0, w, h);
+        const band = h - 10;
+        g.fillStyle = getComputedStyle(c).color || "#e5a93c";
+        // the whole file across the tile
+        drawLoudness(g, loud, w, h / 2, band, (x) => {
+          const a = Math.floor((x * loud.length) / w);
+          return [a, Math.max(a + 1, Math.floor(((x + 1) * loud.length) / w))];
+        });
+        setReady(true);
+      });
+    }
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const showImg = preview?.kind === "image" && !failed;
+  const showCanvas = (preview?.kind === "video" || preview?.kind === "sound") && !failed;
+
+  return (
+    <>
+      {!ready && <Icon name={ICON[item.kind]} size={22} />}
+      {showImg && (
+        <img
+          ref={imgRef}
+          className={`media-tile-preview ${ready ? "ready" : ""}`}
+          src={preview.url}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          onLoad={() => setReady(true)}
+          onError={() => {
+            setReady(false);
+            setFailed(true);
+          }}
+        />
+      )}
+      {showCanvas && (
+        <canvas
+          ref={canvasRef}
+          className={`media-tile-preview ${preview.kind === "sound" ? "wave" : ""} ${ready ? "ready" : ""}`}
+          aria-hidden
+        />
+      )}
+    </>
+  );
+}
 
 /**
  * Media: the scenes of this video, and the clips, sounds and pictures it is made from, in folders you keep.
@@ -454,7 +566,7 @@ export default function ClipsPanel() {
       onDrop={(e) => onDropHere(e, view === "grid" ? inside : null)}
     >
       {media.length === 0 ? (
-        welcome
+        <div className="media-scroll">{welcome}</div>
       ) : (
         <>
           <div className="clips-actions">
@@ -522,45 +634,47 @@ export default function ClipsPanel() {
               </span>
             </div>
           )}
-          {view === "list" ? (
-            <div className="clips-list">
-              {rows}
-            </div>
-          ) : (
-            <div className="media-grid">
-              {tiles.map((m) => {
-                const length = lengthOfEntry(m);
-                return (
-                  <div
-                    key={m.id}
-                    className={`media-tile ${over === m.id ? "drop-inside" : ""} ${picked.has(m.id) ? "sel" : ""}`}
-                    data-name={isScene(m) ? "media-scene" : "clip"}
-                    {...handlers(m)}
-                  >
-                    <div className={`media-tile-face kind-${m.kind}`}>
-                      <span className="media-tile-tick" title="Tick to pick several" {...tickPress(m.id)}>
-                        <span className={`media-check ${picked.has(m.id) ? "on" : ""}`} />
-                      </span>
-                      {!several && isKept(m) && (
-                        <button className="media-row-bin media-tile-bin" title="Remove from Media. The file stays on your computer." onClick={(e) => (e.stopPropagation(), remove([m.id]))}>
-                          <Icon name="trash" size={12} />
-                        </button>
-                      )}
-                      <Icon name={ICON[m.kind]} size={22} />
-                      {inVideo(m)}
-                      {isScene(m) && m.id === SCENE + openScene && <i className="media-open media-tile-open" title="Open on the timeline">▶</i>}
-                      {length !== null && <span className="media-tile-length">{lengthText(length)}</span>}
+          <div className="media-scroll">
+            {view === "list" ? (
+              <div className="clips-list">
+                {rows}
+              </div>
+            ) : (
+              <div className="media-grid">
+                {tiles.map((m) => {
+                  const length = lengthOfEntry(m);
+                  return (
+                    <div
+                      key={m.id}
+                      className={`media-tile ${over === m.id ? "drop-inside" : ""} ${picked.has(m.id) ? "sel" : ""}`}
+                      data-name={isScene(m) ? "media-scene" : "clip"}
+                      {...handlers(m)}
+                    >
+                      <div className={`media-tile-face kind-${m.kind}`}>
+                        <TilePreviewFace item={m} />
+                        <span className="media-tile-tick" title="Tick to pick several" {...tickPress(m.id)}>
+                          <span className={`media-check ${picked.has(m.id) ? "on" : ""}`} />
+                        </span>
+                        {!several && isKept(m) && (
+                          <button className="media-row-bin media-tile-bin" title="Remove from Media. The file stays on your computer." onClick={(e) => (e.stopPropagation(), remove([m.id]))}>
+                            <Icon name="trash" size={12} />
+                          </button>
+                        )}
+                        {inVideo(m)}
+                        {isScene(m) && m.id === SCENE + openScene && <i className="media-open media-tile-open" title="Open on the timeline">▶</i>}
+                        {length !== null && <span className="media-tile-length">{lengthText(length)}</span>}
+                      </div>
+                      {nameOrBox(m)}
                     </div>
-                    {nameOrBox(m)}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {/* the scene shows here too, so until a first clip comes in, the big way to add one stays under it */}
-          {!hasFiles && !filtering && welcome}
-          {!nothing && hasFiles && <div className="media-hint">Drag a clip onto the timeline to use it.</div>}
-          {nothing && <div className="empty pad">{filtering ? "Nothing here matches." : "This folder is empty. Drop clips here."}</div>}
+                  );
+                })}
+              </div>
+            )}
+            {/* the scene shows here too, so until a first clip comes in, the big way to add one stays under it */}
+            {!hasFiles && !filtering && welcome}
+            {!nothing && hasFiles && <div className="media-hint">Drag a clip onto the timeline to use it.</div>}
+            {nothing && <div className="empty pad">{filtering ? "Nothing here matches." : "This folder is empty. Drop clips here."}</div>}
+          </div>
           <div className="media-foot">
             {several && (
               <>
