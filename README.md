@@ -2,7 +2,7 @@
 
 An opinionated design tool, built by designers, for designers. You and your AI work hand in hand on the same canvas.
 
-Free to use. The code is public, so you can read it, learn from it and change it for yourself. See [Licence](#licence).
+Free and open source. You can use it, read the code, change it and share it. See [Licence](#licence).
 
 You draw by hand. When you want help, you ask Duet in plain words, and it changes the design with the very same controls you use. Every change it makes is marked as its own in your history, and you can undo any of it.
 
@@ -88,10 +88,14 @@ Designers, developers, and people who just have opinions are all welcome. Start 
 
 ## Licence
 
-Duet uses the [PolyForm Shield 1.0.0](LICENSE) licence. In plain words:
+Duet is free software under the [GNU General Public License, version 3 or later](LICENSE). Copyright (C) 2026 Sourish Mazumdar. In plain words:
 
 - Use Duet for anything, including paid client work.
-- Read the code, learn from it, and change it for yourself.
-- Do not sell Duet, repackage it, or offer it (or a changed copy) as a product or service that competes with it.
+- Read the code, change it, share it, and even sell it.
+- If you pass Duet or a changed copy on to someone, they get the same freedoms: you must give them the source code under this same licence.
 
-That makes Duet **source available**, not open source in the strict sense, because open source licences allow reselling. Duet 0.1.0 was released earlier under the MIT licence, and that release stays MIT. Everything after it uses PolyForm Shield. The licence covers the software only. What you make with Duet is yours.
+**The name and icon are not included.** "Duet" and the Duet icon stay with their maker. An unchanged copy shared for free may keep them. A changed copy, or one you sell, needs its own name and icon.
+
+Duet is free from its maker at [duet.noisyarchitects.org](https://duet.noisyarchitects.org). You never need to pay for it.
+
+Version 0.1.0 was released under the MIT licence, and versions 0.2.0 to 0.28.0 under PolyForm Shield 1.0.0. Those releases keep the licence they came with. The licence covers the software only. What you make with Duet is yours. Work by others that Duet includes is listed in [NOTICES.md](NOTICES.md).

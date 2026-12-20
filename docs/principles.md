@@ -48,7 +48,7 @@ Designs are saved as plain files, so Git history is readable and the agent can r
 ## Platforms and distribution
 
 - Built on a Mac, but many users will be on Windows, especially in India. Both are first-class.
-- Free to use, with the source public from day one of the first working build. Licensed under PolyForm Shield so nobody can repackage and sell it. (Version 0.1.0 shipped under MIT and stays MIT.)
+- Free to use, with the source public from day one of the first working build. Open source under GPL 3 or later, so a copy that is passed on stays open. The Duet name and icon are not included. (0.1.0 shipped under MIT and 0.2.0 to 0.28.0 under PolyForm Shield; those keep their licence.)
 - Unsigned apps for now. Install tutorials cover the Mac and Windows warnings.
 - Free version cannot rely on paid API keys. Users bring the AI tool they already have.
 - Building in public. Audience feedback shapes it from the start.

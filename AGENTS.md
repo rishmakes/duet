@@ -1,6 +1,6 @@
 # Duet
 
-An opinionated, free-to-use desktop design app (source available under PolyForm Shield) where a designer and an AI work on the same canvas. Read `README.md` for what exists, `docs/principles.md` for why, and `docs/next-steps.md` for what to do next (including a decided but unfinished swap of Gemini CLI for Antigravity).
+An opinionated, free-to-use desktop design app (open source under GPL 3 or later) where a designer and an AI work on the same canvas. Read `README.md` for what exists, `docs/principles.md` for why, and `docs/next-steps.md` for what to do next (including a decided but unfinished swap of Gemini CLI for Antigravity).
 
 ## Run it
 
@@ -35,7 +35,7 @@ Restart `tauri dev` after installing a new npm package. Vite re-bundles dependen
 - In-app feedback lands in a Google Sheet (id in `~/.duet-keys/feedback-sheet`). When the creator says "feedback", "red flag", or "I sent something", run `python3 scripts/feedback-pull/pull.py` first and read the new rows in `ref/feedback/`. Never ask him where the sheet is. Then search issues for each row before filing.
 - Feedback form: https://forms.gle/Zs6s7bX6CpJigCCf6. Creator booking: https://cal.com/rishmakes/talk-duet.
 - Release: push a tag like `v0.2.0`. GitHub Actions builds Mac and Windows installers into a draft release. Publish with `gh release edit <tag> --draft=false`. Not a pre-release: installed copies look for the latest release and offer it as an update. Releases are signed with Duet's own update key, `~/.duet-keys/duet-updater.key` (also the GitHub secret TAURI_SIGNING_PRIVATE_KEY). Lose it and installed copies can never update again.
-- Licence: PolyForm Shield 1.0.0 (source available, not open source). v0.1.0 was MIT.
+- Licence: GPL-3.0-or-later. The name "Duet" and its icon are not covered. v0.1.0 was MIT; v0.2.0 to v0.28.0 were PolyForm Shield.
 - Use the GitHub noreply email in this repo: `10191373+rishmakes@users.noreply.github.com`.
 - The app id `com.justsourish.duet` in `src-tauri/tauri.conf.json` stays as it is after the move to `rishmakes`: changing it would cut installed copies off from their projects and settings.
 
