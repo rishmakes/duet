@@ -1161,6 +1161,20 @@ mod tests {
         assert!(loose < LOOSE_LIMIT, "still {loose} single files");
     }
 
+    /// By hand: DUET_BIG_PROJECT=<an unpacked project folder> cargo test packs_a_real_big_history -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn packs_a_real_big_history() {
+        let p = std::env::var("DUET_BIG_PROJECT").expect("DUET_BIG_PROJECT");
+        let before = git_history(p.clone(), 100000, Some(0)).unwrap().len();
+        let design = fs::read_to_string(Path::new(&p).join(DESIGN_FILE)).unwrap();
+        fs::write(Path::new(&p).join(DESIGN_FILE), format!("{design} ")).unwrap();
+        let began = std::time::Instant::now();
+        git_commit(p.clone(), "one more".into()).unwrap();
+        println!("saved and packed {} steps in {:?}", before, began.elapsed());
+        assert_eq!(git_history(p, 100000, Some(0)).unwrap().len(), before + 1);
+    }
+
     #[test]
     fn sends_only_the_newest_designs_and_fetches_an_older_one_on_request() {
         let p = project("lazy");
