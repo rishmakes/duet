@@ -639,6 +639,58 @@ fn signature(repo: &Repository) -> Result<Signature<'static>, String> {
     }
 }
 
+/// Saved steps kept as single files, above which they are folded into one pack.
+const LOOSE_LIMIT: usize = 150;
+
+/// Every saved step keeps a whole copy of the design as its own file. Past LOOSE_LIMIT of them,
+/// pack the steps together so each is stored as what changed from the one before, then remove the
+/// single files that are now inside the pack. Every step stays; only the storage gets smaller.
+fn compact_history(repo: &Repository) -> Result<(), String> {
+    let objects = repo.path().join("objects");
+    let mut loose: Vec<(git2::Oid, std::path::PathBuf)> = Vec::new();
+    for dir in fs::read_dir(&objects).map_err(err)?.flatten() {
+        let name = dir.file_name().to_string_lossy().to_string();
+        if name.len() != 2 || !name.chars().all(|c| c.is_ascii_hexdigit()) {
+            continue;
+        }
+        for f in fs::read_dir(dir.path()).map_err(err)?.flatten() {
+            if let Ok(oid) = git2::Oid::from_str(&format!("{name}{}", f.file_name().to_string_lossy())) {
+                loose.push((oid, f.path()));
+            }
+        }
+    }
+    if loose.len() < LOOSE_LIMIT {
+        return Ok(());
+    }
+    let mut walk = repo.revwalk().map_err(err)?;
+    walk.push_glob("refs/*").map_err(err)?;
+    let mut kept = std::collections::HashSet::new();
+    let mut builder = repo.packbuilder().map_err(err)?;
+    for id in walk.flatten() {
+        kept.insert(id);
+        if let Ok(tree) = repo.find_commit(id).and_then(|c| c.tree()) {
+            kept.insert(tree.id());
+            tree.walk(git2::TreeWalkMode::PreOrder, |_, e| {
+                kept.insert(e.id());
+                0
+            })
+            .map_err(err)?;
+        }
+    }
+    for id in &kept {
+        builder.insert_object(*id, None).map_err(err)?;
+    }
+    let pack_dir = objects.join("pack");
+    fs::create_dir_all(&pack_dir).map_err(err)?;
+    builder.write(&pack_dir, 0).map_err(err)?;
+    for (oid, path) in loose {
+        if kept.contains(&oid) {
+            let _ = fs::remove_file(path);
+        }
+    }
+    Ok(())
+}
+
 /// Make sure the project folder has a history store.
 #[tauri::command(async)]
 fn git_prepare(path: String) -> Result<(), String> {
@@ -665,6 +717,8 @@ fn git_commit(path: String, message: String) -> Result<bool, String> {
     let parents: Vec<&git2::Commit> = parent.iter().collect();
     repo.commit(Some("HEAD"), &sig, &sig, &message, &tree, &parents)
         .map_err(err)?;
+    // a failed tidy-up never loses the step that was just saved
+    let _ = compact_history(&repo);
     Ok(true)
 }
 
@@ -1083,6 +1137,28 @@ mod tests {
         assert_eq!(h[1].steps, vec!["aaaaaa", "bbbbbb"]);
         assert_eq!(h[1].actor, "ai");
         assert_eq!(h[1].label, "Move logo");
+    }
+
+    #[test]
+    fn many_saved_steps_are_packed_and_every_one_stays() {
+        let p = project("packed");
+        let body = "x".repeat(20000);
+        for n in 1..=(LOOSE_LIMIT + 20) {
+            write(&p, &format!("{{\"n\":{n},\"pad\":\"{body}\"}}"));
+            git_commit(p.clone(), format!("step {n}")).unwrap();
+        }
+        let h = git_history(p.clone(), 1000, Some(0)).unwrap();
+        assert_eq!(h.len(), LOOSE_LIMIT + 20);
+        let first = git_step_doc(p.clone(), h[0].hash.clone()).unwrap();
+        assert!(first.starts_with("{\"n\":1,"));
+        let repo = Repository::open(&p).unwrap();
+        let mut loose = 0;
+        for d in fs::read_dir(repo.path().join("objects")).unwrap().flatten() {
+            if d.file_name().len() == 2 {
+                loose += fs::read_dir(d.path()).unwrap().count();
+            }
+        }
+        assert!(loose < LOOSE_LIMIT, "still {loose} single files");
     }
 
     #[test]
