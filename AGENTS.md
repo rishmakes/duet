@@ -1,6 +1,6 @@
 # Duet
 
-An opinionated, free-to-use desktop design app (open source under GPL 3 or later) where a designer and an AI work on the same canvas. Read `README.md` for what exists, `docs/principles.md` for why, and `docs/next-steps.md` for what to do next (including a decided but unfinished swap of Gemini CLI for Antigravity).
+An opinionated, free-to-use desktop design app (open source under GPL 3 or later) where a designer and an AI work on the same canvas. Read `README.md` for what exists, `docs/principles.md` for why, and `scratch/plan.md` for what to do next (`docs/next-steps.md` is from October and old).
 
 ## Run it
 
@@ -16,7 +16,7 @@ Restart `tauri dev` after installing a new npm package. Vite re-bundles dependen
 
 ## Handoff and plan
 
-Private working notes live in `scratch/` (never committed): at the start of a session read `scratch/handoff.md`, then `scratch/plan.md`. Before a session ends or the creator clears it, overwrite both. One file each: no new dated handoff or plan docs, and none in `docs/`. Public plans still go on the GitHub issue.
+Private working notes live in `scratch/` (never committed): at the start of a session read `scratch/handoff.md`, then `scratch/plan.md`. After every finished step, and before the creator clears the session, overwrite both. Agents never call Claude: if stuck, write the problem in `plan.md` and tell the creator. One file each: no new dated handoff or plan docs, and none in `docs/`. Public plans still go on the GitHub issue.
 
 ## Layout
 
