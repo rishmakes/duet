@@ -14,6 +14,10 @@ cargo test --manifest-path src-tauri/Cargo.toml    # history and file tests
 
 Restart `tauri dev` after installing a new npm package. Vite re-bundles dependencies mid-session and the open window can break until restarted.
 
+## Handoff and plan
+
+Private working notes live in `scratch/` (never committed): at the start of a session read `scratch/handoff.md`, then `scratch/plan.md`. Before a session ends or the creator clears it, overwrite both. One file each: no new dated handoff or plan docs, and none in `docs/`. Public plans still go on the GitHub issue.
+
 ## Layout
 
 - `src/document/` the flat JSON document, geometry, and the file format (`serialize.ts`).
