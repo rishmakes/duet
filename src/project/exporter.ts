@@ -18,11 +18,12 @@ export const pickedTargets = (doc: Doc, selection: string[]): string[] => topLev
 
 /**
  * The scene the menu makes a video of: the scene everything picked belongs to (the scene itself or things in it).
- * Only what is picked counts, never the view or the open scene: nothing picked is nothing to export (#494, Rish:
- * "based on selection").
+ * When nothing is picked and an open scene is given (Video mode), uses that open scene.
  */
-export function videoTarget(doc: Doc, selection: string[]): string | null {
-  const scenes = new Set(pickedTargets(doc, selection).map((id) => sceneOf(doc, id)?.id ?? ""));
+export function videoTarget(doc: Doc, selection: string[], openScene: string | null = null): string | null {
+  const picked = pickedTargets(doc, selection);
+  if (!picked.length) return openScene && sceneOf(doc, openScene)?.id === openScene ? openScene : null;
+  const scenes = new Set(picked.map((id) => sceneOf(doc, id)?.id ?? ""));
   const [only] = [...scenes];
   return scenes.size === 1 && only ? only : null;
 }

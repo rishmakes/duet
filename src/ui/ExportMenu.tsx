@@ -28,8 +28,8 @@ export default function ExportMenu({ pageOpen, onBack }: { pageOpen: boolean; on
   const mode = useLayout((d) => d.mode);
   const jobs = useJobs();
   const busy = jobs.filter((j) => j.state === "running" || j.state === "waiting").length;
-  // a video when what is picked is a scene or in one, in any view; only what is picked counts (#494)
-  const sceneId = useStore((s) => videoTarget(currentDoc(s), s.selection));
+  // a video when what is picked is a scene or in one (any view), or the open scene in Video mode when nothing is picked
+  const sceneId = useStore((s) => videoTarget(currentDoc(s), s.selection, mode === "motion" ? s.clock.scene : null));
   // something to make: a scene, or a screen or a picked thing
   const anything = useStore((s) => exportTargets(currentDoc(s), s.selection).length > 0);
   const canMake = !!sceneId || anything;

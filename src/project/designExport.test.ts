@@ -74,8 +74,15 @@ describe("screensByBoard and pickedTargets", () => {
     expect(videoTarget(withScene, ["a"])).toBeNull();
     // two picked: design files of both
     expect(videoTarget(withScene, ["a", "b"])).toBeNull();
-    // nothing picked is nothing, even with a scene open (#494)
+    // nothing picked without an open scene is nothing (#494)
     expect(videoTarget(withScene, [])).toBeNull();
+    // nothing picked with an open scene (Video mode) uses that open scene
+    expect(videoTarget(withScene, [], "b")).toBe("b");
+    // a non-scene or missing open scene falls back to nothing
+    expect(videoTarget(withScene, [], "a")).toBeNull();
+    expect(videoTarget(withScene, [], "missing")).toBeNull();
+    // picking a design frame overrides the open scene so selection still wins
+    expect(videoTarget(withScene, ["a"], "b")).toBeNull();
     // a picked clip inside a scene makes that scene's video
     const withClip = { ...withScene, elements: { ...withScene.elements, c: { ...withScene.elements.a, id: "c", parentId: "b", duration: 3 } } };
     expect(videoTarget(withClip, ["c"])).toBe("b");

@@ -16,6 +16,7 @@ import { pickedTargets, videoTarget } from "../project/exporter";
 import Icon from "./Icons";
 import FpsPick from "./FpsPick";
 import LiquidBar from "./LiquidBar";
+import { useLayout } from "./layout";
 
 /**
  * Export, as its own page. Export: how a scene, or a design's screens, are made into files. Queue: every
@@ -452,8 +453,9 @@ export default function ExportPage({ onClose, tab: startTab, sceneId }: { onClos
   const [tab, setTab] = useState<ExportTab>(startTab);
   useEffect(() => setTab(startTab), [startTab, sceneId]);
   const busy = useJobs().filter((j) => j.state === "running" || j.state === "waiting").length;
-  // a video when what is picked is a scene or in one, like the Export menu; only what is picked counts (#494)
-  const picked = useStore((s) => videoTarget(currentDoc(s), s.selection));
+  const mode = useLayout((d) => d.mode);
+  // a video when what is picked is a scene or in one (any view), or the open scene in Video mode when nothing is picked
+  const picked = useStore((s) => videoTarget(currentDoc(s), s.selection, mode === "motion" ? s.clock.scene : null));
   const scene = sceneId ?? picked;
   const anyPicked = useStore((s) => pickedTargets(currentDoc(s), s.selection).length > 0);
   useEffect(() => {
