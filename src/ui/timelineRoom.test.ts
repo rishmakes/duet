@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { letGoInTimeline, roomUnder } from "./timelineRoom";
+import { letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
 const el = (cls: string, inside: string[] = []) => ({
@@ -32,5 +32,34 @@ describe("a click on empty room", () => {
     pickCut("clip-b");
     letGoInTimeline("frame");
     expect(getPickedCut()).toBeNull();
+  });
+});
+
+describe("rowAt (#499)", () => {
+  // top row is tall (80px clip row), bottom row is short (28px title/still row)
+  const spans = [
+    { row: 0, top: 100, bottom: 180 },
+    { row: 1, top: 180, bottom: 208 },
+  ];
+
+  it("finds the row containing pointerY, treating the seam as the lower row", () => {
+    expect(rowAt(spans, 100)).toBe(0);
+    expect(rowAt(spans, 179.9)).toBe(0);
+    expect(rowAt(spans, 180)).toBe(1);
+    expect(rowAt(spans, 207.9)).toBe(1);
+  });
+
+  it("returns null outside every row or when there are no rows", () => {
+    expect(rowAt(spans, 99.9)).toBeNull();
+    expect(rowAt(spans, 208)).toBeNull();
+    expect(rowAt([], 150)).toBeNull();
+  });
+
+  it("keeps the same target at the 80px/28px seam because spans are frozen at drag start", () => {
+    // even if a clip moving from row 0 to row 1 would have shrunk row 0 to 28px live,
+    // repeated lookups against the start spans never flip back and forth
+    expect(rowAt(spans, 150)).toBe(0);
+    expect(rowAt(spans, 185)).toBe(1);
+    expect(rowAt(spans, 185)).toBe(1);
   });
 });

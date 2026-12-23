@@ -16,6 +16,18 @@ export function roomUnder(t: Under, isSpace: boolean): "lane" | "outside" | null
   return outside && !t.closest(".ruler") ? "outside" : null;
 }
 
+/** A row's number and vertical span as measured when a drag began. */
+export type RowSpan = { row: number; top: number; bottom: number };
+
+/**
+ * The row under pointerY using the spans measured when the drag started, so rows changing height
+ * mid-drag never flip the target back and forth (#499). Returns null when outside every row.
+ */
+export function rowAt(spans: RowSpan[], pointerY: number): number | null {
+  for (const s of spans) if (pointerY >= s.top && pointerY < s.bottom) return s.row;
+  return null;
+}
+
 /** A click on empty room in a frame's timeline lets go of everything picked there: things, its track, a transition. */
 export function letGoInTimeline(frameId: string) {
   if (getState().selection.length) select([]);

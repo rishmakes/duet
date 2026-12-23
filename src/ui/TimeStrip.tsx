@@ -25,7 +25,8 @@ import type { TimeTool } from "./layout";
 import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
-import { letGoInTimeline, roomUnder } from "./timelineRoom";
+import { letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import type { RowSpan } from "./timelineRoom";
 import { MAC } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
@@ -111,7 +112,9 @@ export default function TimeStrip() {
   const clock = useStore((s) => s.clock);
   const lanes = useRef<HTMLDivElement>(null);
   // the rows as last drawn, for the keys that pick the clip before or after
-  const rowsRef = useRef<{ items: El[]; track?: { index: number } }[]>([]);
+  const rowsRef = useRef<{ key: string; items: El[]; track?: { index: number } }[]>([]);
+  // row heights frozen while dragging a clip between tracks, so tall/short rows never flip mid-drag (#499)
+  const [dragRowHs, setDragRowHs] = useState<Record<string, number> | null>(null);
   const [wide, setWide] = useState(600);
   const [zoom, setZoom] = useState(1);
   const [note, setNote] = useState("");
@@ -949,9 +952,18 @@ export default function TimeStrip() {
     const beside = look === "cut" ? (rowsRef.current.find((r) => r.items.some((it) => it.id === el.id))?.items ?? []).filter((o) => o.id !== el.id && (o.type === "sound") === (el.type === "sound")).map((o) => spanOf(o, frame)) : [];
     const floor = Math.max(0, ...beside.filter((sp) => sp.end <= span.start + 0.03).map((sp) => sp.end));
     const ceiling = Math.min(Infinity, ...beside.filter((sp) => sp.start >= span.end - 0.03).map((sp) => sp.start));
-    // the rows as they were when the drag began: the clips move by whole rows from there
+    // the rows and their vertical spans as they were when the drag began (#499): clips move by whole rows from there
     const startRows = rowsRef.current;
     const rowOf = (id: string) => startRows.findIndex((r) => r.items.some((it) => it.id === id));
+    const startSpans: RowSpan[] = [];
+    const startHeights: Record<string, number> = {};
+    for (const r of lanes.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []) {
+      const row = Number(r.dataset.row);
+      const b = r.getBoundingClientRect();
+      startSpans.push({ row, top: b.top, bottom: b.bottom });
+      const key = startRows[row]?.key;
+      if (key) startHeights[key] = b.height;
+    }
     let moved = false;
     // an edge dragged with Cmd held, which moves the clips after it too
     let rippled = false;
@@ -960,6 +972,7 @@ export default function TimeStrip() {
       lastMove = ev;
       const by = (ev.clientX - from) / pps;
       if (Math.abs(ev.clientX - from) < 2 && (part !== "all" || Math.abs(ev.clientY - fromY) < 6) && !moved) return;
+      if (!moved && part === "all" && look === "cut") setDragRowHs(startHeights);
       moved = true;
       const noSnap = snapOff();
       if (part === "all") {
@@ -988,15 +1001,12 @@ export default function TimeStrip() {
         }
         // none of the clips moving together goes before the start
         start = Math.max(0, start, ...others.map((o) => span.start - o.span.start));
-        // the row under the pointer: over another track, it goes there
-        const over = Array.from(lanes.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []).find((r) => {
-          const b = r.getBoundingClientRect();
-          return ev.clientY >= b.top && ev.clientY < b.bottom;
-        });
+        // the row under the pointer, measured against the frozen start spans so height swaps cannot flip it (#499)
+        const over = rowAt(startSpans, ev.clientY);
         // with Cmd held it pushes what is after it, and there is nothing to push before it: on its own track it
         // stops at the clip before it instead of covering it (#452)
         const push = ev.metaKey || ev.ctrlKey;
-        if (push && look === "cut" && (!over || Number(over.dataset.row) === rowOf(el.id))) start = Math.max(start, floor);
+        if (push && look === "cut" && (over === null || over === rowOf(el.id))) start = Math.max(start, floor);
         if (snapTime !== null) {
           const edgeHolding = Math.abs((start - snapTime) * pps) <= 0.5 || Math.abs((start + long - snapTime) * pps) <= 0.5;
           if (!edgeHolding) snapTime = null;
@@ -1011,7 +1021,7 @@ export default function TimeStrip() {
           // over another track, it goes there, and the clips moving with it go up or down as many tracks; all are
           // put on their tracks together before they move, so the rows are kept as they were and none is bumped
           const placed = all.filter((id) => rowOf(id) >= 0);
-          const to = shiftedRows(placed.map(rowOf), rowOf(el.id), over ? Number(over.dataset.row) : null, startRows.length);
+          const to = shiftedRows(placed.map(rowOf), rowOf(el.id), over, startRows.length);
           next = runCommand(next, "set_track", { ids: placed, track: to.map((row) => startRows[row].track!) });
         }
         next = runCommand(next, "set_timing", { ids: [el.id], start, end: start + long });
@@ -1019,7 +1029,7 @@ export default function TimeStrip() {
         // it covers what it lands on; with Cmd held, what is later on the track moves along instead
         const landed = next;
         // moved along its own track, it pushes what was after it ahead of it, never landing inside one (#452)
-        const ownRow = !over || Number(over.dataset.row) === rowOf(el.id);
+        const ownRow = over === null || over === rowOf(el.id);
         if (look === "cut") next = runCommand(next, "make_room", { ids: all, push, ...(push && ownRow && !others.length ? { after: span.end } : {}) });
         // the hint shows only while it is over another clip, to say what will happen to that one
         setDragHint(look === "cut" && next !== landed ? (push ? "push" : "cover") : null);
@@ -1107,6 +1117,7 @@ export default function TimeStrip() {
       window.removeEventListener("keyup", key);
       setSnap(null);
       setDragHint(null);
+      setDragRowHs(null);
       if (!moved && cmdClick) return pick(e, el.id);
       if (moved) dragCommit(stretch ? "Stretch to change speed" : rippled ? "Trim and move the rest along" : others.length ? `Move ${others.length + 1} clips in time` : "Change when it shows");
       // a click without a drag picks just this one
@@ -1874,7 +1885,7 @@ export default function TimeStrip() {
         </div>
         {displayRows.map((row, ri) => {
           const rowTrackKind = rowLook(row.items);
-          const rowH = look === "cut" ? (row.saved && rowHs[row.saved.id]) || trackH[rowTrackKind] : undefined;
+          const rowH = look === "cut" ? (dragRowHs?.[row.key] ?? ((row.saved && rowHs[row.saved.id]) || trackH[rowTrackKind])) : undefined;
           return (
             <Fragment key={row.key}>
               <div
