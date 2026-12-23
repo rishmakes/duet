@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUILDER_TOOLS, isBuilderTool, lineText, pick, sampleDoc } from "./builder";
+import { BUILDER_TOOLS, isBuilderTool, lineText, pick, sampleDoc, summarizeDragTrace } from "./builder";
 import { TOOLS } from "./tools";
 
 const lines = [
@@ -55,5 +55,44 @@ describe("builder tools", () => {
     }
     expect(isBuilderTool("dev_press")).toBe(true);
     expect(isBuilderTool("delete_elements")).toBe(false);
+  });
+
+  it("summarises steady drag traces with parked seam check (#499)", () => {
+    const out = summarizeDragTrace(
+      [
+        { x: 100, y: 150, heights: [28, 80], track: 1 },
+        { x: 110, y: 128, heights: [28, 80], track: 0 },
+        { x: 110, y: 128, heights: [28, 80], track: 0 },
+        { x: 110, y: 128, heights: [28, 80], track: 0 },
+      ],
+      128,
+      3,
+    );
+    expect(out).toEqual({
+      moves: 4,
+      heightChanges: 0,
+      trackChanges: 1,
+      startHeights: [28, 80],
+      endHeights: [28, 80],
+      startTrack: 1,
+      endTrack: 0,
+      parkedOnSeam: true,
+    });
+  });
+
+  it("counts height and track flips and detects leaving the seam (#499)", () => {
+    const out = summarizeDragTrace(
+      [
+        { x: 100, y: 128, heights: [28, 80], track: 1 },
+        { x: 100, y: 128, heights: [80, 28], track: 0 },
+        { x: 100, y: 128, heights: [28, 80], track: 1 },
+        { x: 100, y: 140, heights: [28, 80], track: 1 },
+      ],
+      128,
+      2,
+    );
+    expect(out.heightChanges).toBe(2);
+    expect(out.trackChanges).toBe(2);
+    expect(out.parkedOnSeam).toBe(false);
   });
 });

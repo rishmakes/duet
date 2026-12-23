@@ -114,7 +114,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
   {
     name: "dev_drag_clip",
     description:
-      "Builder tool. Drag a clip on the timeline in Edit, the way a hand would: by its middle to move it, or by its start or end to trim it. by is how many seconds along (minus for earlier). track names another track to move it onto. keys are held the whole way (cmd pushes clips along instead of covering them); noSnap turns the timeline's magnet off for the drag so it does not snap. The answer says what the timeline said during the drag and where every clip is after it.",
+      "Builder tool. Drag a clip on the timeline in Edit, the way a hand would: by its middle to move it, or by its start or end to trim it. by is how many seconds along (minus for earlier). track names another track to move it onto. keys are held the whole way (cmd pushes clips along instead of covering them); noSnap turns the timeline's magnet off for the drag so it does not snap. trace samples row heights and the clip's track after each move; park holds extra moves on the seam between the clip's track and track. The answer says what the timeline said during the drag and where every clip is after it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -125,6 +125,8 @@ export const BUILDER_TOOLS: ToolDef[] = [
         track: { ...str, description: "The name of a track to drop it on. Left out, it stays on its own." },
         keys: held,
         noSnap: { ...bool, description: "True to turn snapping off (the magnet) for this drag, so it does not snap to edges." },
+        trace: { ...bool, description: "True to sample [data-row] heights and the clip's track after each move and include a JSON summary." },
+        park: { ...num, description: "Number of extra pointer moves held at the exact seam between the clip's track and `track`." },
       },
       required: ["clip", "by"],
     },
@@ -674,6 +676,48 @@ function timelineNow(): string {
     .join("\n");
 }
 
+export interface DragSample {
+  x: number;
+  y: number;
+  heights: number[];
+  track: number | null;
+}
+
+export interface DragTraceSummary {
+  moves: number;
+  heightChanges: number;
+  trackChanges: number;
+  startHeights: number[];
+  endHeights: number[];
+  startTrack: number | null;
+  endTrack: number | null;
+  parkedOnSeam: boolean;
+}
+
+/** Summarise row-height and clip-track stability across pointer moves in a clip drag (#499). */
+export function summarizeDragTrace(samples: DragSample[], seamY?: number | null, parkedN = 0): DragTraceSummary {
+  let heightChanges = 0;
+  let trackChanges = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const prev = samples[i - 1];
+    const cur = samples[i];
+    if (prev.heights.length !== cur.heights.length || cur.heights.some((h, j) => h !== prev.heights[j])) heightChanges++;
+    if (cur.track !== prev.track) trackChanges++;
+  }
+  const tail = parkedN > 0 ? samples.slice(-parkedN) : [];
+  const parkedOnSeam = seamY != null && parkedN > 0 && tail.length === parkedN && tail.every((s) => Math.abs(s.y - seamY) <= 0.5);
+  return {
+    moves: samples.length,
+    heightChanges,
+    trackChanges,
+    startHeights: samples[0]?.heights ?? [],
+    endHeights: samples[samples.length - 1]?.heights ?? [],
+    startTrack: samples[0]?.track ?? null,
+    endTrack: samples[samples.length - 1]?.track ?? null,
+    parkedOnSeam,
+  };
+}
+
 async function dragClip(a: Args): Promise<ToolResult> {
   const bars = Array.from(document.querySelectorAll<HTMLElement>(`.time-span[data-name="span-${CSS.escape(String(a.clip ?? ""))}"]`)).sort((x, y) => x.getBoundingClientRect().left - y.getBoundingClientRect().left);
   const bar = bars[(typeof a.nth === "number" ? a.nth : 1) - 1];
@@ -694,12 +738,22 @@ async function dragClip(a: Args): Promise<ToolResult> {
   const x0 = part === "start" ? r.left + 2 : part === "end" ? r.right - 2 : r.left + r.width / 2;
   // held near its top: the volume line runs through its middle and would take the drag
   const y0 = r.top + Math.min(10, r.height / 4);
+  const park = Math.max(0, Math.floor(Number(a.park) || 0));
+  const trace = !!a.trace;
   let y1 = y0;
+  let seamY: number | null = null;
   if (a.track) {
     const row = Array.from(document.querySelectorAll<HTMLElement>("[data-row]")).find((row) => row.querySelector(".time-name")?.textContent?.trim().startsWith(String(a.track)));
     if (!row) return fail(`No track called "${a.track}".`);
     const rr = row.getBoundingClientRect();
-    y1 = rr.top + rr.height / 2;
+    const srcRow = bar.closest<HTMLElement>("[data-row]");
+    if (srcRow && srcRow !== row) {
+      const sr = srcRow.getBoundingClientRect();
+      seamY = rr.top < sr.top ? rr.bottom : rr.top;
+    }
+    y1 = park > 0 && seamY !== null ? seamY : rr.top + rr.height / 2;
+  } else if (park > 0) {
+    return fail("Say which track shares the seam to park on, as track.");
   }
   const spot = document.elementFromPoint(x0, y0);
   if (!(spot instanceof HTMLElement)) return fail("The clip is not in sight. Scroll the timeline to it first.");
@@ -708,21 +762,36 @@ async function dragClip(a: Args): Promise<ToolResult> {
   // noSnap turns the magnet off for this drag, as a hand would, and back on after
   const snapWas = getLayout().snapping;
   if (a.noSnap) setLayout({ snapping: false });
+  const readSample = (x: number, y: number): DragSample => {
+    const heights = Array.from(document.querySelectorAll<HTMLElement>("[data-row]"), (row) => Math.round(row.getBoundingClientRect().height * 10) / 10);
+    const clipRow = document.querySelector<HTMLElement>(`.time-span[data-clip-id="${CSS.escape(el.id)}"]`)?.closest<HTMLElement>("[data-row]");
+    const track = clipRow?.dataset.row !== undefined ? Number(clipRow.dataset.row) : null;
+    return { x, y, heights, track };
+  };
+  const samples: DragSample[] = [];
   spot.dispatchEvent(new PointerEvent("pointerdown", { ...base, buttons: 1, clientX: x0, clientY: y0 }));
   const steps = 10;
+  const x1 = x0 + by * pps;
   for (let i = 1; i <= steps; i++) {
     const x = x0 + (by * pps * i) / steps;
     const y = y0 + ((y1 - y0) * i) / steps;
     // sent to whatever is under that spot, as a hand's would be, and it rises to the window from there
     (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent("pointermove", { ...base, buttons: 1, clientX: x, clientY: y }));
     await new Promise((done) => setTimeout(done, 16));
+    if (trace) samples.push(readSample(x, y));
+  }
+  for (let i = 1; i <= park; i++) {
+    (document.elementFromPoint(x1, y1) ?? document.body).dispatchEvent(new PointerEvent("pointermove", { ...base, buttons: 1, clientX: x1, clientY: y1 }));
+    await new Promise((done) => setTimeout(done, 16));
+    if (trace) samples.push(readSample(x1, y1));
   }
   await settle();
   const said = document.querySelector(".time-drag-hint")?.textContent?.trim();
-  (document.elementFromPoint(x0 + by * pps, y1) ?? document.body).dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0, clientX: x0 + by * pps, clientY: y1 }));
+  (document.elementFromPoint(x1, y1) ?? document.body).dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0, clientX: x1, clientY: y1 }));
   if (a.noSnap) setLayout({ snapping: snapWas });
   await settle();
-  return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}. During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.\nNow:\n${timelineNow()}` };
+  const traceText = trace ? `\nTrace: ${JSON.stringify(summarizeDragTrace(samples, seamY, park))}` : "";
+  return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}. During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.${traceText}\nNow:\n${timelineNow()}` };
 }
 
 async function dragBox(a: Args): Promise<ToolResult> {
