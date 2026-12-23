@@ -65,12 +65,18 @@ Private working notes live in `scratch/` (never committed): at the start of a se
 - Before opening an issue, search open and closed issues for a similar one (`gh issue list --state all --search "<words>"`). Never skip this. If one exists, comment there instead.
 - No secrets in the repository. The agent token lives only in `~/.duet/session.json`.
 
+## Branches (Rish, 23 Dec 2026): one rule for Claude, Antigravity and every agent
+
+- **Day:** the agent works on `next`. Claude notes the start commit first (`git rev-parse HEAD`). One commit per issue, naming it. Claude reviews `git diff <start>..HEAD` and reverts if it is bad. Agents never push; Claude pushes after review.
+- **Night:** one branch `overnight/<date>` from `next`, one commit per issue, in order. Claude reviews it and merges it `--ff-only` in the morning, on Rish's OK. Then the branch is deleted, local and remote.
+- No per-issue helper branches. No parallel worktrees: one agent in the repo at a time, and one on Duet dev at a time.
+
 ## If you are a helper agent
 
 Some tasks are handed to a smaller, cheaper agent. If your task came from an issue comment titled "Task for a helper agent", these rules are yours.
 
 - Do only what the task says. If something else looks wrong, write it in your report and leave it.
-- Work on a branch named `helper/<issue number>-<two words>`, started from `next`. Never on `next` or `main`. Never push. Claude reviews your branch and merges it into `next`.
+- Work on the branch the Branches section above names (`next` by day, `overnight/<date>` by night). Never on `main`. Never push. Claude reviews your commit and pushes.
 - Run `git config core.hooksPath .githooks` once. A check then runs before every save. If it refuses, fix the cause. Never skip it with `--no-verify`.
 - Do not touch: `src-tauri/`, `src/project/`, `src/memory/`, `src/state/`, `src/document/serialize.ts`, `src/ai/tools.ts`, `.github/`, `.githooks/`, `AGENTS.md`, `LICENSE`, `package.json`. If the task seems to need one of them, stop and say so.
 - No new packages. No renaming or moving files. No tidying code you were not asked to change.
