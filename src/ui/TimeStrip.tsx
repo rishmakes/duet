@@ -25,8 +25,8 @@ import type { TimeTool } from "./layout";
 import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
-import { letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
-import type { RowSpan } from "./timelineRoom";
+import { freezeDragRows, letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
@@ -111,10 +111,10 @@ export default function TimeStrip() {
   const liveComments = (doc.comments ?? []).filter((c) => pinnedOn(c, openBoard(doc)) && !c.resolved).map((c, i) => ({ c, n: i + 1 }));
   const clock = useStore((s) => s.clock);
   const lanes = useRef<HTMLDivElement>(null);
-  // the rows as last drawn, for the keys that pick the clip before or after
-  const rowsRef = useRef<{ key: string; items: El[]; track?: { index: number } }[]>([]);
-  // row heights frozen while dragging a clip between tracks, so tall/short rows never flip mid-drag (#499)
-  const [dragRowHs, setDragRowHs] = useState<Record<string, number> | null>(null);
+  // the rows as last drawn (frozen while dragging a clip), for drag starts and the keys that pick the clip before or after
+  const rowsRef = useRef<{ key: string; name: string; items: El[]; track?: { index: number } }[]>([]);
+  // row count, keys, names and heights frozen while dragging a clip between tracks, so rows never flip or jump mid-drag (#499)
+  const [dragSnap, setDragSnap] = useState<DragRowSnap[] | null>(null);
   const [wide, setWide] = useState(600);
   const [zoom, setZoom] = useState(1);
   const [note, setNote] = useState("");
@@ -671,6 +671,7 @@ export default function TimeStrip() {
   interface DisplayRow {
     key: string;
     name: string;
+    height?: number;
     items: El[];
     onClick?: (e: React.MouseEvent) => void;
     /** A row in Edit: a track, by its place among the tracks. */
@@ -679,20 +680,34 @@ export default function TimeStrip() {
     saved?: Track | null;
   }
 
-  const trackRow = () =>
-    rowsOf(doc, frame).map((r) => ({
+  const trackRow = (): DisplayRow[] => {
+    const live = rowsOf(doc, frame);
+    const pickRow = (index: number) => () => {
+      // picking a track picks its scene too, so what is pasted next goes into it
+      const on = trackPick?.frameId === frame.id && trackPick.index === index;
+      pickTrack(on ? null : { frameId: frame.id, index });
+      select([frame.id]);
+    };
+    if (dragSnap) {
+      return freezeDragRows(dragSnap, live, frame.tracks, things).map((r, index) => ({
+        key: r.key,
+        name: r.name,
+        height: r.height,
+        items: r.items,
+        track: { index },
+        saved: r.saved,
+        onClick: pickRow(index),
+      }));
+    }
+    return live.map((r) => ({
       key: r.track?.id ?? `row-${r.index}`,
       name: r.name,
       items: r.items,
       track: { index: r.index },
       saved: r.track,
-      onClick: () => {
-        // picking a track picks its scene too, so what is pasted next goes into it
-        const on = trackPick?.frameId === frame.id && trackPick.index === r.index;
-        pickTrack(on ? null : { frameId: frame.id, index: r.index });
-        select([frame.id]);
-      },
+      onClick: pickRow(r.index),
     }));
+  };
 
   const displayRows: DisplayRow[] =
     look === "layers"
@@ -956,14 +971,18 @@ export default function TimeStrip() {
     const startRows = rowsRef.current;
     const rowOf = (id: string) => startRows.findIndex((r) => r.items.some((it) => it.id === id));
     const startSpans: RowSpan[] = [];
-    const startHeights: Record<string, number> = {};
+    const heightByRow = new Map<number, number>();
     for (const r of lanes.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []) {
       const row = Number(r.dataset.row);
       const b = r.getBoundingClientRect();
       startSpans.push({ row, top: b.top, bottom: b.bottom });
-      const key = startRows[row]?.key;
-      if (key) startHeights[key] = b.height;
+      heightByRow.set(row, b.height);
     }
+    const startSnap: DragRowSnap[] = startRows.map((sr, ri) => ({
+      key: sr.key,
+      height: heightByRow.get(ri) ?? DEFAULT_TRACK_H[rowLook(sr.items)],
+      name: sr.name,
+    }));
     let moved = false;
     // an edge dragged with Cmd held, which moves the clips after it too
     let rippled = false;
@@ -972,7 +991,7 @@ export default function TimeStrip() {
       lastMove = ev;
       const by = (ev.clientX - from) / pps;
       if (Math.abs(ev.clientX - from) < 2 && (part !== "all" || Math.abs(ev.clientY - fromY) < 6) && !moved) return;
-      if (!moved && part === "all" && look === "cut") setDragRowHs(startHeights);
+      if (!moved && part === "all" && look === "cut") setDragSnap(startSnap);
       moved = true;
       const noSnap = snapOff();
       if (part === "all") {
@@ -1104,6 +1123,20 @@ export default function TimeStrip() {
         dragPreview("set_timing", { ids: [el.id], start: span.start, end });
       }
     };
+    const finish = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      setSnap(null);
+      setDragHint(null);
+      setDragSnap(null);
+    };
+    const cancel = () => {
+      finish();
+      if (moved) dragCancel();
+    };
     // pressing or letting go of Cmd mid-drag switches between covering and pushing without a move
     const key = (ev: KeyboardEvent) => {
       if (stretch || !moved || !lastMove || (ev.key !== "Meta" && ev.key !== "Control")) return;
@@ -1111,13 +1144,7 @@ export default function TimeStrip() {
       move(new PointerEvent("pointermove", { clientX, clientY, metaKey: ev.metaKey, ctrlKey: ev.ctrlKey }));
     };
     const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("keydown", key);
-      window.removeEventListener("keyup", key);
-      setSnap(null);
-      setDragHint(null);
-      setDragRowHs(null);
+      finish();
       if (!moved && cmdClick) return pick(e, el.id);
       if (moved) dragCommit(stretch ? "Stretch to change speed" : rippled ? "Trim and move the rest along" : others.length ? `Move ${others.length + 1} clips in time` : "Change when it shows");
       // a click without a drag picks just this one
@@ -1126,6 +1153,7 @@ export default function TimeStrip() {
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", key);
     window.addEventListener("keyup", key);
   };
@@ -1885,7 +1913,7 @@ export default function TimeStrip() {
         </div>
         {displayRows.map((row, ri) => {
           const rowTrackKind = rowLook(row.items);
-          const rowH = look === "cut" ? (dragRowHs?.[row.key] ?? ((row.saved && rowHs[row.saved.id]) || trackH[rowTrackKind])) : undefined;
+          const rowH = look === "cut" ? (row.height ?? ((row.saved && rowHs[row.saved.id]) || trackH[rowTrackKind])) : undefined;
           return (
             <Fragment key={row.key}>
               <div

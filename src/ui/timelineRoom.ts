@@ -1,3 +1,5 @@
+import type { El, Track } from "../document/types";
+import type { TrackRow } from "../document/tracks";
 import { getState, select } from "../state/store";
 import { getPickedCut, pickCut } from "./pickedCut";
 import { getPickedTrack, pickTrack } from "./pickedTrack";
@@ -26,6 +28,54 @@ export type RowSpan = { row: number; top: number; bottom: number };
 export function rowAt(spans: RowSpan[], pointerY: number): number | null {
   for (const s of spans) if (pointerY >= s.top && pointerY < s.bottom) return s.row;
   return null;
+}
+
+/** A row's key, height and name as frozen when a clip drag begins, so rows never flip or jump mid-drag (#499). */
+export type DragRowSnap = { key: string; height: number; name: string };
+
+/**
+ * Map live rows onto the row slots frozen when a clip drag started (#499).
+ * Keeps row count, keys and heights fixed until drop, and maps items by saved track index when
+ * `savedTracks` matches the frozen count so temporary evicted rows from `trackRows()` never appear mid-drag.
+ */
+export function freezeDragRows(
+  snap: DragRowSnap[],
+  liveRows: TrackRow[],
+  savedTracks: Track[] | undefined,
+  items: El[],
+): { key: string; name: string; height: number; items: El[]; saved: Track | null }[] {
+  if (savedTracks && savedTracks.length === snap.length) {
+    const buckets: El[][] = snap.map(() => []);
+    const idxByTrackId = new Map(savedTracks.map((t, i) => [t.id, i]));
+    const liveIdxByElId = new Map<string, number>();
+    liveRows.forEach((r, ri) => {
+      for (const el of r.items) liveIdxByElId.set(el.id, ri);
+    });
+    const maxIdx = snap.length - 1;
+    for (const el of items) {
+      const savedIdx = el.track ? idxByTrackId.get(el.track) : undefined;
+      if (savedIdx !== undefined) {
+        buckets[savedIdx].push(el);
+      } else if (maxIdx >= 0) {
+        const liveIdx = liveIdxByElId.get(el.id) ?? 0;
+        buckets[Math.max(0, Math.min(maxIdx, liveIdx))].push(el);
+      }
+    }
+    return snap.map((s, i) => ({
+      key: s.key,
+      name: s.name,
+      height: s.height,
+      items: buckets[i],
+      saved: savedTracks[i] ?? null,
+    }));
+  }
+  return snap.map((s, i) => ({
+    key: s.key,
+    name: s.name,
+    height: s.height,
+    items: liveRows[i]?.items ?? [],
+    saved: savedTracks?.[i] ?? null,
+  }));
 }
 
 /** A click on empty room in a frame's timeline lets go of everything picked there: things, its track, a transition. */

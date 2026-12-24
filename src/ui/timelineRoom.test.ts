@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import type { El, Track } from "../document/types";
+import type { TrackRow } from "../document/tracks";
+import { freezeDragRows, letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import type { DragRowSnap } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
 const el = (cls: string, inside: string[] = []) => ({
@@ -61,5 +64,117 @@ describe("rowAt (#499)", () => {
     expect(rowAt(spans, 150)).toBe(0);
     expect(rowAt(spans, 185)).toBe(1);
     expect(rowAt(spans, 185)).toBe(1);
+  });
+});
+
+describe("freezeDragRows (#499)", () => {
+  const item = (id: string, track?: string): El => ({ id, name: id, track }) as El;
+  const track = (id: string, name: string): Track => ({ id, name });
+  const row = (index: number, name: string, t: Track | null, items: El[]): TrackRow => ({ index, name, track: t, items });
+  const snap: DragRowSnap[] = [
+    { key: "row-0", height: 65, name: "Titles 1" },
+    { key: "row-1", height: 65, name: "Titles 2" },
+    { key: "row-2", height: 80, name: "Clips 1" },
+  ];
+
+  it("keeps frozen keys, count and heights when unsaved rows become saved tracks", () => {
+    const t0 = track("track-0", "Titles 1");
+    const t1 = track("track-1", "Titles 2");
+    const t2 = track("track-2", "Clips 1");
+    const group = item("group", "track-0");
+    const rect = item("rect", "track-1");
+    const clip = item("clip", "track-1");
+    const live = [row(0, "Titles 1", t0, [group]), row(1, "Titles 2", t1, [clip, rect]), row(2, "Clips 1", t2, [])];
+
+    const out = freezeDragRows(snap, live, [t0, t1, t2], [clip, rect, group]);
+
+    expect(out.map((r) => ({ key: r.key, height: r.height, name: r.name }))).toEqual(snap);
+    expect(out.map((r) => r.items.map((el) => el.id))).toEqual([["group"], ["clip", "rect"], []]);
+    expect(out.map((r) => r.saved)).toEqual([t0, t1, t2]);
+  });
+
+  it("suppresses a temporary evicted phantom row from trackRows() and keeps the clip on its saved row", () => {
+    const t0 = track("track-0", "Titles 1");
+    const t1 = track("track-1", "Titles 2");
+    const t2 = track("track-2", "Clips 1");
+    const group = item("group", "track-0");
+    const rect = item("rect", "track-1");
+    const clip = item("clip", "track-2");
+    // trackRows() evicted clip and spliced a phantom row-0 at index 0
+    const liveWithPhantom = [
+      row(0, "Track 4", null, [clip]),
+      row(1, "Titles 1", t0, [group]),
+      row(2, "Titles 2", t1, [rect]),
+      row(3, "Clips 1", t2, []),
+    ];
+
+    const out = freezeDragRows(snap, liveWithPhantom, [t0, t1, t2], [clip, rect, group]);
+
+    expect(out).toHaveLength(3);
+    expect(out.map((r) => r.key)).toEqual(["row-0", "row-1", "row-2"]);
+    expect(out.map((r) => r.height)).toEqual([65, 65, 80]);
+    expect(out.map((r) => r.items.map((el) => el.id))).toEqual([["group"], ["rect"], ["clip"]]);
+  });
+
+  it("keeps an emptied row alive at its frozen index and height", () => {
+    const t0 = track("track-0", "Titles 1");
+    const t1 = track("track-1", "Titles 2");
+    const t2 = track("track-2", "Clips 1");
+    const group = item("group", "track-0");
+    const clip = item("clip", "track-1");
+    const live = [row(0, "Titles 1", t0, [group]), row(1, "Titles 2", t1, [clip]), row(2, "Clips 1", t2, [])];
+
+    const out = freezeDragRows(snap, live, [t0, t1, t2], [clip, group]);
+
+    expect(out).toHaveLength(3);
+    expect(out[2]).toMatchObject({ key: "row-2", height: 80, name: "Clips 1", items: [], saved: t2 });
+  });
+
+  it("falls back to index mapping and pads/clamps to snap length when savedTracks is missing or mismatched", () => {
+    const group = item("group");
+    const rect = item("rect");
+    const liveShort = [row(0, "Titles 1", null, [group]), row(1, "Titles 2", null, [rect])];
+
+    const noSaved = freezeDragRows(snap, liveShort, undefined, [rect, group]);
+    expect(noSaved).toHaveLength(3);
+    expect(noSaved.map((r) => r.height)).toEqual([65, 65, 80]);
+    expect(noSaved.map((r) => r.items.map((el) => el.id))).toEqual([["group"], ["rect"], []]);
+    expect(noSaved.map((r) => r.saved)).toEqual([null, null, null]);
+
+    const t0 = track("track-0", "Titles 1");
+    const t1 = track("track-1", "Titles 2");
+    const clip = item("clip");
+    const liveLong = [
+      row(0, "Titles 1", t0, [group]),
+      row(1, "Titles 2", t1, [rect]),
+      row(2, "Clips 1", null, [clip]),
+      row(3, "Extra", null, [item("extra")]),
+    ];
+
+    const mismatched = freezeDragRows(snap, liveLong, [t0, t1], [clip, rect, group]);
+    expect(mismatched).toHaveLength(3);
+    expect(mismatched.map((r) => r.key)).toEqual(["row-0", "row-1", "row-2"]);
+    expect(mismatched.map((r) => r.items.map((el) => el.id))).toEqual([["group"], ["rect"], ["clip"]]);
+    expect(mismatched.map((r) => r.saved)).toEqual([t0, t1, null]);
+  });
+
+  it("falls back to the clamped liveRows index for elements with missing or unknown track ids", () => {
+    const t0 = track("track-0", "Titles 1");
+    const t1 = track("track-1", "Titles 2");
+    const t2 = track("track-2", "Clips 1");
+    const group = item("group", "track-0");
+    const missing = item("missing");
+    const unknown = item("unknown", "nope");
+    const live = [
+      row(0, "Titles 1", t0, [group]),
+      row(1, "Titles 2", t1, [missing]),
+      row(2, "Clips 1", t2, []),
+      row(3, "Overflow", null, [unknown]),
+    ];
+
+    const out = freezeDragRows(snap, live, [t0, t1, t2], [unknown, missing, group]);
+
+    expect(out).toHaveLength(3);
+    expect(out.map((r) => r.items.map((el) => el.id))).toEqual([["group"], ["missing"], ["unknown"]]);
   });
 });
