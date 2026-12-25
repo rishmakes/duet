@@ -11945,7 +11945,7 @@ button.ctx-item.store-make-option:hover {
   flex: 1;
   align-self: stretch;
 }
-/* the words are soft until the pointer is on one; then a faint flat strip, the bar's full height, as Photoshop does */
+/* the words are soft until the pointer is on one, which only turns brighter; the open menu's word keeps a barely-there strip, so you can tell which list is showing */
 .win-menu {
   display: flex;
   align-items: stretch;
@@ -11961,9 +11961,11 @@ button.ctx-item.store-make-option:hover {
   font-size: 12px;
   cursor: default;
 }
-.win-menu-name:hover,
+.win-menu-name:hover {
+  color: var(--text);
+}
 .win-menu-name.on {
-  background: rgba(127, 127, 127, 0.12);
+  background: rgba(127, 127, 127, 0.06);
   color: var(--text);
 }
 .win-menu-pop {
@@ -12006,7 +12008,6 @@ button.ctx-item.store-make-option:hover {
   cursor: default;
 }
 .win-btn:hover {
-  background: rgba(127, 127, 127, 0.12);
   color: var(--text);
 }
 .win-btn.close:hover {
