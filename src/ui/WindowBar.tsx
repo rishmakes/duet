@@ -68,32 +68,38 @@ function MenuList({ items, x, y, done }: { items: MenuEntry[]; x: number; y: num
         if (e.kind === "system") return null;
         if (e.kind === "list")
           return (
-            <div
+            <button
+              type="button"
               key={i}
               className={`ctx-item win-menu-more ${sub?.i === i ? "on" : ""}`}
               onPointerEnter={(ev) => {
                 const r = ev.currentTarget.getBoundingClientRect();
                 setSub({ i, x: r.right + 6, y: r.top - 6 });
               }}
+              onClick={(ev) => {
+                const r = ev.currentTarget.getBoundingClientRect();
+                setSub({ i, x: r.right + 6, y: r.top - 6 });
+              }}
             >
               <span>{e.text}</span>
               <kbd>›</kbd>
-            </div>
+            </button>
           );
         return (
-          <div
+          <button
+            type="button"
             key={i}
             className={`ctx-item ${e.enabled === false ? "off" : ""}`}
+            disabled={e.enabled === false}
             onPointerEnter={() => setSub(null)}
             onClick={() => {
-              if (e.enabled === false) return;
               done();
               e.run();
             }}
           >
             <span>{e.text}</span>
             {e.keys && <kbd>{keysLabel(e.keys)}</kbd>}
-          </div>
+          </button>
         );
       })}
       {sub && items[sub.i]?.kind === "list" && <MenuList items={(items[sub.i] as Extract<MenuEntry, { kind: "list" }>).items} x={sub.x} y={sub.y} done={done} />}

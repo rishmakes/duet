@@ -11967,6 +11967,17 @@ button.ctx-item.store-make-option:hover {
 .win-menu-pop {
   z-index: 95;
 }
+.win-menu-pop .ctx-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.win-menu-pop .ctx-item:hover {
+  background: var(--accent-soft);
+}
 .win-menu-pop .ctx-item.off {
   color: var(--muted);
   opacity: 0.6;
