@@ -26,18 +26,27 @@ export function toggleTheme() {
   setTheme(currentTheme === "light" ? "dark" : "light");
 }
 
+/** Set while the look changes: every animation waits, so no part is caught half-way between the old and new colours (#448). */
+export const SWITCHING = "data-theme-switching";
+
 export function applyTheme(theme: Theme) {
   if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.setAttribute(SWITCHING, "");
   if (theme === "light") {
-    document.documentElement.setAttribute("data-theme", "light");
+    root.setAttribute("data-theme", "light");
   } else {
-    document.documentElement.removeAttribute("data-theme");
+    root.removeAttribute("data-theme");
   }
   updateCanvasColors();
   if (typeof window !== "undefined") {
+    // the new colours are worked out now, with animations off, so they land at once
+    void window.getComputedStyle(root).color;
     window.dispatchEvent(new CustomEvent("duet:theme", { detail: theme }));
     window.dispatchEvent(new CustomEvent("duet:repaint"));
   }
+  // a timer, not an animation frame: a window out of sight gets no frames
+  setTimeout(() => root.removeAttribute(SWITCHING), 0);
 }
 
 export function initTheme() {

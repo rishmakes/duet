@@ -9,6 +9,8 @@ import { clipPictureOf, clipsIn, clipState } from "../video/clips";
 import { clockNow, soundState } from "../video/audioClock";
 import { seek } from "../video/play";
 import { getLayout, setLayout } from "../ui/layout";
+import { menuList } from "../ui/menuList";
+import type { MenuEntry } from "../ui/menuList";
 import { fileTimeAt, spanOf } from "../document/time";
 import { trackRows } from "../document/tracks";
 import { CUT_MOVE_NAMES, shownSpanOf } from "../document/moves";
@@ -42,7 +44,7 @@ How to check a change:
 1. dev_test_design puts the open project away and starts a clean design with no file. Nothing in it is ever saved. Pass sample true for a frame that holds a shape and a group, with a plain shape beside it.
 2. Change the design with the ordinary tools (create_element, set_props and so on) if the check needs more on the canvas.
 3. dev_read_interface says what the panels show, as numbered lines of words. Pass filter to see only lines with a word in them.
-4. dev_press presses something by its name or by its line number. dev_type writes in a box. dev_key presses a key. dev_slide drags a slider and times it. dev_hover puts the pointer on something without pressing (leave true takes it off). dev_clipboard presses Copy, Cut or Paste, after picking the words of something if named, and says what the clipboard got.
+4. dev_press presses something by its name or by its line number. dev_type writes in a box. dev_key presses a key. dev_slide drags a slider and times it. dev_hover puts the pointer on something without pressing (leave true takes it off). dev_clipboard presses Copy, Cut or Paste, after picking the words of something if named, and says what the clipboard got. dev_menu runs an item of the app menu by its words.
 5. Read the interface again to see what changed. Line numbers are only good until the next read.
 5b. dev_look_at_window gives a picture of the whole Duet window, drawn by Duet itself, without the DEV tag (so it looks like the real Duet; the tag stays on the real window). Use it to see how a change looks, and as the starting point of any mockup: start from what is really there, never from a guess.
 6. dev_history lists the last steps and who made each one. dev_errors lists what went wrong since the last look. dev_canvas says what a canvas that looks blank is doing.
@@ -100,6 +102,11 @@ export const BUILDER_TOOLS: ToolDef[] = [
     name: "dev_clipboard",
     description: "Builder tool. Press Copy, Cut or Paste (cmd C, X or V). With a name or a line, its words are picked first, as a hand dragging over them would; without, nothing is picked, so Copy goes to what is selected (things or keyframes). Answers what landed on the clipboard; Paste uses what the last Copy or Cut here put there, or text if given (#501, #176).",
     inputSchema: { type: "object", properties: { ...which, press: { ...str, description: "copy, cut or paste. copy if left out." }, text: { ...str, description: "With paste: the text on the clipboard, in place of the last copy." } } },
+  },
+  {
+    name: "dev_menu",
+    description: "Builder tool. Run an item of the app menu (the Mac menu bar, the drawn Windows menu) by its words, such as menu \"Window\", item \"Cut and join clips\". Items inside a list are found too. For screens only the menu opens.",
+    inputSchema: { type: "object", properties: { menu: str, item: str }, required: ["menu", "item"] },
   },
   {
     name: "dev_type",
@@ -540,6 +547,27 @@ async function hover(a: Args): Promise<ToolResult> {
   const video = el.querySelector("video");
   const playing = video ? ` Its video is ${video.paused ? "still" : "playing"}, at ${video.currentTime.toFixed(2)} s.` : "";
   return { text: `The pointer ${leave ? "left" : "is on"} "${nameOf(el)}".${playing}${errors.length ? ` ${errors.length} errors or warnings are waiting in dev_errors.` : ""}` };
+}
+
+/** Run a menu item by its words, from the one menu list the Mac and Windows menus are built from. */
+function menu(a: Args): ToolResult {
+  const want = (v: unknown) => String(v ?? "").trim().toLowerCase();
+  const group = menuList([], true).find((g) => want(g.text) === want(a.menu));
+  if (!group) return fail(`No menu is called "${String(a.menu)}".`);
+  const find = (items: MenuEntry[]): Extract<MenuEntry, { kind: "item" }> | undefined => {
+    for (const e of items) {
+      if (e.kind === "item" && want(e.text).replace(/[.…]+$/, "") === want(a.item).replace(/[.…]+$/, "")) return e;
+      if (e.kind === "list") {
+        const inner = find(e.items);
+        if (inner) return inner;
+      }
+    }
+  };
+  const it = find(group.items);
+  if (!it) return fail(`${group.text} has no item called "${String(a.item)}".`);
+  if (it.enabled === false) return fail(`"${it.text}" cannot be chosen now.`);
+  it.run();
+  return { text: `Ran ${group.text} > ${it.text}.` };
 }
 
 /** What the last Copy or Cut made here put on the clipboard, for the next Paste. */
@@ -1155,6 +1183,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   }
   if (name === "dev_type") return type(a);
   if (name === "dev_clipboard") return clipboard(a);
+  if (name === "dev_menu") return menu(a);
   if (name === "dev_key") return key(a);
   if (name === "dev_slide") return slide(a);
   if (name === "dev_drag") return drag(a);

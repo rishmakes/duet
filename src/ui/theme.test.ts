@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { getTheme, initTheme, setTheme, toggleTheme } from "./theme";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SWITCHING, getTheme, initTheme, setTheme, toggleTheme } from "./theme";
 import { COLORS } from "../canvas/render";
 
 const store = new Map<string, string>();
@@ -80,6 +80,18 @@ describe("Theme system", () => {
     expect(getTheme()).toBe("light");
     if (typeof document !== "undefined") {
       expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    }
+  });
+
+  it("pauses animations only while the look changes (#448)", () => {
+    vi.useFakeTimers();
+    try {
+      setTheme("light");
+      expect(document.documentElement.getAttribute(SWITCHING)).toBe("");
+      vi.runAllTimers();
+      expect(document.documentElement.getAttribute(SWITCHING)).toBeNull();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

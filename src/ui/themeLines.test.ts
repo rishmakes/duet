@@ -64,8 +64,8 @@ describe("fewer lines (#448)", () => {
     for (const b of rulesFor(".home-bar")) expect(b).not.toMatch(/background:\s*var\(--canvas\)/);
   });
 
-  it("a card's colours never animate, so a change of look cannot stop half-way", () => {
-    expect(rulesFor(".recent-card").join("\n")).not.toMatch(/transition:\s*all/);
+  it("nothing animates while the look changes, so no part stops half-way in the old colours", () => {
+    expect(rulesFor(":root[data-theme-switching] *::after").join("\n")).toMatch(/transition:\s*none\s*!important/);
   });
 
   // controls carry their own fill, so their outline stays out of sight

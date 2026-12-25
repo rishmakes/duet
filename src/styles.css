@@ -131,6 +131,13 @@
   --time-shape-soft: rgba(106, 72, 245, 0.12);
 }
 
+/* while the look changes nothing animates, so no part stops half-way in the old colours (theme.ts, #448) */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -4475,7 +4482,7 @@ option {
   border-radius: var(--r-md);
   overflow: hidden;
   cursor: pointer;
-  /* only the lift moves; colours change at once when the look changes, never mid-way (#448) */
+  /* only the lift moves */
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
   display: flex;
   flex-direction: column;
