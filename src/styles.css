@@ -16,6 +16,8 @@
   --edge: transparent;
   /* each timeline track is a faint strip with a gap above and below, so rows read apart without lines */
   --track: rgba(255, 255, 255, 0.045);
+  /* a panel's header strip (the left tabs, the Properties strip): a step between the panel and the frame */
+  --panel-head: color-mix(in srgb, var(--panel) 35%, var(--bg));
   --text: #ece8e6;
   --muted: #9b9296;
   --accent: #7c5cff;
@@ -87,6 +89,7 @@
   --seam: #e3e2e6;
   --edge: transparent;
   --track: rgba(0, 0, 0, 0.04);
+  --panel-head: color-mix(in srgb, var(--panel) 35%, var(--bg));
   --bg: #ececee;
   --panel: #ffffff;
   --panel-2: #f3f3f5;
@@ -1240,8 +1243,8 @@ body.eyedropping * {
   display: flex;
   align-items: flex-end;
   padding: 4px 0 0 4px;
-  /* a shade darker than the panel, so the picked tab, in the panel's own colour, runs into it */
-  background: color-mix(in srgb, var(--panel) 35%, var(--bg));
+  /* the header shade, so the picked tab, in the panel's own colour, runs into it */
+  background: var(--panel-head);
   border-bottom: 1px solid var(--seam);
 }
 /* every tab the same width, icon over name, lined up on the left; they give way only on a narrow panel */
@@ -4958,7 +4961,7 @@ option {
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--panel) 35%, var(--bg));
+  background: var(--panel-head);
   color: var(--muted);
 }
 .cut-find input {
@@ -10111,7 +10114,8 @@ input.chathome-name.rename {
   flex-direction: column;
   padding: 0;
   margin: 0;
-  background: var(--panel);
+  /* the same header shade as the left panel's tabs (#448) */
+  background: var(--panel-head);
   border-bottom: 1px solid var(--seam);
 }
 /* the right panel's two views as round icon buttons in a round pill; the picked one a lighter grey, never purple */
@@ -10123,7 +10127,8 @@ input.chathome-name.rename {
   padding: 3px;
   border: 1px solid var(--edge);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--panel) 35%, var(--bg));
+  /* the panel's own colour, so the pill stands on the header shade */
+  background: var(--panel);
 }
 .panel-views button {
   display: grid;

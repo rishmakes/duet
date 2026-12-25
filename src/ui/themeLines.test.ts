@@ -56,6 +56,11 @@ describe("fewer lines (#448)", () => {
     for (const b of rulesFor(sel)) expect(b, sel).not.toMatch(/border-(top|bottom)\s*:[^;]*var\(--line\)/);
   });
 
+  it("both panel tops share one header shade, set in both looks", () => {
+    for (const look of [":root {", ':root[data-theme="light"]']) expect(tokens(look)["--panel-head"], look).toMatch(/color-mix/);
+    for (const sel of [".tabs", ".panel-kind"]) expect(rulesFor(sel).join("\n"), sel).toMatch(/background:\s*var\(--panel-head\)/);
+  });
+
   it("both looks set the track strip", () => {
     for (const look of [":root {", ':root[data-theme="light"]']) expect(tokens(look)["--track"], look).toMatch(/^rgba\(/);
   });
