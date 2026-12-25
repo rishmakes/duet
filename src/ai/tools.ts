@@ -25,7 +25,7 @@ import type { WordFix } from "../document/words";
 import { CUT_MOVES, MOVING, emptyDoc, playsFile } from "../document/types";
 import { CUT_MOVE_NAMES, clipBefore, controlsHelp } from "../document/moves";
 import { boardsOf, commentsHere, describeMark, onOpenBoard, openBoard } from "../document/boards";
-import { GRADE_CONTROLS, canGrade, gradeChanges } from "../document/grade";
+import { CURVE_KEYS, GRADE_CONTROLS, canGrade, gradeChanges } from "../document/grade";
 import { readings as gradeReadings } from "../canvas/grade";
 import type { CutMoveKind, Doc, El, Transcript } from "../document/types";
 import { invoke } from "@tauri-apps/api/core";
@@ -1246,10 +1246,21 @@ function prepare(tool: string, raw: Args, doc = R.currentDoc()): { args: Args } 
       }
       if (a.reset === true) return { args: { ids: list, grade: null } };
       if (!a.grade || typeof a.grade !== "object") return { error: "Give grade, the controls to change, or reset true." };
-      const known = new Set<string>([...GRADE_CONTROLS.map((c) => c.key), "look"]);
+      // every control the Colour panel has, curves included, on a clip as on a picture (#465)
+      const known = new Set<string>([...GRADE_CONTROLS.map((c) => c.key), "look", "curves"]);
       const g = a.grade as Record<string, unknown>;
       const unknown = Object.keys(g).filter((k) => !known.has(k));
-      if (unknown.length) return { error: `I do not know ${unknown.join(", ")}. The controls are: ${GRADE_CONTROLS.map((c) => c.key).join(", ")}.` };
+      if (unknown.length) return { error: `I do not know ${unknown.join(", ")}. The controls are: ${GRADE_CONTROLS.map((c) => c.key).join(", ")}, and curves.` };
+      if ("curves" in g) {
+        const curves = g.curves;
+        if (!curves || typeof curves !== "object" || Array.isArray(curves)) return { error: `curves is an object of point lists, such as {"light": [[0, 0.04], [0.5, 0.55], [1, 1]]}.` };
+        const odd = Object.keys(curves).filter((k) => !(CURVE_KEYS as readonly string[]).includes(k));
+        if (odd.length) return { error: `There is no curve called ${odd.join(", ")}. The curves are: ${CURVE_KEYS.join(", ")}.` };
+        for (const [k, pts] of Object.entries(curves as Record<string, unknown>)) {
+          const ok = Array.isArray(pts) && pts.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number" && n >= 0 && n <= 1));
+          if (!ok) return { error: `${k} must be a list of points [x, y], each number from 0 to 1. An empty list takes the curve away.` };
+        }
+      }
       for (const c of GRADE_CONTROLS) {
         if (!(c.key in g)) continue;
         const v = g[c.key];
