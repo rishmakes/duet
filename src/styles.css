@@ -11960,12 +11960,12 @@ button.ctx-item.store-make-option:hover {
   container-type: inline-size;
   gap: 8px;
 }
-@container (max-width: 600px) {
+@container (max-width: 560px) {
   .top-side.start .status {
     display: none;
   }
 }
-@container (max-width: 520px) {
+@container (max-width: 440px) {
   .top-side.start .top-home-word {
     display: none;
   }
