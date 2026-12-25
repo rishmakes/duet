@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getRecents } from "../project/project";
 import { currentDoc } from "../state/store";
-import Icon from "./Icons";
 import { menuList } from "./menuList";
 import type { MenuEntry, MenuGroup } from "./menuList";
 import { useDismiss } from "./useDismiss";
 import { ctrlItems, keysLabel, matchesKeys, windowsMenu } from "./winMenu";
+import DuetMark from "./DuetMark";
 
 /**
  * On Windows, Duet's top bar is the window's title bar (#433): the menu on the left, and minimise,
@@ -116,18 +116,15 @@ export function WinMenu() {
     setOpen({ i, x: r.left, y: r.bottom + 4 });
   };
   const groups = open ? drawnMenu() : [];
-  const items: MenuEntry[] = !open ? [] : open.i < 0 ? groups.map((g) => ({ kind: "list", text: g.text, items: g.items })) : groups[open.i]?.items ?? [];
+  const items: MenuEntry[] = open ? groups[open.i]?.items ?? [] : [];
   return (
     <nav className="win-menu" data-name="win-menu">
-      <button className={`win-menu-fold ${open?.i === -1 ? "on" : ""}`} title="Menu" aria-label="Menu" onClick={(e) => (open ? setOpen(null) : show(-1, e.currentTarget))}>
-        <Icon name="list" size={15} />
-      </button>
       {NAMES.map((name, i) => (
         <button
           key={name}
           className={`win-menu-name ${open?.i === i ? "on" : ""}`}
           onClick={(e) => (open?.i === i ? setOpen(null) : show(i, e.currentTarget))}
-          onPointerEnter={(e) => open && open.i >= 0 && open.i !== i && show(i, e.currentTarget)}
+          onPointerEnter={(e) => open && open.i !== i && show(i, e.currentTarget)}
         >
           {name}
         </button>
@@ -165,5 +162,19 @@ export function WinButtons() {
         </svg>
       </button>
     </div>
+  );
+}
+
+/** Windows: Duet's own title bar, thin, across the very top, like Photoshop's: Duet's mark and the menu on the left, the window buttons on the right, and room between them to drag the window by (#433). */
+export function WinTitleBar() {
+  return (
+    <header className="win-titlebar" data-name="win-titlebar" data-tauri-drag-region>
+      <span className="win-titlebar-mark" data-tauri-drag-region>
+        <DuetMark />
+      </span>
+      <WinMenu />
+      <span className="win-titlebar-room" data-tauri-drag-region />
+      <WinButtons />
+    </header>
   );
 }

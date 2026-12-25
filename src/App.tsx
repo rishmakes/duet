@@ -1,6 +1,6 @@
 import PageFlipButton from "./ui/PageFlip";
 import { MAC, WIN } from "./ui/shortcuts";
-import { WinButtons, WinMenu } from "./ui/WindowBar";
+import { WinTitleBar } from "./ui/WindowBar";
 import { useEffect, useRef, useState } from "react";
 import { detectAgent, startAgentListeners, stopAll, workingNow } from "./ai/agent";
 import { ask } from "./ui/dialog";
@@ -352,13 +352,14 @@ export default function App() {
 
   return (
     <div className={`app ${timeMax ? "time-max" : ""} ${dock.swapped ? "swapped" : ""} ${check ? "check" : ""} ${MAC ? "mac" : ""} ${WIN ? "win" : ""} ${full ? "fs" : ""}`} style={appStyle}>
+      {/* on Windows: Duet's own title bar, thin, across the very top, with the menu and the window buttons (#433) */}
+      {WIN && <WinTitleBar />}
       {/* the top row: Home, the name, how it is saved, the kind of work, and Export; on a Mac it shares the row with the window buttons */}
       <header className="top" data-tauri-drag-region>
-        <div className="top-side start" data-tauri-drag-region>
-          {WIN && <WinMenu />}
+        <div className="top-side" data-tauri-drag-region>
           <button className="top-home" data-name="space-home" onClick={goHome} title="Home: start something new, or open your recent work">
             <Icon name="home" size={14} />
-            <span className="top-home-word">Home</span>
+            Home
           </button>
           <span className="top-sep" />
           <FileName />
@@ -385,7 +386,6 @@ export default function App() {
           </button>
           <ExportMenu pageOpen={!!exportOpen} onBack={closePage} />
         </div>
-        {WIN && <WinButtons />}
       </header>
       {/* in every space, down the left: your projects, open ones first; they take the place of tabs */}
       <ProjectsSidebar />

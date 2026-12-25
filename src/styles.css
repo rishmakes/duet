@@ -11905,25 +11905,48 @@ button.ctx-item.store-make-option:hover {
   display: flex;
   justify-content: flex-end;
 }
-.home-bar-start {
+
+/* Windows: Duet's own title bar, thin, across the very top, like Photoshop's (#433). Everything else starts below it. */
+.win-titlebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9500;
+  height: 30px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
+  gap: 2px;
+  padding-left: 8px;
+  /* the same shade as the rest of the app, with a faint line under it, as Photoshop does */
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  user-select: none;
 }
-
-/* Windows: Duet's top bar is the window's title bar, with the menu on the left and the window buttons at the right edge (#433) */
-.app.win .top {
-  grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1fr) auto;
-  padding-right: 0;
+.app.win {
+  height: calc(100vh - 30px);
+  margin-top: 30px;
 }
-.app.win .top .win-buttons {
-  grid-column: 4;
+.app.win .home-screen {
+  top: 30px;
 }
-.home-bar.win {
-  padding-right: 0;
+.win-titlebar-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 100%;
 }
-.home-bar.win .home-bar-end {
+.win-titlebar-mark .duet-mark {
+  width: 17px;
+  height: 12px;
+}
+.win-titlebar-room {
+  flex: 1;
+  align-self: stretch;
+}
+.win-titlebar .win-buttons {
   align-self: stretch;
 }
 .win-menu {
@@ -11931,11 +11954,9 @@ button.ctx-item.store-make-option:hover {
   align-items: center;
   gap: 1px;
   flex: none;
-  margin-left: -6px;
 }
-.win-menu-name,
-.win-menu-fold {
-  padding: 4px 7px;
+.win-menu-name {
+  padding: 3px 8px;
   border: none;
   border-radius: var(--r-sm);
   background: none;
@@ -11944,40 +11965,9 @@ button.ctx-item.store-make-option:hover {
   font-size: 12px;
   cursor: default;
 }
-.win-menu-fold {
-  display: none;
-  place-items: center;
-  padding: 4px 6px;
-}
 .win-menu-name:hover,
-.win-menu-name.on,
-.win-menu-fold:hover,
-.win-menu-fold.on {
+.win-menu-name.on {
   background: var(--tint);
-}
-/* with the menu in the bar the left side is tight: the save words go first, then Home keeps only its icon, so the project's name keeps its room */
-.app.win .top-side.start {
-  container-type: inline-size;
-  gap: 8px;
-}
-@container (max-width: 560px) {
-  .top-side.start .status {
-    display: none;
-  }
-}
-@container (max-width: 440px) {
-  .top-side.start .top-home-word {
-    display: none;
-  }
-}
-/* File, Edit and the rest stay as words along the bar, as in any desktop app; they fold into one button only on a very small window */
-@media (max-width: 899px) {
-  .win-menu-name {
-    display: none;
-  }
-  .win-menu-fold {
-    display: grid;
-  }
 }
 .win-menu-pop {
   z-index: 95;
@@ -12008,17 +11998,19 @@ button.ctx-item.store-make-option:hover {
   align-self: stretch;
   flex: none;
 }
+/* small and quiet until the pointer is on them */
 .win-btn {
-  width: 46px;
+  width: 42px;
   display: grid;
   place-items: center;
   border: none;
   background: none;
-  color: var(--text);
+  color: var(--muted);
   cursor: default;
 }
 .win-btn:hover {
   background: var(--tint);
+  color: var(--text);
 }
 .win-btn.close:hover {
   background: #c42b1c;
