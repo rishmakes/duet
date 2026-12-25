@@ -24,6 +24,11 @@ export interface RenameMediaArgs {
   name: string;
 }
 
+export interface RelinkFilesArgs {
+  /** Each file's old place and where it is now, as full paths. */
+  moves: { from: string; to: string }[];
+}
+
 export interface MoveMediaArgs {
   ids: string[];
   /** The folder they go into, or null for the top. */
@@ -161,4 +166,27 @@ export function moveMedia(doc: Doc, args: MoveMediaArgs): Doc {
     return to ? { ...rest, folderId: to } : rest;
   });
   return out.every((m, i) => m === media[i]) ? doc : keep(doc, out);
+}
+
+/**
+ * Point clips, sounds and Media at files that moved on the computer (#314): every clip that played an old
+ * place plays the new one, Media lists the new place, and the words heard in the file move with it. Never mutates.
+ */
+export function relinkFiles(doc: Doc, args: RelinkFilesArgs): Doc {
+  const to = new Map(args.moves.filter((m) => m.from && m.to && m.from !== m.to).map((m) => [m.from, m.to]));
+  if (!to.size) return doc;
+  let elements = doc.elements;
+  for (const [id, el] of Object.entries(doc.elements)) {
+    if ((el.type !== "video" && el.type !== "sound") || !to.has(el.src)) continue;
+    if (elements === doc.elements) elements = { ...doc.elements };
+    elements[id] = { ...el, src: to.get(el.src)! };
+  }
+  const media = doc.media?.some((m) => m.src && to.has(m.src)) ? doc.media.map((m) => (m.src && to.has(m.src) ? { ...m, src: to.get(m.src)! } : m)) : doc.media;
+  let words = doc.words;
+  if (words && Object.keys(words).some((k) => to.has(k))) {
+    words = {};
+    for (const [k, w] of Object.entries(doc.words!)) if (!to.has(k) || !(to.get(k)! in doc.words!)) words[to.get(k) ?? k] = w;
+  }
+  if (elements === doc.elements && media === doc.media && words === doc.words) return doc;
+  return { ...doc, elements, ...(media ? { media } : {}), ...(words ? { words } : {}) };
 }

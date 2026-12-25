@@ -71,6 +71,63 @@ fn path_exists(path: String) -> bool {
     Path::new(&path).exists()
 }
 
+/// Look for files by name on this computer, for footage that moved outside Duet (#314). On a Mac the
+/// system's own search index answers at once; elsewhere the home folder is walked, skipping hidden and
+/// system folders, for at most 20 seconds. Each name gets every place it was found, Trash left out.
+#[tauri::command(async)]
+fn find_files_named(names: Vec<String>) -> std::collections::HashMap<String, Vec<String>> {
+    let mut found: std::collections::HashMap<String, Vec<String>> = names.iter().map(|n| (n.clone(), Vec::new())).collect();
+    let in_trash = |p: &str| p.contains("/.Trash/") || p.contains("\\$Recycle.Bin\\");
+    #[cfg(target_os = "macos")]
+    {
+        for name in &names {
+            if let Ok(out) = std::process::Command::new("mdfind").arg("-name").arg(name).output() {
+                for line in String::from_utf8_lossy(&out.stdout).lines() {
+                    let ok = Path::new(line).file_name().map(|f| f.to_string_lossy() == name.as_str()).unwrap_or(false);
+                    if ok && !in_trash(line) {
+                        found.get_mut(name).unwrap().push(line.to_string());
+                    }
+                }
+            }
+        }
+        if found.values().all(|v| !v.is_empty()) {
+            return found;
+        }
+    }
+    let Some(home) = dirs_home() else { return found };
+    let start = std::time::Instant::now();
+    let skip = ["Library", "AppData", "node_modules", "target", "Applications"];
+    let mut stack = vec![(home, 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        if start.elapsed().as_secs() > 20 {
+            break;
+        }
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = e.path();
+            if path.is_dir() {
+                if depth < 10 && !skip.contains(&name.as_str()) {
+                    stack.push((path, depth + 1));
+                }
+            } else if let Some(list) = found.get_mut(&name) {
+                let p = path.to_string_lossy().to_string();
+                if !in_trash(&p) && !list.contains(&p) {
+                    list.push(p);
+                }
+            }
+        }
+    }
+    found
+}
+
+fn dirs_home() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from)
+}
+
 /// Move or rename a project file. Never replaces a file that is already there. Its working folder
 /// goes along, and where that is now is the answer.
 #[tauri::command]
@@ -948,6 +1005,7 @@ pub fn run() {
             snapshot::window_picture_bytes,
             psd::psd_write,
             path_exists,
+            find_files_named,
             move_project,
             copy_project,
             make_dir,

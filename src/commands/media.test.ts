@@ -97,3 +97,30 @@ describe("Clips", () => {
     ]);
   });
 });
+
+describe("Finding moved files (#314)", () => {
+  function withClip(): Doc {
+    let d = withClips();
+    d = runCommand(d, "create_element", { type: "frame", id: "f", x: 0, y: 0, width: 1920, height: 1080 });
+    d = runCommand(d, "create_element", { type: "video", id: "v", parentId: "f", x: 0, y: 0, width: 1920, height: 1080, props: { src: "/x/Shoot/CamA/a.mp4", start: 0, end: 4 } });
+    d = runCommand(d, "create_element", { type: "video", id: "w", parentId: "f", x: 0, y: 0, width: 1920, height: 1080, props: { src: "/x/other.mp4", start: 0, end: 4 } });
+    return { ...d, words: { "/x/Shoot/CamA/a.mp4": { words: [] } as never } };
+  }
+
+  it("points every clip, Media and the file's words at the new place, and never mutates", () => {
+    const before = withClip();
+    const d = runCommand(before, "relink_files", { moves: [{ from: "/x/Shoot/CamA/a.mp4", to: "/y/2026/a.mp4" }] });
+    expect(d.elements.v.src).toBe("/y/2026/a.mp4");
+    expect(d.elements.w.src).toBe("/x/other.mp4");
+    expect(d.media!.find((m) => m.id === "c1")!.src).toBe("/y/2026/a.mp4");
+    expect(Object.keys(d.words!)).toEqual(["/y/2026/a.mp4"]);
+    expect(before.elements.v.src).toBe("/x/Shoot/CamA/a.mp4");
+    expect(before.media!.find((m) => m.id === "c1")!.src).toBe("/x/Shoot/CamA/a.mp4");
+  });
+
+  it("changes nothing when no file moved", () => {
+    const d = withClip();
+    expect(runCommand(d, "relink_files", { moves: [{ from: "/nowhere.mp4", to: "/y/a.mp4" }] })).toBe(d);
+    expect(runCommand(d, "relink_files", { moves: [] })).toBe(d);
+  });
+});

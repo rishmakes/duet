@@ -22,8 +22,8 @@ import { freshName, keepTracks, newTrackId, stackByTrack, trackRows } from "../d
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
 import { openBoard } from "../document/boards";
-import { addMedia, inside, keepFootage, moveMedia, newFolder, removeMedia, renameMedia } from "./media";
-import type { AddMediaArgs, MoveMediaArgs, NewFolderArgs, RemoveMediaArgs, RenameMediaArgs } from "./media";
+import { addMedia, inside, keepFootage, moveMedia, newFolder, relinkFiles, removeMedia, renameMedia } from "./media";
+import type { AddMediaArgs, MoveMediaArgs, NewFolderArgs, RelinkFilesArgs, RemoveMediaArgs, RenameMediaArgs } from "./media";
 import { addBoard, deleteBoard, moveBoard, moveToBoard, openBoardCmd, renameBoard } from "./boards";
 import type { AddBoardArgs, DeleteBoardArgs, MoveBoardArgs, MoveToBoardArgs, OpenBoardArgs, RenameBoardArgs } from "./boards";
 import { addBrandColour, changeBrandColour, makeBrandKit, removeBrandColour, setBrand } from "./brand";
@@ -3360,6 +3360,11 @@ const renameMediaDef: CommandDef<RenameMediaArgs> = {
   run: (doc, a) => renameMedia(doc, a),
 };
 
+const relinkFilesDef: CommandDef<RelinkFilesArgs> = {
+  label: (a) => (a.moves.length === 1 ? "Find a moved file" : `Find ${a.moves.length} moved files`),
+  run: (doc, a) => relinkFiles(doc, a),
+};
+
 const moveMediaDef: CommandDef<MoveMediaArgs> = {
   label: () => "Move in Media",
   run: (doc, a) => moveMedia(doc, a),
@@ -3461,6 +3466,7 @@ export const commands = {
   new_folder: newFolderDef,
   rename_media: renameMediaDef,
   move_media: moveMediaDef,
+  relink_files: relinkFilesDef,
   add_board: addBoardDef,
   open_board: openBoardDef,
   rename_board: renameBoardDef,

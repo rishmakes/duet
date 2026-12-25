@@ -17,6 +17,7 @@ import { logError, noteSlow } from "../errorLog";
 import { isUntitledName, nameFromWork } from "./naming";
 import { lineTo } from "../state/directions";
 import { filePath, joinPath as join } from "./paths";
+import { findMovedFiles } from "./movedFiles";
 import { sceneOf } from "../document/time";
 import { drawWithFootage } from "../video/scene";
 import { keepable, packThread, readThread } from "../memory/thread";
@@ -1255,6 +1256,8 @@ async function loadFrom(path: string, quiet: boolean, file: string): Promise<boo
     // the saved picture shows at once; once the project has loaded and gone quiet a new one is taken,
     // only if the design changed since the last one, or there is none yet (which mends black ones from before, #484)
     previewLater(path, committed());
+    // footage moved outside Duet is looked for once it is open, and the designer is asked to find it (#314)
+    if (!quiet) void findMovedFiles(doc);
     openMark("finish");
     return true;
   } catch (e) {
