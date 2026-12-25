@@ -42,7 +42,7 @@ How to check a change:
 1. dev_test_design puts the open project away and starts a clean design with no file. Nothing in it is ever saved. Pass sample true for a frame that holds a shape and a group, with a plain shape beside it.
 2. Change the design with the ordinary tools (create_element, set_props and so on) if the check needs more on the canvas.
 3. dev_read_interface says what the panels show, as numbered lines of words. Pass filter to see only lines with a word in them.
-4. dev_press presses something by its name or by its line number. dev_type writes in a box. dev_key presses a key. dev_slide drags a slider and times it. dev_hover puts the pointer on something without pressing (leave true takes it off). dev_copy picks the words of something and presses Copy, and says what the clipboard got.
+4. dev_press presses something by its name or by its line number. dev_type writes in a box. dev_key presses a key. dev_slide drags a slider and times it. dev_hover puts the pointer on something without pressing (leave true takes it off). dev_clipboard presses Copy, Cut or Paste, after picking the words of something if named, and says what the clipboard got.
 5. Read the interface again to see what changed. Line numbers are only good until the next read.
 5b. dev_look_at_window gives a picture of the whole Duet window, drawn by Duet itself, without the DEV tag (so it looks like the real Duet; the tag stays on the real window). Use it to see how a change looks, and as the starting point of any mockup: start from what is really there, never from a guess.
 6. dev_history lists the last steps and who made each one. dev_errors lists what went wrong since the last look. dev_canvas says what a canvas that looks blank is doing.
@@ -97,9 +97,9 @@ export const BUILDER_TOOLS: ToolDef[] = [
     },
   },
   {
-    name: "dev_copy",
-    description: "Builder tool. Pick all the words of something in the interface, as a hand dragging over them would, then press Copy (cmd+C). Answers what landed on the clipboard as plain words, so a Copy that sends the wrong thing shows (#501). What is selected on the canvas stays selected.",
-    inputSchema: { type: "object", properties: { ...which } },
+    name: "dev_clipboard",
+    description: "Builder tool. Press Copy, Cut or Paste (cmd C, X or V). With a name or a line, its words are picked first, as a hand dragging over them would; without, nothing is picked, so Copy goes to what is selected (things or keyframes). Answers what landed on the clipboard; Paste uses what the last Copy or Cut here put there, or text if given (#501, #176).",
+    inputSchema: { type: "object", properties: { ...which, press: { ...str, description: "copy, cut or paste. copy if left out." }, text: { ...str, description: "With paste: the text on the clipboard, in place of the last copy." } } },
   },
   {
     name: "dev_type",
@@ -542,25 +542,35 @@ async function hover(a: Args): Promise<ToolResult> {
   return { text: `The pointer ${leave ? "left" : "is on"} "${nameOf(el)}".${playing}${errors.length ? ` ${errors.length} errors or warnings are waiting in dev_errors.` : ""}` };
 }
 
-/** Pick the words of a thing and press Copy, then say what the clipboard got. It picks words even where a hand cannot, so whether a hand can pick them is checked by hand. */
-async function copyWords(a: Args): Promise<ToolResult> {
-  const el = find(a);
-  if (typeof el === "string") return fail(el);
+/** What the last Copy or Cut made here put on the clipboard, for the next Paste. */
+let board = "";
+
+/** Press Copy, Cut or Paste, after picking the words of a thing if one is named, then say what the clipboard got. It picks words even where a hand cannot, so whether a hand can pick them is checked by hand. */
+async function clipboard(a: Args): Promise<ToolResult> {
+  const press = a.press === "cut" || a.press === "paste" ? a.press : "copy";
+  const named = a.name !== undefined || a.n !== undefined ? find(a) : null;
+  if (typeof named === "string") return fail(named);
   const picked = window.getSelection();
-  if (!picked) return fail("The window has no way to pick words.");
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  picked.removeAllRanges();
-  picked.addRange(range);
-  const words = picked.toString();
-  const board = new DataTransfer();
-  const copy = new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: board });
-  el.dispatchEvent(copy);
-  picked.removeAllRanges();
+  picked?.removeAllRanges();
+  let words = "";
+  if (named && picked) {
+    const range = document.createRange();
+    range.selectNodeContents(named);
+    picked.addRange(range);
+    words = picked.toString();
+  }
+  const data = new DataTransfer();
+  if (press === "paste") data.setData("text/plain", typeof a.text === "string" ? a.text : board);
+  const ev = new ClipboardEvent(press, { bubbles: true, cancelable: true, clipboardData: data });
+  (named ?? (document.activeElement instanceof HTMLElement ? document.activeElement : document.body)).dispatchEvent(ev);
+  picked?.removeAllRanges();
   await settle();
-  if (!copy.clipboardData) return fail("This window cannot hand a clipboard to a made-up Copy.");
-  if (!copy.defaultPrevented) return { text: `Nothing in Duet took the Copy, so the window copied it itself. The picked words were: ${JSON.stringify(words)}` };
-  return { text: `Picked ${words ? `the words ${JSON.stringify(words.slice(0, 200))}` : "no words"}. The clipboard got:\n${board.getData("text/plain").slice(0, 600)}` };
+  if (!ev.clipboardData) return fail("This window cannot hand a clipboard to a made-up Copy.");
+  const note = errors.length ? ` ${errors.length} errors or warnings are waiting in dev_errors.` : "";
+  if (press === "paste") return { text: `${ev.defaultPrevented ? "Pasted" : "Nothing in Duet took the Paste"}: ${data.getData("text/plain").slice(0, 300)}${note}` };
+  if (!ev.defaultPrevented) return { text: `Nothing in Duet took the ${press === "cut" ? "Cut" : "Copy"}, so the window did it itself. The picked words were: ${JSON.stringify(words)}${note}` };
+  board = data.getData("text/plain");
+  return { text: `${named ? `Picked ${words ? `the words ${JSON.stringify(words.slice(0, 200))}` : "no words"}. ` : ""}The clipboard got:\n${board.slice(0, 600)}${note}` };
 }
 
 async function type(a: Args): Promise<ToolResult> {
@@ -1144,7 +1154,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     }
   }
   if (name === "dev_type") return type(a);
-  if (name === "dev_copy") return copyWords(a);
+  if (name === "dev_clipboard") return clipboard(a);
   if (name === "dev_key") return key(a);
   if (name === "dev_slide") return slide(a);
   if (name === "dev_drag") return drag(a);

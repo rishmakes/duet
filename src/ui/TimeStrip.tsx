@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MARKER_COLORS, runCommand } from "../commands";
-import { KEY_GROUPS, fileTimeAt, frameTimeAt, spanOf } from "../document/time";
+import { KEY_GROUPS, fileTimeAt, frameTimeAt, sceneOf, spanOf } from "../document/time";
 import { trimPoints } from "../document/words";
 import { MOVING, playsFile } from "../document/types";
 import type { Doc, El, Marker, Moving, Track } from "../document/types";
@@ -11,6 +11,7 @@ import { peaksOf } from "../video/faces";
 import { SILENCE_DEFAULT, findSilences } from "../video/silence";
 import type { SilenceChoice } from "../video/silence";
 import { openScene, pause, seek, shuttle, togglePlay } from "../video/play";
+import { copyKeys, keyClipToText, nextKeyTime, pasteKeys, textToKeyClip } from "./keyClip";
 import Icon from "./Icons";
 import ClipFace from "./ClipFace";
 import VolumeLine from "./VolumeLine";
@@ -239,6 +240,58 @@ export default function TimeStrip() {
     return () => window.removeEventListener("keydown", key, true);
   }, [picked]);
 
+  // Copy and Cut with keyframes picked take the keyframes, not the thing they belong to (#176)
+  useEffect(() => {
+    if (!picked.length) return;
+    const take = (e: ClipboardEvent, cut: boolean) => {
+      const on = e.target as HTMLElement | null;
+      if (on && (on.tagName === "INPUT" || on.tagName === "TEXTAREA" || on.isContentEditable)) return;
+      const clip = copyKeys(currentDoc(), picked);
+      if (!clip) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.clipboardData?.setData("text/plain", keyClipToText(clip));
+      if (!cut) return;
+      let next = dragBase();
+      for (const p of picked) next = runCommand(next, "remove_key", { ids: [p.id], props: p.props, t: p.t });
+      dragPreviewDoc(next);
+      dragCommit(picked.length === 1 ? "Cut a keyframe" : `Cut ${picked.length} keyframes`);
+      setPicked([]);
+    };
+    const copy = (e: ClipboardEvent) => take(e, false);
+    const cut = (e: ClipboardEvent) => take(e, true);
+    window.addEventListener("copy", copy, true);
+    window.addEventListener("cut", cut, true);
+    return () => {
+      window.removeEventListener("copy", copy, true);
+      window.removeEventListener("cut", cut, true);
+    };
+  }, [picked]);
+
+  // Paste with keyframes on the clipboard puts them at the playhead, on what is picked, and picks the new ones (#176)
+  useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const on = e.target as HTMLElement | null;
+      if (on && (on.tagName === "INPUT" || on.tagName === "TEXTAREA" || on.isContentEditable)) return;
+      const clip = textToKeyClip(e.clipboardData?.getData("text/plain") ?? "");
+      if (!clip) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const keys = pasteKeys(clip, getState().selection, getState().clock.t);
+      const before = currentDoc();
+      dispatch("add_keys", { keys });
+      if (currentDoc() === before) return;
+      const props = (id: string, t: number) => [...new Set(keys.filter((k) => k.id === id && Math.abs(k.t - t) <= 0.004).map((k) => k.prop))];
+      const spots = [...new Map(keys.map((k) => [`${k.id}@${k.t}`, { id: k.id, t: k.t }])).values()];
+      // the things pasted onto are picked too, so the new keyframes stay picked
+      const onto = [...new Set(keys.map((k) => k.id))];
+      if (onto.some((id) => !getState().selection.includes(id))) select(onto);
+      setPicked(spots.map((p) => ({ ...p, props: props(p.id, p.t) })));
+    };
+    window.addEventListener("paste", paste, true);
+    return () => window.removeEventListener("paste", paste, true);
+  }, []);
+
   // what is selected decides which frame is open, and with nothing selected the open one stays
   const chosen = pageFrame(doc, selection[0]);
   const openOne = clock.scene ? (doc.elements[clock.scene] ?? null) : null;
@@ -414,6 +467,21 @@ export default function TimeStrip() {
       const k = e.key.toLowerCase();
       // V, H, Z and C pick their tool, so they put down the blade or the stretch too (the canvas still gets the key)
       if (!e.shiftKey && getLayout().timeLook === "cut" && toolNow() !== "select" && keyPutsDownEditTool(k)) pickTimeTool("select");
+      // Shift J and Shift L jump to the keyframe before or after the playhead, on what is picked, or on everything in the scene (#176)
+      if ((k === "j" || k === "l") && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const doc = currentDoc();
+        const picked = getState().selection;
+        const ids = picked.length ? picked : Object.values(doc.elements).filter((el) => el.id !== sceneId && sceneOf(doc, el.id)?.id === sceneId).map((el) => el.id);
+        const to = nextKeyTime(doc, ids, getState().clock.t, k === "l" ? 1 : -1);
+        if (to !== null) {
+          pause();
+          seek(to);
+        }
+        return;
+      }
       // M puts a marker at the playhead, as in other video editors. On a marker, it takes it away.
       if (k === "m" && !e.shiftKey) {
         e.preventDefault();

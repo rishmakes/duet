@@ -2369,6 +2369,31 @@ const setKeys: CommandDef<SetKeysArgs> = {
   },
 };
 
+// ---- add_keys ----
+export interface AddKeysArgs {
+  /** Keyframes to put down, each on its own thing and property, at its own second. A keyframe already at that second is replaced. */
+  keys: { id: string; prop: Moving; t: number; v: number; ease: Key["ease"]; curve?: Key["curve"] }[];
+}
+
+/** Paste keyframes: all of them in one step, so one Undo takes the whole paste back (#176). */
+const addKeys: CommandDef<AddKeysArgs> = {
+  label: (a) => (a.keys.length === 1 ? "Paste a keyframe" : `Paste ${a.keys.length} keyframes`),
+  run: (doc, a) => {
+    const next = clone(doc);
+    let changed = false;
+    for (const k of a.keys) {
+      const el = next.elements[k.id];
+      const scene = sceneOf(next, k.id);
+      if (!el || !scene || scene.id === k.id || !MOVING.includes(k.prop) || !Number.isFinite(k.t) || !Number.isFinite(k.v)) continue;
+      const key: Key = { t: Math.max(0, Math.min(scene.duration, round(k.t))), v: k.v, ease: k.ease ?? "in-out" };
+      if (k.curve) key.curve = [...k.curve] as Key["curve"];
+      el.keys[k.prop] = withKey(el.keys[k.prop] ?? [], key);
+      changed = true;
+    }
+    return changed ? next : doc;
+  },
+};
+
 // ---- set_volume_line ----
 export interface SetVolumeLineArgs {
   id: string;
@@ -3484,6 +3509,7 @@ export const commands = {
   resize_element: resizeElement,
   set_props: setProps,
   set_grade: setGrade,
+  add_keys: addKeys,
   add_effect: addEffect,
   set_effect: setEffect,
   remove_effect: removeEffect,
