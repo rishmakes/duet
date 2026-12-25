@@ -49,6 +49,25 @@ describe("fewer lines (#448)", () => {
     for (const b of rulesFor(sel)) expect(b, sel).not.toMatch(/border-(top|bottom)\s*:[^;]*var\(--line\)/);
   });
 
+  it("both looks set the track strip", () => {
+    for (const look of [":root {", ':root[data-theme="light"]']) expect(tokens(look)["--track"], look).toMatch(/^rgba\(/);
+  });
+
+  it("the timeline sets tracks apart by shade: names a step off, each track a strip", () => {
+    expect(rulesFor(".time-name").join("\n")).toMatch(/background:\s*var\(--panel-2\)/);
+    expect(rulesFor(".time-row:not(.ruler):not(.time-fill) > .time-lane").join("\n")).toMatch(/var\(--track\)/);
+  });
+
+  it("Home's page is a step from its bar", () => {
+    expect(rulesFor(".home-screen").join("\n")).toMatch(/background:\s*var\(--canvas\)/);
+    for (const b of rulesFor(".home-content")) expect(b).not.toMatch(/background/);
+    for (const b of rulesFor(".home-bar")) expect(b).not.toMatch(/background:\s*var\(--canvas\)/);
+  });
+
+  it("a card's colours never animate, so a change of look cannot stop half-way", () => {
+    expect(rulesFor(".recent-card").join("\n")).not.toMatch(/transition:\s*all/);
+  });
+
   // controls carry their own fill, so their outline stays out of sight
   const controls = [".f", ".mini", ".pill", ".chip", ".seg2", ".mode"];
   it.each(controls)("%s is filled, with no visible outline", (sel) => {

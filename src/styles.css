@@ -14,6 +14,8 @@
   --line: #3a3639;
   --seam: var(--bg);
   --edge: transparent;
+  /* each timeline track is a faint strip with a gap above and below, so rows read apart without lines */
+  --track: rgba(255, 255, 255, 0.045);
   --text: #ece8e6;
   --muted: #9b9296;
   --accent: #7c5cff;
@@ -85,6 +87,7 @@
   /* said again here so a part set to light inside a dark window takes the light frame's shade */
   --seam: var(--bg);
   --edge: transparent;
+  --track: rgba(0, 0, 0, 0.04);
   --bg: #ececee;
   --panel: #ffffff;
   --panel-2: #f3f3f5;
@@ -625,7 +628,8 @@ button {
 
 /* properties */
 .sec {
-  padding: 12px 14px;
+  /* no divider between sections (#448): the extra space keeps them apart */
+  padding: 16px 14px;
 }
 .sec h4 {
   margin: 0 0 8px;
@@ -3693,7 +3697,8 @@ option {
 .time-name {
   position: sticky;
   left: 0;
-  background: var(--panel);
+  /* the names column is a step from the lanes (#448); solid, because lanes slide under it */
+  background: var(--panel-2);
   z-index: 4;
   flex: none;
   /* as tall as the row, so nothing shows through between names when the lanes slide under them */
@@ -3714,7 +3719,11 @@ option {
   isolation: isolate;
   flex: none;
   height: 100%;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
+}
+/* each track is its own strip, with a gap above and below; drawn as a background so no size changes */
+.time-row:not(.ruler):not(.time-fill) > .time-lane {
+  background: linear-gradient(var(--track), var(--track)) 0 1px / 100% calc(100% - 2px) no-repeat;
 }
 .time-row.time-fill {
   flex: 1 1 auto;
@@ -4225,7 +4234,8 @@ option {
   z-index: 80;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  /* the page is the stage, a step from the bar above it, as the canvas is in Studio (#448) */
+  background: var(--canvas);
   color: var(--text);
   overflow: hidden;
 }
@@ -4251,7 +4261,6 @@ option {
 
 .home-content {
   flex: 1;
-  background: var(--bg);
   overflow-y: auto;
   padding: 34px 44px 50px;
   display: flex;
@@ -4466,7 +4475,8 @@ option {
   border-radius: var(--r-md);
   overflow: hidden;
   cursor: pointer;
-  transition: all 0.15s ease;
+  /* only the lift moves; colours change at once when the look changes, never mid-way (#448) */
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
   display: flex;
   flex-direction: column;
   box-shadow: 0 1px 3px var(--shadow);
@@ -12047,7 +12057,7 @@ button.ctx-item.store-make-option:hover {
 }
 .kind-btn.plain .kind-swatch {
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   color: var(--muted);
 }
 .kind-name {
@@ -12124,10 +12134,11 @@ button.ctx-item.store-make-option:hover {
   position: relative;
   width: 150px;
   box-sizing: border-box;
-  padding: 14px 14px 12px;
+  padding: 22px 14px 12px;
   border: 1px solid var(--edge);
   border-radius: 12px;
-  background: var(--panel);
+  /* the same well as the Width and height box beside it, so it reads as a card in the tray (#448) */
+  background: var(--bg);
   cursor: pointer;
   user-select: none;
   transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
@@ -12186,9 +12197,6 @@ button.ctx-item.store-make-option:hover {
 .kind-btn .kind-swatch svg {
   stroke-width: 1.7;
 }
-.size-card {
-  padding-top: 30px;
-}
 .section-label .section-subcount {
   margin: 0 auto 0 8px;
 }
@@ -12199,9 +12207,6 @@ button.ctx-item.store-make-option:hover {
 .home-where .space-switch button:disabled {
   opacity: 0.45;
   cursor: default;
-}
-.size-card {
-  padding-top: 22px;
 }
 /* Home's top row is the project's top row: same height, same sides, the switch in the same spot, so nothing jumps */
 .home-bar {
@@ -12866,6 +12871,7 @@ button.ctx-item.store-make-option:hover {
   align-items: center;
   gap: 2px;
   padding: 3px 12px;
+  border-top: 1px solid var(--seam);
   overflow-x: clip;
   min-width: 0;
 }
