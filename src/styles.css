@@ -11955,8 +11955,8 @@ button.ctx-item.store-make-option:hover {
 .win-menu-fold.on {
   background: var(--tint);
 }
-/* on a narrow window the names fold into one button, so the project's name keeps its room */
-@media (max-width: 1699px) {
+/* File, Edit and the rest stay as words along the bar, as in any desktop app; they fold into one button only on a very small window */
+@media (max-width: 899px) {
   .win-menu-name {
     display: none;
   }
