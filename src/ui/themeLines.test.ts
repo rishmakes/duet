@@ -30,7 +30,8 @@ describe("fewer lines (#448)", () => {
   it("both looks set the seam and the edge", () => {
     for (const look of [":root {", ':root[data-theme="light"]']) {
       const t = tokens(look);
-      expect(t["--seam"], look).toBe("var(--bg)");
+      expect(t["--seam"], look).toMatch(/^#[0-9a-f]{6}$/);
+      expect(t["--seam"], look).not.toBe(t["--line"]);
       expect(t["--edge"], look).toBe("transparent");
     }
   });
@@ -41,6 +42,12 @@ describe("fewer lines (#448)", () => {
     const bodies = rulesFor(sel);
     expect(bodies.length, sel).toBeGreaterThan(0);
     for (const b of bodies) expect(b, sel).not.toMatch(/border[\w-]*\s*:[^;]*var\(--line\)/);
+  });
+
+  // the frame and the panel headers are marked by the faint seam, never a full line
+  const seamed = [".top", ".hist", ".tabs", ".time-bar", ".panel-kind"];
+  it.each(seamed)("%s is marked by the faint seam", (sel) => {
+    expect(rulesFor(sel).join("\n"), sel).toMatch(/border-(top|bottom):\s*1px solid var\(--seam\)/);
   });
 
   // section dividers inside panels: space and headings do the job

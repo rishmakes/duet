@@ -8,11 +8,11 @@
   --panel-alt: #1c1c21;
   /* Lines (#448): parts are told apart by shade and space, not outlines.
      --line  only for things that float over the work (menus, pop-ups, chat) and timeline grid lines.
-     --seam  where two regions meet: a hairline in the frame's own shade, so it reads as a gap, not a box.
+     --seam  where two regions meet, and under a panel's header: a faint line, quieter than --line.
      --edge  around controls; they already have their own fill (--panel-2), so the edge is clear.
      Surfaces, back to front: --bg is the frame (top bar, projects, history), --panel the panels, --panel-2 controls on them. */
   --line: #3a3639;
-  --seam: var(--bg);
+  --seam: #2b282b;
   --edge: transparent;
   /* each timeline track is a faint strip with a gap above and below, so rows read apart without lines */
   --track: rgba(255, 255, 255, 0.045);
@@ -84,8 +84,7 @@
 :root[data-theme="light"],
 [data-theme="light"] {
   color-scheme: light;
-  /* said again here so a part set to light inside a dark window takes the light frame's shade */
-  --seam: var(--bg);
+  --seam: #e3e2e6;
   --edge: transparent;
   --track: rgba(0, 0, 0, 0.04);
   --bg: #ececee;
@@ -189,6 +188,7 @@ button {
   gap: 12px;
   padding: 0 14px;
   background: var(--bg);
+  border-bottom: 1px solid var(--seam);
 }
 .top-side {
   display: flex;
@@ -988,6 +988,7 @@ body.eyedropping * {
   gap: 12px;
   padding: 0 16px;
   background: var(--bg);
+  border-top: 1px solid var(--seam);
 }
 .lane-names {
   display: flex;
@@ -1241,6 +1242,7 @@ body.eyedropping * {
   padding: 4px 0 0 4px;
   /* a shade darker than the panel, so the picked tab, in the panel's own colour, runs into it */
   background: color-mix(in srgb, var(--panel) 35%, var(--bg));
+  border-bottom: 1px solid var(--seam);
 }
 /* every tab the same width, icon over name, lined up on the left; they give way only on a narrow panel */
 .tab {
@@ -3557,6 +3559,7 @@ option {
   align-items: center;
   gap: 12px;
   padding: 6px 16px;
+  border-bottom: 1px solid var(--seam);
 }
 .time-look.pill {
   display: flex;
@@ -4259,6 +4262,7 @@ option {
   height: 48px;
   background: var(--bg);
   flex-shrink: 0;
+  border-bottom: 1px solid var(--seam);
 }
 
 .home-title {
@@ -10108,6 +10112,7 @@ input.chathome-name.rename {
   padding: 0;
   margin: 0;
   background: var(--panel);
+  border-bottom: 1px solid var(--seam);
 }
 /* the right panel's two views as round icon buttons in a round pill; the picked one a lighter grey, never purple */
 .panel-views {
