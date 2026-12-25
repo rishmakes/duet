@@ -171,7 +171,9 @@ export async function findMovedFiles(doc: Doc): Promise<void> {
       moves.push(...now);
       left = rest;
     }
-    setBox({ stage: "found", text: `Found ${files(moves.length)}. Your clips are back.` });
+    const fixed = new Set(moves.map((m) => m.from));
+    const clips = Object.values(doc.elements).filter((el) => (el.type === "video" || el.type === "sound") && fixed.has(el.src)).length;
+    setBox({ stage: "found", text: `Found ${files(moves.length)}. ${clips === 1 ? "Your clip is back." : "Your clips are back."}` });
     await new Promise((done) => setTimeout(done, 1600));
     if (box?.stage === "found") setBox(null);
   } catch (e) {
