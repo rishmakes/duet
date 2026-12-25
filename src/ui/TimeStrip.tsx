@@ -39,7 +39,7 @@ import CutSeams from "./CutSeams";
 import CutLinks from "./CutLinks";
 import CutMenu from "./CutMenu";
 import { seamsIn } from "../document/moves";
-import { isMissing, movedVersion, searchNote, subscribeMoved } from "../project/movedFiles";
+import { isMissing, movedVersion, subscribeMoved } from "../project/movedFiles";
 
 /** The playhead shows only from the right edge of the names, however far the lanes have scrolled (--sl is set on scroll). #327 */
 /**
@@ -94,9 +94,8 @@ function rowsOf(doc: Doc, frame: El): TrackRow[] {
 }
 
 export default function TimeStrip() {
-  // footage that moved outside Duet shows as missing, and the search for it says what it is doing (#314)
+  // footage that moved outside Duet shows as missing until it is found (#314)
   useSyncExternalStore(subscribeMoved, movedVersion);
-  const foundNote = searchNote();
   const mode = useLayout((d) => d.mode);
   const colorOpen = useLayout(isColorOpen);
   const look = useLayout((d) => d.timeLook ?? "layers");
@@ -1614,11 +1613,6 @@ export default function TimeStrip() {
         <span className="time-now" data-name="time-now">
           {clockText(clock.t)} / {clockText(length)}
         </span>
-        {foundNote && (
-          <span className="time-search-note" data-name="search-note">
-            {foundNote}
-          </span>
-        )}
         <label className="time-length" title="How long this frame plays, in seconds">
           <span
             className="time-label"
