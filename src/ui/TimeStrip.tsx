@@ -653,8 +653,8 @@ export default function TimeStrip() {
     return (
       <section className="time still" data-name="time-strip" onContextMenu={(e) => e.preventDefault()}>
         <div className="time-bar">
-          <button className="pill" disabled>
-            Play
+          <button className="pill play-btn" disabled title="Play" aria-label="Play">
+            <Icon name="play" size={15} />
           </button>
           <span className="time-now">0:00.0 / 0:00.0</span>
         </div>
