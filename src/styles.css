@@ -6161,6 +6161,10 @@ button.agent-perm {
   vertical-align: middle;
   cursor: pointer;
 }
+.time-solo.on {
+  opacity: 1;
+  color: var(--accent);
+}
 .time-eye:hover,
 .time-eye.off {
   opacity: 1;

@@ -1,3 +1,4 @@
+import { soloView } from "./solo";
 import { ancestors, maskOf, turnOf, turnPoint, turnVector, worldBounds, worldRect } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
@@ -1196,11 +1197,13 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     const checks = getLayout().mode === "photo";
     const z = s.viewport.zoom;
     const view = { x: -s.viewport.x / z, y: -s.viewport.y / z, width: w / z, height: h / z };
-    for (const id of shownRoots(doc)) {
-      const el = doc.elements[id];
-      if (!el || outOfView(doc, el, view)) continue;
+    // soloed layers are seen by themselves, on the canvas only (#509)
+    const seen = soloView(doc);
+    for (const id of shownRoots(seen)) {
+      const el = seen.elements[id];
+      if (!el || outOfView(seen, el, view)) continue;
       if (checks) drawChecks(ctx, el, s.viewport.zoom);
-      drawElement(ctx, doc, el, 0, 0);
+      drawElement(ctx, seen, el, 0, 0);
     }
   } finally {
     typingId = null;

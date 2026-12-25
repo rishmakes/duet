@@ -16,6 +16,7 @@ import Icon from "./Icons";
 import { NumField, fieldValue, setField } from "./NumField";
 import type { FieldProp } from "./NumField";
 import { canTurn } from "../document/geometry";
+import { toggleSolo, useSolo } from "../canvas/solo";
 import ClipFace from "./ClipFace";
 import VolumeLine from "./VolumeLine";
 import { fromLevel, levelText, soundChanged, toLevel } from "../document/sound";
@@ -119,6 +120,7 @@ export default function TimeStrip() {
   const doc = useStore((s) => currentDoc(s));
   // the design as it is at the playhead, for the numbers beside each kind of change
   const posed = useStore((s) => workDoc(s));
+  const solo = useSolo();
   const selection = useStore((s) => s.selection);
   // comments still open on this board, numbered as on their pins; the ones made at a moment of a video stand on its timeline
   const liveComments = (doc.comments ?? []).filter((c) => pinnedOn(c, openBoard(doc)) && !c.resolved).map((c, i) => ({ c, n: i + 1 }));
@@ -2101,6 +2103,22 @@ export default function TimeStrip() {
                 {!(row.track || row.items.some(playsFile)) && (
                   <button className="time-eye time-sound" disabled title="Nothing here has sound">
                     <Icon name="sound-off" size={12} />
+                  </button>
+                )}
+                {look === "layers" && row.items.length > 0 && (
+                  <button
+                    className={`time-eye time-solo ${row.items.every((el) => solo.has(el.id)) ? "on" : ""}`}
+                    data-name={`solo-${row.name}`}
+                    title={row.items.every((el) => solo.has(el.id)) ? "Stop seeing it by itself" : "Solo: see only this, and any other soloed layer, while you animate. The exported video keeps every layer"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSolo(row.items.map((el) => el.id));
+                    }}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                      <circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                      {row.items.every((el) => solo.has(el.id)) && <circle cx="6" cy="6" r="2.2" fill="currentColor" />}
+                    </svg>
                   </button>
                 )}
                 {look === "layers" && (
