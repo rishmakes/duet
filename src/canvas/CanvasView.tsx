@@ -1908,7 +1908,8 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
     };
     const onCopy = (e: ClipboardEvent, cut: boolean) => {
-      if (viewOnly || typing(e.target)) return;
+      // words picked on screen were already copied as words (copyWords.ts)
+      if (viewOnly || e.defaultPrevented || typing(e.target)) return;
       const s = getState();
       const payload = extractPayload(workDoc(s), s.selection);
       if (!payload) return;

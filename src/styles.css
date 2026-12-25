@@ -1514,6 +1514,16 @@ body.eyedropping * {
   background: var(--panel-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* the words of a message can be picked and copied, like in any chat */
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.m .m-author,
+.m .act {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
 }
 .m.you {
   background: var(--accent-soft);

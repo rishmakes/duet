@@ -6,6 +6,7 @@ import App from "./App";
 import CrashCatch, { catchStrayErrors } from "./ui/CrashCatch";
 import { watchForFreezes } from "./freezeWatch";
 import { initTheme } from "./ui/theme";
+import { copyWordsFirst } from "./ui/copyWords";
 
 // Apply saved theme before first paint so there is no dark flash
 try {
@@ -38,6 +39,7 @@ if (import.meta.env.PROD) {
 // replace Duet with the file, and the window could then not even be closed.
 watchForFreezes();
 catchStrayErrors();
+copyWordsFirst();
 
 for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => e.preventDefault());
 
