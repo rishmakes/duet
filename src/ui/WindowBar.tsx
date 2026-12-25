@@ -113,7 +113,7 @@ export function WinMenu() {
   useDismiss(!!open, () => setOpen(null), ".win-menu, .win-menu-pop");
   const show = (i: number, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
-    setOpen({ i, x: r.left, y: r.bottom + 4 });
+    setOpen({ i, x: r.left, y: r.bottom + 1 });
   };
   const groups = open ? drawnMenu() : [];
   const items: MenuEntry[] = open ? groups[open.i]?.items ?? [] : [];

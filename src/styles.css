@@ -11913,61 +11913,58 @@ button.ctx-item.store-make-option:hover {
   left: 0;
   right: 0;
   z-index: 9500;
-  height: 30px;
+  height: 26px;
   display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-left: 8px;
+  align-items: stretch;
+  padding-left: 6px;
   /* the same shade as the rest of the app, with a faint line under it, as Photoshop does */
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  color: var(--text);
+  color: var(--muted);
   font-size: 12px;
   user-select: none;
 }
 .app.win {
-  height: calc(100vh - 30px);
-  margin-top: 30px;
+  height: calc(100vh - 26px);
+  margin-top: 26px;
 }
 .app.win .home-screen {
-  top: 30px;
+  top: 26px;
 }
 .win-titlebar-mark {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 100%;
+  width: 26px;
+  opacity: 0.7;
 }
 .win-titlebar-mark .duet-mark {
-  width: 17px;
-  height: 12px;
+  width: 15px;
+  height: 11px;
 }
 .win-titlebar-room {
   flex: 1;
   align-self: stretch;
 }
-.win-titlebar .win-buttons {
-  align-self: stretch;
-}
+/* the words are soft until the pointer is on one; then a faint flat strip, the bar's full height, as Photoshop does */
 .win-menu {
   display: flex;
-  align-items: center;
-  gap: 1px;
+  align-items: stretch;
   flex: none;
 }
 .win-menu-name {
-  padding: 3px 8px;
+  padding: 0 8px;
   border: none;
-  border-radius: var(--r-sm);
+  border-radius: 0;
   background: none;
-  color: var(--text);
+  color: inherit;
   font: inherit;
   font-size: 12px;
   cursor: default;
 }
 .win-menu-name:hover,
 .win-menu-name.on {
-  background: var(--tint);
+  background: rgba(127, 127, 127, 0.12);
+  color: var(--text);
 }
 .win-menu-pop {
   z-index: 95;
@@ -12009,7 +12006,7 @@ button.ctx-item.store-make-option:hover {
   cursor: default;
 }
 .win-btn:hover {
-  background: var(--tint);
+  background: rgba(127, 127, 127, 0.12);
   color: var(--text);
 }
 .win-btn.close:hover {
