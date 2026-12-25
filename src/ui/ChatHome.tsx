@@ -651,7 +651,7 @@ export function ProjectsSidebar() {
               <Icon name="fold" size={18} className="fold-open" />
             </button>
             {/* the same things in the same order as the open panel, as icons */}
-            <button className="rail-btn" title="New design" onClick={goHome}>
+            <button className="rail-btn" title="New project" aria-label="New project" onClick={goHome}>
               <Icon name="new-chat" size={18} />
             </button>
             <button className="rail-btn" title="Find a project" onClick={() => (fold(true), askToFindProject())}>
@@ -697,7 +697,7 @@ export function ProjectsSidebar() {
           <div className="side-items">
             <button className="chathome-item" onClick={goHome}>
               <Icon name="new-chat" size={16} />
-              New design
+              New project
             </button>
             <label className="chathome-item side-find">
               <Icon name="search" size={16} />

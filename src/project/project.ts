@@ -859,8 +859,8 @@ async function bringBack(file: string): Promise<boolean> {
   return true;
 }
 
-/** + in the tab row: the project on screen waits in its tab, and a new empty design opens in a tab of its own. */
-export async function newDesignTab() {
+/** New project: the project on screen waits in its tab, and a new empty project opens in a tab of its own. */
+export async function newProjectTab() {
   if (!getState().project.file && blank() && !inTest) {
     // already an empty design: it simply gets its tab
     if (!untitledKey) giveUntitledTab();

@@ -3,7 +3,7 @@ import { MAC, WIN } from "./shortcuts";
 import { WinButtons, WinMenu } from "./WindowBar";
 import { newId } from "../commands";
 import { dispatch, getState, select, setPagesView } from "../state/store";
-import { getTabs, getUntitled, listedProjects, newDesignTab, openProject, openProjectAt } from "../project/project";
+import { getTabs, getUntitled, listedProjects, newProjectTab, openProject, openProjectAt } from "../project/project";
 import type { Recent } from "../project/project";
 import { setLayout, useLayout } from "./layout";
 import { studioIcon } from "./SpaceSwitch";
@@ -101,7 +101,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
     setUsed(nextUsed);
     keep(USED_SIZES, JSON.stringify(nextUsed));
     resetPageFocus();
-    await newDesignTab();
+    await newProjectTab();
     // screens for an app sit side by side on the open canvas; everything else is one page at a time
     setPagesView(pages);
     const id = newId("frame");
@@ -124,7 +124,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
       const path = await pickPhoto();
       if (!path) return;
       resetPageFocus();
-      await newDesignTab();
+      await newProjectTab();
       setPagesView(true);
       await placePhoto(path);
       setLayout({ space: "edit", mode: "photo" });
@@ -133,7 +133,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
       return;
     }
     if (tile.kind === "screens" || tile.kind === "canvas") {
-      await newDesignTab();
+      await newProjectTab();
       setPagesView(false);
       setLayout({ space: "edit", mode: "design" });
       onClose();
@@ -217,7 +217,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
               onClick={async () => {
                 if (!canGoBack) {
                   resetPageFocus();
-                  await newDesignTab();
+                  await newProjectTab();
                 }
                 setLayout({ space });
                 onClose();
