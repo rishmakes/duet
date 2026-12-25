@@ -23,11 +23,16 @@ export type RowSpan = { row: number; top: number; bottom: number };
 
 /**
  * The row under pointerY using the spans measured when the drag started, so rows changing height
- * mid-drag never flip the target back and forth (#499). Returns null when outside every row.
+ * mid-drag never flip the target back and forth (#499). Above the top row it is the top row and below the
+ * bottom row the bottom one, so a clip dragged past the last track stays there instead of jumping back (#499).
+ * Null only when there are no rows.
  */
 export function rowAt(spans: RowSpan[], pointerY: number): number | null {
+  if (!spans.length) return null;
   for (const s of spans) if (pointerY >= s.top && pointerY < s.bottom) return s.row;
-  return null;
+  const top = spans.reduce((a, b) => (b.top < a.top ? b : a));
+  const bottom = spans.reduce((a, b) => (b.bottom > a.bottom ? b : a));
+  return pointerY < top.top ? top.row : bottom.row;
 }
 
 /** A row's key, height and name as frozen when a clip drag begins, so rows never flip or jump mid-drag (#499). */

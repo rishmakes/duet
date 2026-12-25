@@ -52,9 +52,14 @@ describe("rowAt (#499)", () => {
     expect(rowAt(spans, 207.9)).toBe(1);
   });
 
-  it("returns null outside every row or when there are no rows", () => {
-    expect(rowAt(spans, 99.9)).toBeNull();
-    expect(rowAt(spans, 208)).toBeNull();
+  it("past the top or bottom track it stays on that track, so a clip never jumps back (#499)", () => {
+    expect(rowAt(spans, 99.9)).toBe(0);
+    expect(rowAt(spans, -500)).toBe(0);
+    expect(rowAt(spans, 208)).toBe(1);
+    expect(rowAt(spans, 900)).toBe(1);
+  });
+
+  it("returns null only when there are no rows", () => {
     expect(rowAt([], 150)).toBeNull();
   });
 

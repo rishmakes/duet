@@ -122,7 +122,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
         nth: { ...num, description: "When several clips share the name: which one, counting from the left, from 1." },
         part: { type: "string", enum: ["middle", "start", "end"], description: "Where to hold it. middle if left out." },
         by: { ...num, description: "Seconds to drag along: plus is later, minus is earlier." },
-        track: { ...str, description: "The name of a track to drop it on. Left out, it stays on its own." },
+        track: { ...str, description: "The name of a track to drop it on, or below / above to overshoot past the last / first track. Left out, it stays on its own." },
         keys: held,
         noSnap: { ...bool, description: "True to turn snapping off (the magnet) for this drag, so it does not snap to edges." },
         trace: { ...bool, description: "True to sample [data-row] heights and the clip's track after each move and include a JSON summary." },
@@ -742,7 +742,12 @@ async function dragClip(a: Args): Promise<ToolResult> {
   const trace = !!a.trace;
   let y1 = y0;
   let seamY: number | null = null;
-  if (a.track) {
+  if (a.track === "below" || a.track === "above") {
+    // past the last (or first) track, the way a hand overshoots: 60px beyond its edge
+    const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-row]")).map((r) => r.getBoundingClientRect());
+    if (!rows.length) return fail("There are no tracks.");
+    y1 = a.track === "below" ? Math.max(...rows.map((r) => r.bottom)) + 60 : Math.min(...rows.map((r) => r.top)) - 60;
+  } else if (a.track) {
     const row = Array.from(document.querySelectorAll<HTMLElement>("[data-row]")).find((row) => row.querySelector(".time-name")?.textContent?.trim().startsWith(String(a.track)));
     if (!row) return fail(`No track called "${a.track}".`);
     const rr = row.getBoundingClientRect();
