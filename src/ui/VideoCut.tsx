@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import Icon from "./Icons";
 import {
   addFiles,
   exportCut,
@@ -283,8 +284,8 @@ export default function VideoCut({ onClose }: { onClose: () => void }) {
                 onEnded={() => setPlaying(false)}
               />
               <div className="vc-controls">
-                <button className="pill primary vc-play-btn" onClick={togglePlay}>
-                  {playing ? "Pause" : "Play"}
+                <button className="pill primary play-btn vc-play-btn" onClick={togglePlay} title={playing ? "Pause" : "Play"} aria-label={playing ? "Pause" : "Play"}>
+                  <Icon name={playing ? "pause" : "play"} size={16} />
                 </button>
               </div>
               <div className="vc-sliders">

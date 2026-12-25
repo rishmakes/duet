@@ -230,6 +230,13 @@ button {
 .pill:hover {
   border-color: var(--accent);
 }
+/* Play and Pause: the shape alone, centred, the same width either way so nothing beside it jumps. */
+.play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+}
 .mode-switch.pill {
   position: absolute;
   left: 50%;
