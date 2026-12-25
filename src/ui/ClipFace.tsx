@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fileTimeAt } from "../document/time";
 import type { El } from "../document/types";
 import { PEAK_SLICE, drawLoudness, frameAt, peaksOf, stripOf } from "../video/faces";
@@ -11,23 +11,35 @@ const MOST_WIDE = 6000;
 const VIDEO_WAVE = 30;
 
 /**
+ * A file's pictures and loudness once they are loaded, kept for as long as Duet is open. A clip moved to
+ * another track is a new bar, and it draws from these at once instead of showing empty while they load (#499).
+ */
+const readyFrames = new Map<string, { strip: Strip; img: HTMLImageElement }>();
+const readyLoud = new Map<string, Uint8Array>();
+
+/**
  * What is in a clip, drawn along its bar: small frames of the picture for a video, with how loud it is
  * in a strip underneath, and only how loud it is for a sound. `from` is the moment the bar starts. It follows the clip's speed and where it was cut from.
  */
 function ClipFace({ el, from, pps, width, height, on }: { el: El; from: number; pps: number; width: number; height: number; on: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [strip, setStrip] = useState<Strip | null>(null);
-  const [frames, setFrames] = useState<HTMLImageElement | null>(null);
-  const [loud, setLoud] = useState<Uint8Array | null>(null);
+  const [strip, setStrip] = useState<Strip | null>(() => readyFrames.get(el.src)?.strip ?? null);
+  const [frames, setFrames] = useState<HTMLImageElement | null>(() => readyFrames.get(el.src)?.img ?? null);
+  const [loud, setLoud] = useState<Uint8Array | null>(() => readyLoud.get(el.src) ?? null);
   const video = el.type === "video";
 
   useEffect(() => {
     let live = true;
-    if (video) {
+    const kept = readyFrames.get(el.src);
+    if (video && kept) {
+      setStrip(kept.strip);
+      setFrames(kept.img);
+    } else if (video) {
       void stripOf(el.src).then((s) => {
         if (!live || !s) return;
         const img = new Image();
         img.onload = () => {
+          readyFrames.set(el.src, { strip: s, img });
           if (!live) return;
           setStrip(s);
           setFrames(img);
@@ -35,13 +47,20 @@ function ClipFace({ el, from, pps, width, height, on }: { el: El; from: number; 
         img.src = convertFileSrc(s.path);
       });
     }
-    void peaksOf(el.src).then((p) => live && setLoud(p));
+    const loudKept = readyLoud.get(el.src);
+    if (loudKept) setLoud(loudKept);
+    else
+      void peaksOf(el.src).then((p) => {
+        if (p) readyLoud.set(el.src, p);
+        if (live) setLoud(p);
+      });
     return () => {
       live = false;
     };
   }, [el.src, video]);
 
-  useEffect(() => {
+  // drawn before the screen shows it, so a bar never shows a blank frame first (#499)
+  useLayoutEffect(() => {
     const c = canvas.current;
     const g = c?.getContext("2d");
     if (!c || !g) return;
