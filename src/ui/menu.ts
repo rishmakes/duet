@@ -4,14 +4,17 @@ import { getRecents, inTauri } from "../project/project";
 import { currentDoc } from "../state/store";
 import { menuList } from "./menuList";
 import type { MenuEntry } from "./menuList";
+import { WIN } from "./shortcuts";
+import { catchMenuKeys } from "./WindowBar";
 
-/** The menu bar at the top of the screen, built from the one list in menuList.ts. */
+/** The menu bar at the top of the screen on a Mac, built from the one list in menuList.ts. Windows draws the same list in Duet's own title bar instead (WindowBar.tsx). */
 
-/** The recent projects the menu was last built with. On Windows the menu bar sits inside the window, so building it again redraws the whole window: it is built again only when the list itself changed, not on every save. */
+/** The recent projects the menu was last built with: it is built again only when the list itself changed, not on every save. */
 let builtWith: string | null = null;
 
 export async function installMenu() {
   if (!inTauri()) return;
+  if (WIN) return catchMenuKeys();
   const recents = getRecents().slice(0, 10);
   const key = JSON.stringify(recents.map((r) => [r.name, r.path]));
   if (key === builtWith) return;

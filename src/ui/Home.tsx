@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { MAC } from "./shortcuts";
+import { MAC, WIN } from "./shortcuts";
+import { WinButtons, WinMenu } from "./WindowBar";
 import { newId } from "../commands";
 import { dispatch, getState, select, setPagesView } from "../state/store";
 import { getTabs, getUntitled, listedProjects, newDesignTab, openProject, openProjectAt } from "../project/project";
@@ -192,11 +193,14 @@ export default function Home({ onClose, fromProject }: HomeProps) {
 
   return (
     <div className="home-screen" data-name="home-screen">
-      <header className={`home-bar ${MAC ? "mac" : ""}`} data-tauri-drag-region>
-        {/* the same top left as a project's, so you always know where you are: here, Home itself */}
-        <span className="top-home on" data-name="home-space-home" data-tauri-drag-region>
-          <Icon name="home" size={14} />
-          Home
+      <header className={`home-bar ${MAC ? "mac" : ""} ${WIN ? "win" : ""}`} data-tauri-drag-region>
+        {/* the same top left as a project's, so you always know where you are: here, Home itself; on Windows the menu comes first */}
+        <span className="home-bar-start" data-tauri-drag-region>
+          {WIN && <WinMenu />}
+          <span className="top-home on" data-name="home-space-home" data-tauri-drag-region>
+            <Icon name="home" size={14} />
+            Home
+          </span>
         </span>
         {/* the same switch as the top of a project, in the same place */}
         <div className="pill mode-switch space-switch">
@@ -224,7 +228,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
             </button>
           ))}
         </div>
-        <span className="home-bar-end" />
+        <span className="home-bar-end" data-tauri-drag-region>{WIN && <WinButtons />}</span>
       </header>
 
       <main className="home-content">

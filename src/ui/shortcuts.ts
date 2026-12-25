@@ -105,5 +105,7 @@ export const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
 /** A shortcut as this computer writes it. */
 /** Whether Duet runs on a Mac: Cmd and Option there, Ctrl and Alt on Windows. */
 export const MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+/** Whether Duet runs on Windows, where it draws its own title bar with the menu in it (#433). A Mac keeps its menu in the menu bar at the top of the screen. */
+export const WIN = typeof navigator !== "undefined" && /Win/.test(navigator.platform);
 
 export const keyText = (keys: string, mac: boolean) => (mac ? keys : keys.replace(/\bCmd\b/g, "Ctrl").replace(/\bOption\b/g, "Alt"));

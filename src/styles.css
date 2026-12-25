@@ -11905,6 +11905,99 @@ button.ctx-item.store-make-option:hover {
   display: flex;
   justify-content: flex-end;
 }
+.home-bar-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* Windows: Duet's top bar is the window's title bar, with the menu on the left and the window buttons at the right edge (#433) */
+.app.win .top {
+  grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1fr) auto;
+  padding-right: 0;
+}
+.app.win .top .win-buttons {
+  grid-column: 4;
+}
+.home-bar.win {
+  padding-right: 0;
+}
+.home-bar.win .home-bar-end {
+  align-self: stretch;
+}
+.win-menu {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+  margin-left: -6px;
+}
+.win-menu-name,
+.win-menu-fold {
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: default;
+}
+.win-menu-fold {
+  display: none;
+  place-items: center;
+  padding: 4px 6px;
+}
+.win-menu-name:hover,
+.win-menu-name.on,
+.win-menu-fold:hover,
+.win-menu-fold.on {
+  background: var(--tint);
+}
+/* on a narrow window the names fold into one button, so the project's name keeps its room */
+@media (max-width: 1699px) {
+  .win-menu-name {
+    display: none;
+  }
+  .win-menu-fold {
+    display: grid;
+  }
+}
+.win-menu-pop {
+  z-index: 95;
+}
+.win-menu-pop .ctx-item.off {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.win-menu-pop .ctx-item.off:hover {
+  background: none;
+}
+.win-menu-pop .ctx-item.on {
+  background: var(--accent-soft);
+}
+.win-buttons {
+  display: flex;
+  align-self: stretch;
+  flex: none;
+}
+.win-btn {
+  width: 46px;
+  display: grid;
+  place-items: center;
+  border: none;
+  background: none;
+  color: var(--text);
+  cursor: default;
+}
+.win-btn:hover {
+  background: var(--tint);
+}
+.win-btn.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
 
 /* Home: the kinds of work in a row; the open one shows its sizes in the tray below */
 .kinds-section {

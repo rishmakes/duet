@@ -1080,6 +1080,16 @@ pub fn run() {
                     }
                 }
             }
+            // On Windows, Duet's own top bar is the title bar, with the menu and the window buttons in it (#433).
+            // The edges still resize and the shadow stays.
+            #[cfg(windows)]
+            {
+                use tauri::Manager;
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_decorations(false);
+                    let _ = window.set_shadow(true);
+                }
+            }
             ai::start(app.handle()).map_err(|e| format!("Could not start the agent bridge: {e}"))?;
             // the window starts hidden; it stays hidden only when an AI opened Duet to work in it
             if keepalive::started_for_ai() {

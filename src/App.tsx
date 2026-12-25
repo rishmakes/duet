@@ -1,5 +1,6 @@
 import PageFlipButton from "./ui/PageFlip";
-import { MAC } from "./ui/shortcuts";
+import { MAC, WIN } from "./ui/shortcuts";
+import { WinButtons, WinMenu } from "./ui/WindowBar";
 import { useEffect, useRef, useState } from "react";
 import { detectAgent, startAgentListeners, stopAll, workingNow } from "./ai/agent";
 import { ask } from "./ui/dialog";
@@ -350,10 +351,11 @@ export default function App() {
   };
 
   return (
-    <div className={`app ${timeMax ? "time-max" : ""} ${dock.swapped ? "swapped" : ""} ${check ? "check" : ""} ${MAC ? "mac" : ""} ${full ? "fs" : ""}`} style={appStyle}>
+    <div className={`app ${timeMax ? "time-max" : ""} ${dock.swapped ? "swapped" : ""} ${check ? "check" : ""} ${MAC ? "mac" : ""} ${WIN ? "win" : ""} ${full ? "fs" : ""}`} style={appStyle}>
       {/* the top row: Home, the name, how it is saved, the kind of work, and Export; on a Mac it shares the row with the window buttons */}
       <header className="top" data-tauri-drag-region>
         <div className="top-side" data-tauri-drag-region>
+          {WIN && <WinMenu />}
           <button className="top-home" data-name="space-home" onClick={goHome} title="Home: start something new, or open your recent work">
             <Icon name="home" size={14} />
             Home
@@ -383,6 +385,7 @@ export default function App() {
           </button>
           <ExportMenu pageOpen={!!exportOpen} onBack={closePage} />
         </div>
+        {WIN && <WinButtons />}
       </header>
       {/* in every space, down the left: your projects, open ones first; they take the place of tabs */}
       <ProjectsSidebar />
