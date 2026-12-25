@@ -19,8 +19,8 @@ import { goHome, openExport } from "./pages";
 export type SystemItem = "About" | "Hide" | "HideOthers" | "ShowAll" | "Quit" | "CloseWindow" | "Cut" | "Copy" | "Paste" | "Fullscreen" | "Minimize" | "Maximize";
 
 export type MenuEntry =
-  /** keys is the shortcut, written the way the system menu reads it, such as CmdOrCtrl+Shift+S */
-  | { kind: "item"; text: string; run: () => void; keys?: string; enabled?: boolean }
+  /** keys is the shortcut, written the way the system menu reads it, such as CmdOrCtrl+Shift+S. shows is a shortcut the app keeps itself (the canvas, text boxes): only written beside the item in the drawn Windows menu, never caught by a menu. */
+  | { kind: "item"; text: string; run: () => void; keys?: string; enabled?: boolean; shows?: string }
   | { kind: "line" }
   | { kind: "system"; item: SystemItem }
   | { kind: "list"; text: string; items: MenuEntry[] };
@@ -36,6 +36,8 @@ const zoomBy = (k: number) => send("duet:zoom", Math.max(0.02, Math.min(64, getS
 const press = (key: string, shiftKey = false) => window.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, ctrlKey: true, shiftKey, bubbles: true }));
 
 const item = (text: string, run: () => void, keys?: string, enabled?: boolean): MenuEntry => ({ kind: "item", text, run, keys, enabled });
+/** An item whose shortcut the app already keeps; the menu only writes it beside the words. */
+const own = (text: string, run: () => void, shows: string): MenuEntry => ({ kind: "item", text, run, shows });
 const line: MenuEntry = { kind: "line" };
 const system = (it: SystemItem): MenuEntry => ({ kind: "system", item: it });
 
@@ -78,7 +80,17 @@ export function menuList(recents: Pick<Recent, "name" | "path">[], hasFrames: bo
     },
     {
       text: "Edit",
-      items: [item("Undo", undo), item("Redo", redo), line, system("Cut"), system("Copy"), system("Paste"), item("Duplicate", duplicateSelection), item("Select all", () => press("a")), item("Delete", deleteSelection)],
+      items: [
+        own("Undo", undo, "CmdOrCtrl+Z"),
+        own("Redo", redo, "CmdOrCtrl+Y"),
+        line,
+        system("Cut"),
+        system("Copy"),
+        system("Paste"),
+        own("Duplicate", duplicateSelection, "CmdOrCtrl+D"),
+        own("Select all", () => press("a"), "CmdOrCtrl+A"),
+        own("Delete", deleteSelection, "Delete"),
+      ],
     },
     {
       text: "Design",

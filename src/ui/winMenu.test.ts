@@ -24,6 +24,11 @@ describe("windowsMenu", () => {
       g.items.forEach((e, i) => expect(e.kind === "line" && g.items[i + 1]?.kind === "line").toBe(false));
     }
   });
+  it("writes Undo's shortcut beside it, but leaves the key to the app so it runs once", () => {
+    const undo = groups.find((g) => g.text === "Edit")!.items.find((e) => e.kind === "item" && e.text === "Undo");
+    expect(undo && undo.kind === "item" && undo.shows).toBe("CmdOrCtrl+Z");
+    expect(ctrlItems(groups).some((e) => e.text === "Undo")).toBe(false);
+  });
   it("finds the Ctrl shortcuts to catch, and none without Ctrl", () => {
     const keys = ctrlItems(groups).map((e) => e.keys);
     expect(keys).toContain("CmdOrCtrl+=");

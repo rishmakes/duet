@@ -98,7 +98,7 @@ function MenuList({ items, x, y, done }: { items: MenuEntry[]; x: number; y: num
             }}
           >
             <span>{e.text}</span>
-            {e.keys && <kbd>{keysLabel(e.keys)}</kbd>}
+            {(e.keys ?? e.shows) && <kbd>{keysLabel(e.keys ?? e.shows ?? "")}</kbd>}
           </button>
         );
       })}

@@ -354,11 +354,11 @@ export default function App() {
     <div className={`app ${timeMax ? "time-max" : ""} ${dock.swapped ? "swapped" : ""} ${check ? "check" : ""} ${MAC ? "mac" : ""} ${WIN ? "win" : ""} ${full ? "fs" : ""}`} style={appStyle}>
       {/* the top row: Home, the name, how it is saved, the kind of work, and Export; on a Mac it shares the row with the window buttons */}
       <header className="top" data-tauri-drag-region>
-        <div className="top-side" data-tauri-drag-region>
+        <div className="top-side start" data-tauri-drag-region>
           {WIN && <WinMenu />}
           <button className="top-home" data-name="space-home" onClick={goHome} title="Home: start something new, or open your recent work">
             <Icon name="home" size={14} />
-            Home
+            <span className="top-home-word">Home</span>
           </button>
           <span className="top-sep" />
           <FileName />

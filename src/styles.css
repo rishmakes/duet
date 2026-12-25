@@ -11935,7 +11935,7 @@ button.ctx-item.store-make-option:hover {
 }
 .win-menu-name,
 .win-menu-fold {
-  padding: 4px 8px;
+  padding: 4px 7px;
   border: none;
   border-radius: var(--r-sm);
   background: none;
@@ -11954,6 +11954,21 @@ button.ctx-item.store-make-option:hover {
 .win-menu-fold:hover,
 .win-menu-fold.on {
   background: var(--tint);
+}
+/* with the menu in the bar the left side is tight: the save words go first, then Home keeps only its icon, so the project's name keeps its room */
+.app.win .top-side.start {
+  container-type: inline-size;
+  gap: 8px;
+}
+@container (max-width: 600px) {
+  .top-side.start .status {
+    display: none;
+  }
+}
+@container (max-width: 520px) {
+  .top-side.start .top-home-word {
+    display: none;
+  }
 }
 /* File, Edit and the rest stay as words along the bar, as in any desktop app; they fold into one button only on a very small window */
 @media (max-width: 899px) {
