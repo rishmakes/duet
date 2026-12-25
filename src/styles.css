@@ -6,7 +6,14 @@
   --panel-2: #2c292c;
   --panel-3: rgba(255, 255, 255, 0.08);
   --panel-alt: #1c1c21;
+  /* Lines (#448): parts are told apart by shade and space, not outlines.
+     --line  only for things that float over the work (menus, pop-ups, chat) and timeline grid lines.
+     --seam  where two regions meet: a hairline in the frame's own shade, so it reads as a gap, not a box.
+     --edge  around controls; they already have their own fill (--panel-2), so the edge is clear.
+     Surfaces, back to front: --bg is the frame (top bar, projects, history), --panel the panels, --panel-2 controls on them. */
   --line: #3a3639;
+  --seam: var(--bg);
+  --edge: transparent;
   --text: #ece8e6;
   --muted: #9b9296;
   --accent: #7c5cff;
@@ -75,6 +82,9 @@
 :root[data-theme="light"],
 [data-theme="light"] {
   color-scheme: light;
+  /* said again here so a part set to light inside a dark window takes the light frame's shade */
+  --seam: var(--bg);
+  --edge: transparent;
   --bg: #ececee;
   --panel: #ffffff;
   --panel-2: #f3f3f5;
@@ -168,8 +178,7 @@ button {
   align-items: center;
   gap: 12px;
   padding: 0 14px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  background: var(--bg);
 }
 .top-side {
   display: flex;
@@ -223,7 +232,7 @@ button {
 .pill {
   padding: 5px 11px;
   border-radius: 999px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   cursor: pointer;
 }
@@ -248,7 +257,7 @@ button {
   cursor: default;
 }
 .mode-switch.pill:hover {
-  border-color: var(--line);
+  border-color: var(--edge);
 }
 .mode-switch button {
   padding: 3px 12px;
@@ -301,7 +310,7 @@ button {
   gap: 8px;
   width: 100%;
   padding: 8px 10px 8px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
   color: var(--text);
@@ -436,11 +445,11 @@ button {
 }
 .left {
   grid-area: left;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .right {
   grid-area: right;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
 }
 .side-body {
   flex: 1;
@@ -455,7 +464,6 @@ button {
 .panel-title {
   padding: 12px 14px;
   font-weight: 600;
-  border-bottom: 1px solid var(--line);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -464,7 +472,6 @@ button {
   display: flex;
   justify-content: center;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
 }
 .panel-switch.pill {
   display: flex;
@@ -474,7 +481,7 @@ button {
   cursor: default;
 }
 .panel-switch.pill:hover {
-  border-color: var(--line);
+  border-color: var(--edge);
 }
 .panel-switch button {
   padding: 2px 10px;
@@ -619,7 +626,6 @@ button {
 /* properties */
 .sec {
   padding: 12px 14px;
-  border-bottom: 1px solid var(--line);
 }
 .sec h4 {
   margin: 0 0 8px;
@@ -663,7 +669,7 @@ button {
   gap: 6px;
   padding: 5px 8px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
 }
 .f:focus-within {
@@ -703,7 +709,7 @@ button {
   width: 20px;
   height: 20px;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   background: repeating-conic-gradient(#8a8a90 0% 25%, #d9d9de 0% 50%) 0 0 / 8px 8px;
   overflow: hidden;
@@ -902,7 +908,7 @@ body.eyedropping * {
   padding: 8px 6px;
   overflow-y: auto;
   background: var(--panel);
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .tool-gap {
   flex: none;
@@ -970,8 +976,7 @@ body.eyedropping * {
   align-items: center;
   gap: 12px;
   padding: 0 16px;
-  background: var(--panel);
-  border-top: 1px solid var(--line);
+  background: var(--bg);
 }
 .lane-names {
   display: flex;
@@ -1068,7 +1073,7 @@ body.eyedropping * {
 .mini {
   padding: 4px 10px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   cursor: pointer;
 }
@@ -1225,7 +1230,6 @@ body.eyedropping * {
   padding: 4px 0 0 4px;
   /* a shade darker than the panel, so the picked tab, in the panel's own colour, runs into it */
   background: color-mix(in srgb, var(--panel) 35%, var(--bg));
-  border-bottom: 1px solid var(--line);
 }
 /* every tab the same width, icon over name, lined up on the left; they give way only on a narrow panel */
 .tab {
@@ -1365,7 +1369,7 @@ body.eyedropping * {
   width: 100%;
   padding: 6px 8px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
@@ -1454,7 +1458,6 @@ body.eyedropping * {
   gap: 8px;
   padding: 10px 12px;
   cursor: pointer;
-  border-bottom: 1px solid var(--line);
 }
 .chat.min .chead {
   border-bottom: 0;
@@ -1475,9 +1478,10 @@ body.eyedropping * {
 }
 .mode {
   display: flex;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
   overflow: hidden;
+  background: var(--panel-2);
 }
 .mode span {
   padding: 3px 8px;
@@ -1590,9 +1594,10 @@ body.eyedropping * {
 .chip {
   padding: 4px 9px;
   border-radius: 999px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   color: var(--muted);
   cursor: pointer;
+  background: var(--panel-2);
 }
 .chip:hover {
   color: var(--text);
@@ -1602,7 +1607,6 @@ body.eyedropping * {
   display: flex;
   gap: 6px;
   padding: 10px 12px;
-  border-top: 1px solid var(--line);
 }
 .cfoot textarea {
   flex: 1;
@@ -1636,7 +1640,6 @@ body.eyedropping * {
   align-items: center;
   gap: 6px;
   padding: 8px 12px 0;
-  border-top: 1px solid var(--line);
 }
 .waiting + .cfoot {
   border-top: 0;
@@ -1995,7 +1998,7 @@ body.eyedropping * {
   flex: 1;
   padding: 4px 6px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
@@ -2012,7 +2015,7 @@ body.eyedropping * {
 .connect {
   margin: 0 0 10px;
   padding: 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel-2);
   font-size: 11px;
@@ -2045,9 +2048,10 @@ body.eyedropping * {
 .seg2 {
   display: flex;
   margin-bottom: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   overflow: hidden;
+  background: var(--panel-2);
 }
 .seg2 span {
   flex: 1;
@@ -2729,7 +2733,7 @@ option {
   box-sizing: border-box;
   padding: 6px 8px;
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   color: var(--text);
   font: inherit;
@@ -2840,7 +2844,7 @@ option {
   box-sizing: border-box;
   padding: 4px 8px;
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   color: var(--text);
   font: inherit;
@@ -2868,7 +2872,7 @@ option {
   box-sizing: border-box;
   padding: 5px 8px;
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   color: var(--text);
   font: inherit;
@@ -2915,7 +2919,7 @@ option {
   flex-direction: column;
   gap: 8px;
   padding: 22px 18px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
   background: var(--panel);
 }
 .home-title {
@@ -2951,7 +2955,7 @@ option {
   max-width: 420px;
   padding: 9px 14px;
   border-radius: 999px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel);
   color: var(--text);
   font: inherit;
@@ -2965,7 +2969,7 @@ option {
 .home-sort {
   padding: 8px 10px;
   border-radius: 999px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel);
   color: var(--text);
   font: inherit;
@@ -2984,7 +2988,7 @@ option {
 }
 .pcard {
   position: relative;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
   overflow: hidden;
@@ -3082,12 +3086,12 @@ option {
 .app.swapped .left {
   margin: 0;
   border-right: none;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
 }
 .app.swapped .right {
   margin: 0;
   border-left: none;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .grip {
   position: absolute;
@@ -3283,7 +3287,7 @@ option {
   padding: 0 16px;
   height: 48px;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--seam);
   flex-shrink: 0;
 }
 
@@ -3303,7 +3307,7 @@ option {
 .vc-select {
   padding: 5px 10px;
   border-radius: 999px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
@@ -3346,7 +3350,6 @@ option {
   gap: 4px;
   padding: 8px 16px;
   background: var(--error-soft);
-  border-bottom: 1px solid var(--line);
 }
 
 .vc-problem {
@@ -3364,7 +3367,7 @@ option {
 
 .vc-left {
   background: var(--panel);
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3373,7 +3376,6 @@ option {
 .vc-left-title {
   padding: 12px 14px;
   font-weight: 600;
-  border-bottom: 1px solid var(--line);
   color: var(--muted);
 }
 
@@ -3478,7 +3480,7 @@ option {
   max-width: 560px;
   padding: 14px 18px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
 }
 
@@ -3526,7 +3528,7 @@ option {
 .time {
   grid-area: time;
   background: var(--panel);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--seam);
   font-size: 12px;
   min-width: 0;
 }
@@ -3544,7 +3546,6 @@ option {
   align-items: center;
   gap: 12px;
   padding: 6px 16px;
-  border-bottom: 1px solid var(--line);
 }
 .time-look.pill {
   display: flex;
@@ -3554,7 +3555,7 @@ option {
   cursor: default;
 }
 .time-look.pill:hover {
-  border-color: var(--line);
+  border-color: var(--edge);
 }
 .time-look button {
   padding: 3px 12px;
@@ -3605,8 +3606,9 @@ option {
   height: 24px;
   padding: 0;
   margin-right: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
+  background: var(--panel-2);
 }
 .time-magnet.on {
   background: var(--accent);
@@ -3626,7 +3628,7 @@ option {
 .time-bar select {
   background: var(--panel-2);
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   padding: 3px 6px;
   font: inherit;
@@ -4054,7 +4056,7 @@ option {
   padding: 0 16px;
   height: 48px;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--seam);
   flex-shrink: 0;
 }
 
@@ -4071,7 +4073,7 @@ option {
 
 .settings-left {
   width: 200px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
   background: var(--panel);
   padding: 12px;
   display: flex;
@@ -4086,7 +4088,7 @@ option {
   padding: 8px 12px;
   margin-bottom: 8px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
@@ -4155,7 +4157,6 @@ option {
 .settings-meta {
   margin-bottom: 20px;
   padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
 }
 
 .settings-subtitle {
@@ -4195,7 +4196,7 @@ option {
   padding: 8px 12px;
   border-radius: var(--r-sm);
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
 }
 
 .settings-tool-name {
@@ -4239,8 +4240,7 @@ option {
   gap: 12px;
   padding: 0 16px;
   height: 48px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  background: var(--bg);
   flex-shrink: 0;
 }
 
@@ -4395,7 +4395,7 @@ option {
   height: 36px;
   border-radius: var(--r-sm);
   background: var(--panel-2);
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--edge);
   display: grid;
   place-items: center;
   color: var(--muted);
@@ -4462,7 +4462,7 @@ option {
 
 .recent-card {
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   overflow: hidden;
   cursor: pointer;
@@ -4571,7 +4571,7 @@ option {
   flex-direction: column;
   gap: 12px;
   padding: 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--bg);
 }
@@ -4590,7 +4590,7 @@ option {
   gap: 4px;
   flex: 1;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
   color: var(--muted);
@@ -4639,7 +4639,7 @@ option {
 .own-medium {
   display: flex;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
 }
@@ -4712,7 +4712,7 @@ option {
   flex-direction: column;
   gap: 22px;
   padding: 20px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 16px;
   background: var(--panel);
 }
@@ -4747,7 +4747,7 @@ option {
 }
 .ask-idea {
   padding: 7px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
   background: var(--panel-2);
   color: var(--text);
@@ -4762,7 +4762,7 @@ option {
   position: relative;
   display: flex;
   margin-top: auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 14px;
   background: var(--bg);
 }
@@ -5218,7 +5218,7 @@ option {
 }
 .agent-chip.outside {
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   opacity: 0.6;
   color: var(--muted);
 }
@@ -5768,7 +5768,6 @@ option {
   max-height: none;
   overflow-y: auto;
   border: 0;
-  border-top: 1px solid var(--line);
   border-radius: 0 0 var(--r-md) var(--r-md);
   box-shadow: none;
   padding: 14px 16px 18px;
@@ -6804,7 +6803,7 @@ button.agent-perm {
   background: var(--panel-alt);
   border-radius: var(--r-sm);
   padding: 6px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
 }
 .effect-card.is-off {
   opacity: 0.6;
@@ -6907,7 +6906,7 @@ button.agent-perm {
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
   min-height: 0;
 }
 .chathome-head {
@@ -6919,7 +6918,7 @@ button.agent-perm {
   width: 100%;
   box-sizing: border-box;
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   color: var(--text);
   padding: 7px 10px;
@@ -7190,7 +7189,7 @@ input.chathome-name.rename {
   align-items: center;
   gap: 4px;
   padding: 10px 0;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .rail-gap {
   flex: 1;
@@ -7448,7 +7447,6 @@ input.chathome-name.rename {
   justify-content: flex-end;
   gap: 6px;
   padding: 8px 4px 2px;
-  border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--muted);
 }
@@ -7960,7 +7958,7 @@ input.chathome-name.rename {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
   background: var(--panel-2);
   color: var(--muted);
@@ -8075,12 +8073,11 @@ input.chathome-name.rename {
 .chat-find {
   position: relative;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
 }
 .chat-find input {
   width: 100%;
   padding: 6px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   background: var(--panel-2);
   color: var(--text);
@@ -8248,7 +8245,6 @@ input.chathome-name.rename {
   align-items: center;
   max-width: 460px;
   padding: 5px 0;
-  border-bottom: 1px solid var(--line);
   font-size: 13px;
 }
 .shortcut-row kbd {
@@ -8647,7 +8643,7 @@ input.chathome-name.rename {
   right: 0;
   height: 72px;
   background: var(--panel);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--seam);
   display: flex;
   align-items: center;
   padding: 0 16px;
@@ -8689,7 +8685,7 @@ input.chathome-name.rename {
   align-items: center;
   gap: 8px;
   padding-left: 12px;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
 }
 
 .page-thumbnail-item {
@@ -8710,7 +8706,7 @@ input.chathome-name.rename {
   width: 48px;
   height: 48px;
   border-radius: var(--r-sm);
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--edge);
   background: var(--panel-2);
   overflow: hidden;
   position: relative;
@@ -8768,7 +8764,7 @@ input.chathome-name.rename {
   height: 48px;
   padding: 0 12px;
   border-radius: var(--r-sm);
-  border: 1.5px solid var(--line);
+  border: 1.5px solid var(--edge);
   background: var(--panel-2);
   color: var(--muted);
   display: inline-flex;
@@ -8803,7 +8799,6 @@ input.chathome-name.rename {
 /* boards: separate canvases in one file, listed above the layers */
 .boards {
   padding: 4px 6px 6px;
-  border-bottom: 1px solid var(--line);
 }
 .boards-head {
   display: flex;
@@ -9010,7 +9005,7 @@ input.chathome-name.rename {
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
   min-height: 0;
   min-width: 0;
 }
@@ -9039,7 +9034,7 @@ input.chathome-name.rename {
   background: var(--panel-2);
   color: var(--muted);
   margin-bottom: 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
 }
 .kitchen-folded-label {
   writing-mode: vertical-rl;
@@ -9113,7 +9108,7 @@ input.chathome-name.rename {
   background: var(--accent);
 }
 .kitchen-files {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--seam);
   padding-top: 8px;
 }
 .kitchen-middle {
@@ -9121,7 +9116,7 @@ input.chathome-name.rename {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .kitchen-section-label {
   font-size: 11px;
@@ -9138,7 +9133,7 @@ input.chathome-name.rename {
   gap: 8px;
   padding: 10px 16px;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--seam);
   flex-shrink: 0;
 }
 .kitchen-bar-body {
@@ -9267,7 +9262,7 @@ input.chathome-name.rename {
   min-height: 64px;
   border-radius: var(--r-md);
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   box-shadow: 0 1px 3px var(--shadow);
   cursor: grab;
   user-select: none;
@@ -9366,7 +9361,7 @@ input.chathome-name.rename {
   flex-shrink: 0;
   background: var(--panel-2);
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
 }
 .kitchen-card-tile svg {
   width: 16px;
@@ -9455,7 +9450,7 @@ input.chathome-name.rename {
   height: 22px;
   border-radius: 50%;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   color: var(--muted);
   display: flex;
   align-items: center;
@@ -9568,7 +9563,7 @@ input.chathome-name.rename {
   padding: 12px 14px;
   border-radius: var(--r-md);
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   cursor: pointer;
   text-align: left;
   transition: all 0.12s;
@@ -9585,7 +9580,7 @@ input.chathome-name.rename {
   align-items: center;
   justify-content: center;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   color: var(--text);
   flex-shrink: 0;
 }
@@ -9619,7 +9614,7 @@ input.chathome-name.rename {
   font-weight: 600;
   color: var(--text);
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   padding: 0 10px;
 }
@@ -9649,7 +9644,7 @@ input.chathome-name.rename {
   line-height: 1.5;
   color: var(--text);
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   padding: 10px 12px;
 }
@@ -9692,7 +9687,7 @@ input.chathome-name.rename {
   line-height: 1.45;
   color: var(--text);
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   padding: 8px 10px;
 }
@@ -9727,7 +9722,7 @@ input.chathome-name.rename {
   justify-content: space-between;
   padding: 10px 14px;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--seam);
   flex-shrink: 0;
   gap: 12px;
 }
@@ -9772,12 +9767,12 @@ input.chathome-name.rename {
   font-weight: 500;
   padding: 5px 12px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   box-shadow: 0 1px 4px var(--shadow);
 }
 .kitchen-canvas-tools .pill:hover {
   background: var(--panel-2);
-  border-color: var(--line);
+  border-color: var(--edge);
 }
 .kitchen-canvas-tools .pill.on {
   background: var(--accent);
@@ -9790,14 +9785,13 @@ input.chathome-name.rename {
   display: flex;
   flex-direction: column;
   background: var(--panel);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--seam);
 }
 .kitchen-chat-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
   background: var(--panel);
   flex-shrink: 0;
 }
@@ -9827,7 +9821,7 @@ input.chathome-name.rename {
   grid-area: projects;
   width: 276px;
   background: var(--bg);
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .projects-side.folded {
   width: 44px;
@@ -9846,7 +9840,7 @@ input.chathome-name.rename {
   gap: 6px;
   margin: 6px 0;
   padding: 6px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--seam);
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -9858,7 +9852,7 @@ input.chathome-name.rename {
   height: 30px;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   background: var(--panel-2);
   color: var(--muted);
@@ -10016,7 +10010,7 @@ input.chathome-name.rename {
   min-width: 0;
   padding: 0 10px;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--seam);
 }
 .studio-bar .toolbar.row {
   justify-content: flex-start;
@@ -10082,7 +10076,7 @@ input.chathome-name.rename {
   min-width: 0;
   min-height: 0;
   background: var(--panel);
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .studio-chat > .chat.docked {
   flex: 1 1 0;
@@ -10097,7 +10091,6 @@ input.chathome-name.rename {
   padding: 0;
   margin: 0;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
 }
 /* the right panel's two views as round icon buttons in a round pill; the picked one a lighter grey, never purple */
 .panel-views {
@@ -10106,7 +10099,7 @@ input.chathome-name.rename {
   gap: 4px;
   margin: 0 10px 0 auto;
   padding: 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 35%, var(--bg));
 }
@@ -10153,7 +10146,7 @@ input.chathome-name.rename {
 }
 .kitchen > .kitchen-middle {
   border-right: 0;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
 }
 .kitchen > .kitchen-middle .kitchen-steps-scroll {
   width: 230px;
@@ -10167,7 +10160,7 @@ input.chathome-name.rename {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
   background: var(--panel);
 }
 .kitchen-canvas-stage {
@@ -10266,7 +10259,7 @@ input.chathome-name.rename {
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
   background: var(--panel);
   box-shadow: 0 6px 20px var(--shadow);
@@ -10366,7 +10359,7 @@ input.chathome-name.rename {
   align-items: center;
   gap: 16px;
   padding: 14px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
 }
@@ -10408,7 +10401,7 @@ input.chathome-name.rename {
   width: 100%;
   padding: 10px 16px;
   border-radius: 999px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel);
   color: var(--text);
   font: inherit;
@@ -10426,7 +10419,7 @@ input.chathome-name.rename {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 24px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--seam);
 }
 .store-toolbar-left {
   display: flex;
@@ -10486,7 +10479,7 @@ input.chathome-name.rename {
   gap: 8px;
   margin-bottom: 16px;
   padding: 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
 }
@@ -10495,7 +10488,7 @@ input.chathome-name.rename {
   width: 100%;
   padding: 7px 10px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
@@ -10675,7 +10668,7 @@ input.chathome-name.rename {
   width: 100%;
   padding: 8px 12px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
@@ -10691,7 +10684,7 @@ input.chathome-name.rename {
   width: 100%;
   padding: 10px 12px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
@@ -10710,7 +10703,7 @@ input.chathome-name.rename {
 .store-rules-box {
   padding: 12px 14px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
@@ -10734,7 +10727,6 @@ input.chathome-name.rename {
 .store-bring-quieter {
   margin-top: 8px;
   padding-top: 16px;
-  border-top: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -10766,7 +10758,7 @@ input.chathome-name.rename {
   justify-content: space-between;
   gap: 16px;
   padding: 18px 20px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
 }
@@ -10821,7 +10813,7 @@ input.chathome-name.rename {
   flex-direction: column;
   gap: 6px;
   padding: 14px 18px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
 }
@@ -10926,7 +10918,7 @@ button.ctx-item.store-make-option:hover {
   gap: 2px;
   padding: 8px 10px;
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11.5px;
@@ -10963,7 +10955,7 @@ button.ctx-item.store-make-option:hover {
   margin: 10px 0 0;
   padding: 10px 12px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -11004,7 +10996,7 @@ button.ctx-item.store-make-option:hover {
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--seam);
   background: var(--panel);
 }
 .review-play {
@@ -11177,7 +11169,7 @@ button.ctx-item.store-make-option:hover {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
   background: var(--panel);
 }
 .kitchen-comments-head {
@@ -11185,7 +11177,6 @@ button.ctx-item.store-make-option:hover {
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
 }
 .kitchen-comments-list {
   flex: 1;
@@ -11254,7 +11245,7 @@ button.ctx-item.store-make-option:hover {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
   background: var(--panel);
 }
 .kitchen-side > .kitchen-middle {
@@ -11271,7 +11262,7 @@ button.ctx-item.store-make-option:hover {
 }
 .kitchen-side > .kitchen-chat.under-recipe {
   flex: none;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--seam);
   box-shadow: 0 -6px 16px var(--shadow);
 }
 .kitchen-chat .chat.docked .chead {
@@ -11432,7 +11423,7 @@ button.ctx-item.store-make-option:hover {
   font-size: 12px;
   color: var(--text);
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   cursor: pointer;
 }
@@ -11447,7 +11438,7 @@ button.ctx-item.store-make-option:hover {
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
   background: var(--panel);
   box-shadow: 0 6px 20px var(--shadow);
@@ -11502,7 +11493,7 @@ button.ctx-item.store-make-option:hover {
   justify-content: center;
   gap: 2px;
   padding: 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
   background: var(--panel);
   box-shadow: 0 6px 20px var(--shadow);
@@ -11812,7 +11803,7 @@ button.ctx-item.store-make-option:hover {
   min-height: 0;
   min-width: 0;
   background: var(--panel);
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
 }
 .right-stack > .right {
   flex: 1 1 0;
@@ -11821,7 +11812,7 @@ button.ctx-item.store-make-option:hover {
 }
 .app.swapped .right-stack {
   border-left: none;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .panel-chat {
   position: relative;
@@ -11830,7 +11821,7 @@ button.ctx-item.store-make-option:hover {
   flex-direction: column;
   min-height: 0;
   max-height: calc(100% - 120px);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--seam);
 }
 .panel-chat > .chat.docked {
   flex: 1 1 0;
@@ -11872,7 +11863,7 @@ button.ctx-item.store-make-option:hover {
 .page-close.ringed {
   width: 34px;
   height: 34px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel);
   color: var(--text);
 }
@@ -11919,9 +11910,8 @@ button.ctx-item.store-make-option:hover {
   display: flex;
   align-items: stretch;
   padding-left: 6px;
-  /* the same shade as the rest of the app, with a faint line under it, as Photoshop does */
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  /* part of the frame (#448): the frame shade, and no line between it and the top bar */
+  background: var(--bg);
   color: var(--muted);
   font-size: 12px;
   user-select: none;
@@ -12118,7 +12108,7 @@ button.ctx-item.store-make-option:hover {
 }
 .sizes-tray {
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 16px;
   padding: 14px 18px 18px;
   display: flex;
@@ -12135,7 +12125,7 @@ button.ctx-item.store-make-option:hover {
   width: 150px;
   box-sizing: border-box;
   padding: 14px 14px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 12px;
   background: var(--panel);
   cursor: pointer;
@@ -12301,10 +12291,11 @@ button.ctx-item.store-make-option:hover {
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   color: var(--muted);
   min-width: 0;
+  background: var(--panel-2);
 }
 .clips-find input {
   flex: 1;
@@ -12509,8 +12500,7 @@ button.ctx-item.store-make-option:hover {
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  border-top: 1px solid var(--line);
-  border-bottom: 3px solid var(--line);
+  
   background: var(--panel);
 }
 .media-views {
@@ -12618,9 +12608,9 @@ button.ctx-item.store-make-option:hover {
   gap: 5px;
   height: 24px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: transparent;
+  background: var(--panel-2);
   color: var(--muted);
   font-size: 12px;
   cursor: pointer;
@@ -12761,7 +12751,6 @@ button.ctx-item.store-make-option:hover {
 .panel-kind-row {
   display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--line);
 }
 /* the right panel's name, after the arrow that puts it away */
 .panel-name {
@@ -12784,11 +12773,11 @@ button.ctx-item.store-make-option:hover {
 }
 .panel-strip.strip-l {
   grid-area: left;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--seam);
 }
 .panel-strip.strip-r {
   grid-area: right;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--seam);
 }
 .app.swapped .panel-strip.strip-l {
   grid-area: right;
@@ -12877,7 +12866,6 @@ button.ctx-item.store-make-option:hover {
   align-items: center;
   gap: 2px;
   padding: 3px 12px;
-  border-top: 1px solid var(--line);
   overflow-x: clip;
   min-width: 0;
 }
@@ -12963,7 +12951,7 @@ button.ctx-item.store-make-option:hover {
 .act-chip {
   flex: 1;
   padding: 5px 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
   background: var(--panel-2);
   color: var(--text);
@@ -13187,7 +13175,7 @@ button.ctx-item.store-make-option:hover {
   gap: 2px;
   padding: 8px 12px;
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
 }
 .voice-pick-name {
@@ -13439,9 +13427,9 @@ button.ctx-item.store-make-option:hover {
 }
 .assets-chip {
   padding: 4px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: none;
+  background: var(--panel-2);
   color: var(--muted);
   font: inherit;
   font-size: 12px;
@@ -14039,9 +14027,9 @@ button.ctx-item.store-make-option:hover {
   display: flex;
   align-items: center;
   padding: 4px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-sm);
-  background: transparent;
+  background: var(--panel-2);
   font-size: 12px;
   cursor: pointer;
 }
@@ -14245,7 +14233,7 @@ button.ctx-item.store-make-option:hover {
   transform: translateY(-50%) scale(0.85);
   background: var(--panel);
   color: var(--text);
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   opacity: 0;
   transition: opacity 0.12s ease, transform 0.12s ease;
 }
@@ -14534,7 +14522,7 @@ button.ctx-item.store-make-option:hover {
   width: 52px;
   padding: 5px 6px;
   border-radius: 6px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font-size: 12px;
@@ -14635,7 +14623,7 @@ button.ctx-item.store-make-option:hover {
   width: 100%;
   padding: 7px 10px;
   border-radius: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   background: var(--panel-2);
   color: var(--text);
   font-size: 13px;
@@ -14878,7 +14866,7 @@ button.ctx-item.store-make-option:hover {
   justify-content: space-between;
   gap: 10px;
   padding: 8px 8px 8px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
   color: var(--text);
@@ -14902,7 +14890,7 @@ button.ctx-item.store-make-option:hover {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%239b9296' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 11px center;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background-color: var(--panel);
   color: var(--text);
@@ -14963,7 +14951,7 @@ button.ctx-item.store-make-option:hover {
 .export-x {
   flex: none;
   width: 38px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
   color: var(--muted);
@@ -14980,7 +14968,7 @@ button.ctx-item.store-make-option:hover {
   flex-direction: column;
   gap: 10px;
   padding: 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
 }
@@ -15183,7 +15171,7 @@ button.ctx-item.store-make-option:hover {
   flex: 1.2;
   min-width: 0;
   padding: 9px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--edge);
   border-radius: var(--r-md);
   background: var(--panel);
   color: var(--text);

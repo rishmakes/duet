@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+// @ts-expect-error type error without @types/node package (as in vite.config.ts); vitest empties CSS imports, so read the file
+import { readFileSync } from "node:fs";
+
+// #448: parts of Duet are told apart by shade and space, not outlines. These checks keep it that way.
+const css: string = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+
+/** Every rule whose selector is exactly `selector`, as its body text. */
+function rulesFor(selector: string): string[] {
+  const out: string[] = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (m[1].trim().split("\n").pop()!.trim() === selector) out.push(m[2]);
+  }
+  return out;
+}
+
+/** The custom properties set in the first rule whose selector starts with `start`. */
+function tokens(start: string): Record<string, string> {
+  const m = css.match(new RegExp(`${start.replace(/[[\]().:"=]/g, "\\$&")}[^{]*\\{([^}]*)\\}`));
+  const out: Record<string, string> = {};
+  for (const t of m?.[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g) ?? []) out[t[1]] = t[2].trim();
+  return out;
+}
+
+describe("fewer lines (#448)", () => {
+  it("reads the style sheet", () => {
+    expect(css.length).toBeGreaterThan(10000);
+  });
+
+  it("both looks set the seam and the edge", () => {
+    for (const look of [":root {", ':root[data-theme="light"]']) {
+      const t = tokens(look);
+      expect(t["--seam"], look).toBe("var(--bg)");
+      expect(t["--edge"], look).toBe("transparent");
+    }
+  });
+
+  // the main regions of the window: none of them draws a full-strength line
+  const regions = [".top", ".hist", ".home-bar", ".left", ".right", ".right-stack", ".toolbar", ".time", ".studio-bar", ".projects-side", ".win-titlebar"];
+  it.each(regions)("%s is set apart by shade, not a line", (sel) => {
+    const bodies = rulesFor(sel);
+    expect(bodies.length, sel).toBeGreaterThan(0);
+    for (const b of bodies) expect(b, sel).not.toMatch(/border[\w-]*\s*:[^;]*var\(--line\)/);
+  });
+
+  // section dividers inside panels: space and headings do the job
+  const sections = [".sec", ".panel-title", ".panel-switch-wrap", ".boards", ".time-bar", ".time-actions", ".panel-kind", ".chead", ".tabs"];
+  it.each(sections)("%s has no divider line", (sel) => {
+    for (const b of rulesFor(sel)) expect(b, sel).not.toMatch(/border-(top|bottom)\s*:[^;]*var\(--line\)/);
+  });
+
+  // controls carry their own fill, so their outline stays out of sight
+  const controls = [".f", ".mini", ".pill", ".chip", ".seg2", ".mode"];
+  it.each(controls)("%s is filled, with no visible outline", (sel) => {
+    const b = rulesFor(sel).join("\n");
+    expect(b, sel).toMatch(/background:\s*var\(--panel-2\)/);
+    expect(b, sel).not.toMatch(/border\s*:[^;]*var\(--line\)/);
+  });
+});
