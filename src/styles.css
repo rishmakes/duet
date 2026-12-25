@@ -6096,6 +6096,28 @@ button.agent-perm {
   color: var(--muted);
   font-size: 11px;
 }
+/* each kind of change shows its numbers at the playhead, to type or drag (#503) */
+.time-vals {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 6px;
+}
+.time-vals .f {
+  gap: 3px;
+  padding: 1px 5px;
+  background: var(--panel);
+  font-size: 11px;
+}
+.time-vals .f input {
+  width: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.time-vals .num-label {
+  color: var(--muted);
+  cursor: ew-resize;
+}
 .time-kindspan {
   position: absolute;
   top: 50%;

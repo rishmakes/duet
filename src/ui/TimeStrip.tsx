@@ -4,7 +4,7 @@ import { KEY_GROUPS, fileTimeAt, frameTimeAt, sceneOf, spanOf } from "../documen
 import { trimPoints } from "../document/words";
 import { MOVING, playsFile } from "../document/types";
 import type { Doc, El, Marker, Moving, Track } from "../document/types";
-import { currentDoc, dispatch, dragBase, dragCancel, dragCommit, dragPreview, dragPreviewDoc, getState, select, setFollowsFootage, useStore } from "../state/store";
+import { currentDoc, workDoc, dispatch, dragBase, dragCancel, dragCommit, dragPreview, dragPreviewDoc, getState, select, setFollowsFootage, useStore } from "../state/store";
 import { clipLength } from "../video/clips";
 import { cutNow } from "../video/edit";
 import { peaksOf } from "../video/faces";
@@ -13,6 +13,9 @@ import type { SilenceChoice } from "../video/silence";
 import { openScene, pause, seek, shuttle, togglePlay } from "../video/play";
 import { copyKeys, keyClipToText, nextKeyTime, pasteKeys, textToKeyClip } from "./keyClip";
 import Icon from "./Icons";
+import { NumField, fieldValue, setField } from "./NumField";
+import type { FieldProp } from "./NumField";
+import { canTurn } from "../document/geometry";
 import ClipFace from "./ClipFace";
 import VolumeLine from "./VolumeLine";
 import { fromLevel, levelText, soundChanged, toLevel } from "../document/sound";
@@ -50,6 +53,9 @@ import { isMissing, movedVersion, subscribeMoved } from "../project/movedFiles";
 export const headX = (names: number, t: number, pps: number) => Math.round(names + 1 + t * pps);
 /** Snapping is off when the magnet beside the zoom is off. S stays the slice at the playhead. */
 const snapOff = () => !getLayout().snapping;
+
+/** The short name beside each number in the timeline. */
+const FIELD_LABELS: Record<FieldProp, string> = { x: "X", y: "Y", width: "W", height: "H", opacity: "%", rotation: "°" };
 
 export const HEAD_WINDOW = "inset(0 0 0 calc(var(--sl, 0px) + var(--names, 150px)))";
 
@@ -107,9 +113,12 @@ export default function TimeStrip() {
   const trackH = useLayout((d) => d.trackH ?? DEFAULT_TRACK_H);
   const rowHs = useLayout((d) => d.rowH ?? NO_HEIGHTS);
   // the names beside the rows can be pulled wider, to read long file names
-  const NAMES = useLayout((d) => d.namesW ?? 150);
+  // in Motion they are never narrower than each kind of change's numbers need (#503)
+  const NAMES = useLayout((d) => (look === "cut" ? d.namesW ?? 150 : Math.max(d.namesW ?? 150, 270)));
   const [growing, setGrowing] = useState<number | null>(null);
   const doc = useStore((s) => currentDoc(s));
+  // the design as it is at the playhead, for the numbers beside each kind of change
+  const posed = useStore((s) => workDoc(s));
   const selection = useStore((s) => s.selection);
   // comments still open on this board, numbered as on their pins; the ones made at a moment of a video stand on its timeline
   const liveComments = (doc.comments ?? []).filter((c) => pinnedOn(c, openBoard(doc)) && !c.resolved).map((c, i) => ({ c, n: i + 1 }));
@@ -1608,8 +1617,10 @@ export default function TimeStrip() {
   };
 
   /** One row for each kind of change a thing has marks for: where its marks are, and nothing else. */
-  const renderKindRows = (el: El) =>
-    KEY_GROUPS.map((g) => {
+  const renderKindRows = (el: El) => {
+    // its numbers where the playhead is, to read and change without the right panel (#503)
+    const seen = posed.elements[el.id] ?? el;
+    return KEY_GROUPS.map((g) => {
       const times = [...new Set(g.props.flatMap((p) => (el.keys[p] ?? []).map((k) => k.t)))].sort((a, b) => a - b);
       const first = times[0] ?? 0;
       const last = times[times.length - 1] ?? 0;
@@ -1632,7 +1643,22 @@ export default function TimeStrip() {
                 <path d="M6 1 11 6 6 11 1 6Z" fill={here ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
               </svg>
             </button>
-            {g.name}
+            <span className="time-name-text">{g.name}</span>
+            <span className="time-vals" data-name={`vals-${g.name}`}>
+              {(g.props as FieldProp[])
+                .filter((p) => p !== "rotation" || canTurn(doc, el.id))
+                .map((p) => (
+                  <NumField
+                    key={p}
+                    label={FIELD_LABELS[p]}
+                    value={fieldValue(seen, p)}
+                    min={p === "width" || p === "height" ? 1 : p === "opacity" ? 0 : undefined}
+                    max={p === "opacity" ? 100 : undefined}
+                    onCommit={(n) => setField([el.id], seen, p, n)}
+                    onDrag={(n) => setField([el.id], seen, p, n, true)}
+                  />
+                ))}
+            </span>
           </span>
           <div className="time-lane" style={{ width: laneWidth }} onPointerDown={sweep}>
             <div className="time-kindspan" style={{ left: first * pps, width: Math.max(0, (last - first) * pps) }} />
@@ -1666,6 +1692,7 @@ export default function TimeStrip() {
         </div>
       );
     });
+  };
 
   return (
     <section className={`time ${look === "cut" ? "cut" : ""} ${stretchTool ? "stretching" : ""} ${bladeTool ? "blading" : ""}`} style={{ "--names": `${NAMES}px` } as React.CSSProperties} data-name="time-strip" onContextMenu={(e) => { e.preventDefault(); setMenu(null); }}>

@@ -38,244 +38,9 @@ import TransitionSection from "./TransitionSection";
 import { usePickedCut } from "./pickedCut";
 import CaptionCustomize from "./CaptionCustomize";
 import SidePanel from "./SidePanel";
-
-function NumField({
-  label,
-  value,
-  onCommit,
-  onDrag,
-  min,
-  max,
-  mark,
-  diamond = true,
-}: {
-  label: string;
-  value: number | "";
-  onCommit: (n: number) => void;
-  onDrag?: (n: number) => void;
-  min?: number;
-  max?: number;
-  /** In Motion, a property that can change over time shows its keyframe diamond and its colour. */
-  mark?: KeyMark;
-  /** False when the diamond sits on the row instead, shared with the field beside it. Option click on the label still keys this one alone. */
-  diamond?: boolean;
-}) {
-  const [text, setText] = useState(String(value));
-  const [dragging, setDragging] = useState<"x" | "y" | null>(null);
-  const dragRef = useRef<{
-    pointerId: number;
-    axis: "x" | "y";
-    startX: number;
-    startY: number;
-    startVal: number;
-    hasDragged: boolean;
-    currentVal: number;
-    target: HTMLElement;
-  } | null>(null);
-
-  useEffect(() => {
-    if (!dragRef.current?.hasDragged) setText(String(value));
-  }, [value]);
-
-  const commit = () => {
-    if (dragRef.current?.hasDragged) return;
-    const n = parseFloat(text);
-    if (Number.isFinite(n)) {
-      let clamped = n;
-      if (min !== undefined) clamped = Math.max(min, clamped);
-      if (max !== undefined) clamped = Math.min(max, clamped);
-      if (clamped !== value) onCommit(clamped);
-      setText(String(clamped));
-    } else {
-      setText(String(value));
-    }
-  };
-
-  const startDrag = (e: React.PointerEvent<HTMLElement>, axis: "x" | "y") => {
-    if (e.button !== 0) return;
-    if (axis === "x" && e.altKey && mark && !diamond) {
-      e.preventDefault();
-      mark.toggle();
-      return;
-    }
-    if (axis === "x") {
-      e.preventDefault();
-    }
-    const target = e.currentTarget;
-    target.setPointerCapture(e.pointerId);
-
-    const parsed = parseFloat(text);
-    const startVal = typeof value === "number" ? value : Number.isFinite(parsed) ? parsed : 0;
-
-    dragRef.current = {
-      pointerId: e.pointerId,
-      axis,
-      startX: e.clientX,
-      startY: e.clientY,
-      startVal,
-      hasDragged: false,
-      currentVal: startVal,
-      target,
-    };
-  };
-
-  const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const d = dragRef.current;
-    if (!d || d.pointerId !== e.pointerId) return;
-
-    const dx = e.clientX - d.startX;
-    const dy = d.startY - e.clientY;
-    const dist = d.axis === "x" ? Math.abs(dx) : Math.abs(e.clientY - d.startY);
-
-    if (!d.hasDragged) {
-      if (dist < 3) return;
-      d.hasDragged = true;
-      setDragging(d.axis);
-      if (d.axis === "y") {
-        d.target.style.cursor = "ns-resize";
-        window.getSelection()?.removeAllRanges();
-      }
-    }
-
-    e.preventDefault();
-    const rawDelta = d.axis === "x" ? dx : dy;
-    const multiplier = e.shiftKey ? 10 : 1;
-    let next = d.startVal + rawDelta * multiplier;
-    if (min !== undefined) next = Math.max(min, next);
-    if (max !== undefined) next = Math.min(max, next);
-    const rounded = Math.round(next * 100) / 100;
-
-    d.currentVal = rounded;
-    setText(String(rounded));
-    onDrag?.(rounded);
-  };
-
-  const endDrag = (e: React.PointerEvent<HTMLElement>) => {
-    const d = dragRef.current;
-    if (!d || d.pointerId !== e.pointerId) return;
-
-    try {
-      d.target.releasePointerCapture(e.pointerId);
-    } catch {}
-
-    if (d.axis === "y") {
-      d.target.style.cursor = "";
-    }
-    setDragging(null);
-    const hadDragged = d.hasDragged;
-    const finalVal = d.currentVal;
-    dragRef.current = null;
-
-    if (hadDragged) {
-      dragCancel();
-      onCommit(finalVal);
-      if (d.axis === "y") {
-        (d.target as HTMLInputElement).blur();
-        window.getSelection()?.removeAllRanges();
-      }
-    }
-  };
-
-  const cancelDrag = (e: React.PointerEvent<HTMLElement>) => {
-    const d = dragRef.current;
-    if (!d || d.pointerId !== e.pointerId) return;
-
-    try {
-      d.target.releasePointerCapture(e.pointerId);
-    } catch {}
-
-    if (d.axis === "y") {
-      d.target.style.cursor = "";
-    }
-    setDragging(null);
-    const hadDragged = d.hasDragged;
-    dragRef.current = null;
-
-    if (hadDragged) {
-      dragCancel();
-      setText(String(value));
-    }
-  };
-
-  return (
-    <label className={`f${mark ? ` moves-${mark.state}` : ""}`}>
-      <span
-        className="num-label"
-        title={mark && !diamond ? `Option click to key ${label} on its own` : undefined}
-        onPointerDown={(e) => startDrag(e, "x")}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={cancelDrag}
-      >
-        {label}
-      </span>
-      <input
-        value={text}
-        className={dragging === "y" ? "dragging-ns" : ""}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onPointerDown={(e) => startDrag(e, "y")}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={cancelDrag}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") {
-            setText(String(value));
-            e.currentTarget.blur();
-          }
-        }}
-      />
-      {mark && diamond && <KeyDiamond mark={mark} />}
-    </label>
-  );
-}
-
-/** The keyframe at the playhead: empty when there is none, filled when there is one. A click adds or takes it away. */
-function KeyDiamond({ mark }: { mark: KeyMark }) {
-  return (
-    <button
-      type="button"
-      className={`key-here moves-${mark.state}`}
-      data-name={`key-${mark.name}`}
-      title={mark.state === "here" ? `Take away the ${mark.name} keyframe here` : `Add ${/^[aeiou]/i.test(mark.name) ? "an" : "a"} ${mark.name} keyframe here`}
-      onClick={(e) => {
-        e.preventDefault();
-        mark.toggle();
-      }}
-    >
-      <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
-        <path d="M6 1 11 6 6 11 1 6Z" fill={mark.state === "here" ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-      </svg>
-    </button>
-  );
-}
-
-/** Whether a property changes over time: not at all, yes but with no keyframe at the playhead, or with one here. */
-interface KeyMark {
-  name: string;
-  state: "none" | "animated" | "here";
-  toggle: () => void;
-}
+import { KeyDiamond, NumField, fieldValue, keyMark, setField } from "./NumField";
 
 const BLEND_NAMES: Record<Blend, string> = { normal: "Normal", multiply: "Multiply", screen: "Screen", overlay: "Overlay", "soft-light": "Soft light", darken: "Darken", lighten: "Lighten", add: "Add" };
-
-const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", volume: "volume" };
-
-/**
- * The keyframe mark for some properties of one thing at the playhead. Position and size key both of their
- * numbers together, as people nearly always want. The diamond adds or takes away the keyframe.
- */
-function keyMark(el: El, props: Moving[], t: number, name = KEY_NAMES[props[0]]): KeyMark {
-  const here = props.some((p) => el.keys[p]?.some((k) => Math.abs(k.t - t) < 0.004));
-  const moving = props.some((p) => el.keys[p]?.length);
-  return {
-    name,
-    state: here ? "here" : moving ? "animated" : "none",
-    toggle: () => dispatch(here ? "remove_key" : "key_now", { ids: [el.id], props, t }),
-  };
-}
 
 function Seg<T extends string>({ value, options, onPick }: { value: T; options: [T, string][]; onPick: (v: T) => void }) {
   return (
@@ -1361,31 +1126,17 @@ export default function PropertiesPanel() {
         <div className="sec">
           <h4>Position and size</h4>
           <div className={`field${keyed ? " paired" : ""}`}>
-            <NumField label="X" mark={mark("x")} diamond={false} value={Math.round(one.x * 100) / 100} onCommit={(n) => dispatch("move_elements", { ids, dx: n - one.x, dy: 0 })} />
-            <NumField label="Y" mark={mark("y")} diamond={false} value={Math.round(one.y * 100) / 100} onCommit={(n) => dispatch("move_elements", { ids, dx: 0, dy: n - one.y })} />
+            <NumField label="X" mark={mark("x")} diamond={false} value={fieldValue(one, "x")} onCommit={(n) => setField(ids, one, "x", n)} />
+            <NumField label="Y" mark={mark("y")} diamond={false} value={fieldValue(one, "y")} onCommit={(n) => setField(ids, one, "y", n)} />
             {keyed && <KeyDiamond mark={keyMark(keyed, ["x", "y"], now, "position")} />}
-            <NumField
-              label="W"
-              mark={mark("width")}
-              diamond={false}
-              value={Math.round(one.width * 100) / 100}
-              min={1}
-              onCommit={(n) => dispatch("resize_element", { id: one.id, x: one.x, y: one.y, width: n, height: one.height })}
-            />
-            <NumField
-              label="H"
-              mark={mark("height")}
-              diamond={false}
-              value={Math.round(one.height * 100) / 100}
-              min={1}
-              onCommit={(n) => dispatch("resize_element", { id: one.id, x: one.x, y: one.y, width: one.width, height: n })}
-            />
+            <NumField label="W" mark={mark("width")} diamond={false} value={fieldValue(one, "width")} min={1} onCommit={(n) => setField(ids, one, "width", n)} />
+            <NumField label="H" mark={mark("height")} diamond={false} value={fieldValue(one, "height")} min={1} onCommit={(n) => setField(ids, one, "height", n)} />
             {keyed && <KeyDiamond mark={keyMark(keyed, ["width", "height"], now, "size")} />}
           </div>
           {canTurn(doc, one.id) && (
             <>
               <div className="gap" />
-              <NumField label="Rotation" mark={mark("rotation")} value={Math.round((one.rotation || 0) * 100) / 100} onCommit={(n) => set({ rotation: n }, "Rotate")} onDrag={(n) => preview({ rotation: n })} />
+              <NumField label="Rotation" mark={mark("rotation")} value={fieldValue(one, "rotation")} onCommit={(n) => setField(ids, one, "rotation", n)} onDrag={(n) => setField(ids, one, "rotation", n, true)} />
             </>
           )}
         </div>
@@ -1506,11 +1257,11 @@ export default function PropertiesPanel() {
           <NumField
             label="%"
             mark={mark("opacity")}
-            value={Math.round(first.opacity * 100)}
+            value={fieldValue(first, "opacity")}
             min={0}
             max={100}
-            onCommit={(n) => set({ opacity: Math.min(100, Math.max(0, n)) / 100 }, "Change opacity")}
-            onDrag={(n) => preview({ opacity: Math.min(100, Math.max(0, n)) / 100 })}
+            onCommit={(n) => setField(ids, first, "opacity", n)}
+            onDrag={(n) => setField(ids, first, "opacity", n, true)}
           />
           <label className="f f-select">
             <select
