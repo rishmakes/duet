@@ -6567,16 +6567,18 @@ button.agent-perm {
   display: flex;
   justify-content: flex-end;
 }
+/* a long name ("Keep skin natural") takes a second line and the row grows with it, never running into the row below (#507) */
 .grade-row {
   display: grid;
   grid-template-columns: 76px 1fr 44px;
   align-items: center;
   gap: 8px;
-  height: 26px;
+  min-height: 26px;
 }
 .grade-name {
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.2;
   cursor: default;
   user-select: none;
 }
@@ -6651,7 +6653,7 @@ button.agent-perm {
   flex: 1;
 }
 .grade-row:has(.angle-dial) {
-  height: 44px;
+  min-height: 44px;
 }
 /* the transition's kind, with its reset at the end of the row */
 .transition-kind {

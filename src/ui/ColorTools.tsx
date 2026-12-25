@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { currentDoc, dispatch, dragCancel, dragPreview } from "../state/store";
-import { colourAt, curveTable, noCurves, withColour } from "../document/grade";
-import type { CurveKey, CurvePoint, Grade } from "../document/grade";
+import { GRADE_CONTROLS, colourAt, curveTable, neutralGrade, noCurves, withColour } from "../document/grade";
+import type { CurveKey, CurvePoint, Grade, GradeNumber } from "../document/grade";
 import { setShowSkin, showingSkin } from "../canvas/grade";
 import { onPickedColour, pickColour, pickingColour } from "./colourPick";
 
@@ -22,18 +22,48 @@ function curveChange(ids: string[], key: CurveKey, label: string) {
   };
 }
 
-/** A slider that is not one of the grade's own numbers: one colour's change, say. */
-function Line({ label, value, min, max, onLive, onDone, tint }: { label: string; value: number; min: number; max: number; onLive: (n: number) => void; onDone: (n: number) => void; tint?: string }) {
-  const [text, setText] = useState(String(Math.round(value)));
-  useEffect(() => setText(String(Math.round(value))), [value]);
+// kept outside the row, so the box is not refilled on every redraw while you type
+const rounded = (n: number) => String(Math.round(n));
+
+/** The panel's one slider row: drag the track, type a number, or double click the name or the track to put it back.
+ *  `rest` is where it goes back to; `format` and `parse` turn the number into the words in the box and back. */
+function Line({
+  label,
+  value,
+  min,
+  max,
+  step = 1,
+  rest = 0,
+  format = rounded,
+  parse = parseFloat,
+  className = "",
+  tint,
+  onLive,
+  onDone,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  rest?: number;
+  format?: (n: number) => string;
+  parse?: (text: string) => number;
+  className?: string;
+  tint?: string;
+  onLive: (n: number) => void;
+  onDone: (n: number) => void;
+}) {
+  const [text, setText] = useState(format(value));
+  useEffect(() => setText(format(value)), [value, format]);
   const typed = () => {
-    const n = parseFloat(text);
+    const n = parse(text);
     if (Number.isFinite(n)) onDone(Math.min(max, Math.max(min, n)));
-    else setText(String(Math.round(value)));
+    else setText(format(value));
   };
   return (
-    <div className={`grade-row${value !== 0 ? " moved" : ""}`}>
-      <span className="grade-name" title="Double click to put it back" onDoubleClick={() => onDone(0)}>
+    <div className={`grade-row ${className}${value !== rest ? " moved" : ""}`}>
+      <span className="grade-name" title="Double click to put it back" onDoubleClick={() => onDone(rest)}>
         {label}
       </span>
       <input
@@ -41,17 +71,49 @@ function Line({ label, value, min, max, onLive, onDone, tint }: { label: string;
         aria-label={label}
         min={min}
         max={max}
-        step={1}
+        step={step}
         value={value}
         style={tint ? { background: tint } : undefined}
         onInput={(e) => onLive(parseFloat(e.currentTarget.value))}
         onChange={(e) => onLive(parseFloat(e.currentTarget.value))}
         onPointerUp={(e) => onDone(parseFloat(e.currentTarget.value))}
         onKeyUp={(e) => onDone(parseFloat(e.currentTarget.value))}
-        onDoubleClick={() => onDone(0)}
+        onDoubleClick={() => onDone(rest)}
       />
       <input className="grade-num" value={text} onChange={(e) => setText(e.target.value)} onBlur={typed} onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} />
     </div>
+  );
+}
+
+const formatGrade: Partial<Record<GradeNumber, (n: number) => string>> = {
+  exposure: (n) => n.toFixed(2),
+  lookAmount: (n) => `${Math.round(n * 100)}%`,
+};
+const parsePercent = (text: string) => parseFloat(text) / 100;
+
+/** One of the grade's own numbers on the shared row: shown while dragging, kept when let go, and only when it really changed. */
+export function GradeSlider({ ids, grade, k, label }: { ids: string[]; grade: Grade; k: GradeNumber; label?: string }) {
+  const c = GRADE_CONTROLS.find((x) => x.key === k)!;
+  const done = (n: number) => {
+    dragCancel();
+    // while dragging, the panel already shows the new number, so compare with what is kept, not with what is shown
+    const kept = currentDoc().elements;
+    if (ids.some((id) => (kept[id]?.grade?.[k] ?? neutralGrade()[k]) !== n)) dispatch("set_grade", { ids, grade: { [k]: n }, label: `Change ${(label ?? c.label).toLowerCase()}` });
+  };
+  return (
+    <Line
+      label={label ?? c.label}
+      value={grade[k]}
+      min={c.min}
+      max={c.max}
+      step={c.step}
+      rest={neutralGrade()[k]}
+      format={formatGrade[k]}
+      parse={k === "lookAmount" ? parsePercent : undefined}
+      className={`grade-${k}`}
+      onLive={(n) => dragPreview("set_grade", { ids, grade: { [k]: n } })}
+      onDone={done}
+    />
   );
 }
 
@@ -223,16 +285,16 @@ export function OneColour({ ids, grade }: { ids: string[]; grade: Grade }) {
 }
 
 /** Skin: found by its colour, so no masks to draw. Keep it natural while the rest changes, or move only the skin. */
-export function SkinBox({ grade, Slider }: { grade: Grade; Slider: (p: { k: "skinKeep" | "skinTone" | "skinLight" }) => React.ReactElement }) {
+export function SkinBox({ ids, grade }: { ids: string[]; grade: Grade }) {
   const [show, setShow] = useState(showingSkin());
   useEffect(() => () => setShowSkin(false), []);
   const used = (grade.skinKeep ?? 0) || (grade.skinTone ?? 0) || (grade.skinLight ?? 0);
   return (
     <div className="sec">
       <h4>Skin</h4>
-      <Slider k="skinKeep" />
-      <Slider k="skinTone" />
-      <Slider k="skinLight" />
+      <GradeSlider ids={ids} grade={grade} k="skinKeep" />
+      <GradeSlider ids={ids} grade={grade} k="skinTone" />
+      <GradeSlider ids={ids} grade={grade} k="skinLight" />
       <button
         className={`mini wide${show ? " primary" : ""}`}
         onClick={() => {
