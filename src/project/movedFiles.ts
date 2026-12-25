@@ -69,6 +69,27 @@ export function bestMatch(from: string, places: string[], found: { from: string;
 
 let asking = false;
 
+/** The files a clip plays that are not on the computer, and what the search is doing, for the timeline to show (#314). */
+let missingNow = new Set<string>();
+let note: string | null = null;
+let version = 0;
+let noteTimer: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+const changed = () => {
+  version++;
+  for (const l of listeners) l();
+};
+export const subscribeMoved = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+export const movedVersion = () => version;
+export const isMissing = (src: string) => missingNow.has(src);
+export const searchNote = () => note;
+function setNote(text: string | null, forMs?: number) {
+  clearTimeout(noteTimer);
+  note = text;
+  changed();
+  if (text && forMs) noteTimer = setTimeout(() => setNote(null), forMs);
+}
+
 /** Look for every file the design plays, and if some are gone, offer to search the computer for them, then to find the rest by hand. */
 export async function findMovedFiles(doc: Doc): Promise<void> {
   if (asking) return;
@@ -76,6 +97,8 @@ export async function findMovedFiles(doc: Doc): Promise<void> {
   if (!files.length) return;
   const there = await Promise.all(files.map(exists));
   const missing = files.filter((_, i) => !there[i]);
+  missingNow = new Set(missing);
+  changed();
   if (!missing.length) return;
   asking = true;
   try {
@@ -88,16 +111,22 @@ export async function findMovedFiles(doc: Doc): Promise<void> {
     });
     if (!search) return;
     const moves: { from: string; to: string }[] = [];
-    const places = await invoke<Record<string, string[]>>("find_files_named", { names: [...new Set(missing.map(nameOf))] }).catch((e) => {
-      logError("find moved files", e);
-      return {} as Record<string, string[]>;
-    });
+    setNote(`Searching this computer for ${missing.length === 1 ? "1 file" : `${missing.length} files`}…`);
+    // the search can answer at once: it says what it is doing for a moment, so the designer sees it happen
+    const [places] = await Promise.all([
+      invoke<Record<string, string[]>>("find_files_named", { names: [...new Set(missing.map(nameOf))] }).catch((e) => {
+        logError("find moved files", e);
+        return {} as Record<string, string[]>;
+      }),
+      new Promise((done) => setTimeout(done, 1200)),
+    ]);
     let left: string[] = [];
     for (const from of missing) {
       const to = bestMatch(from, places[nameOf(from)] ?? [], moves);
       if (to) moves.push({ from, to: filePath(to) });
       else left.push(from);
     }
+    setNote(moves.length ? `Found ${moves.length === 1 ? "1 file" : `${moves.length} files`}${left.length ? `, ${left.length} still missing` : ""}.` : "Not found on this computer.", left.length ? undefined : 4000);
     if (left.length) {
       const byHand = await ask(`Duet could not find ${left.length === 1 ? `“${nameOf(left[0])}”` : `${left.length} files, like “${nameOf(left[0])}”`}${moves.length ? `, and found ${moves.length === 1 ? "one" : moves.length}` : ""}. Point to where ${left.length === 1 ? "it is" : "one is, and Duet finds the rest beside it"}.`, {
         title: "Duet",
@@ -127,7 +156,11 @@ export async function findMovedFiles(doc: Doc): Promise<void> {
         left = rest;
       }
     }
-    if (moves.length) dispatch("relink_files", { moves });
+    if (moves.length) {
+      dispatch("relink_files", { moves });
+      for (const m of moves) missingNow.delete(m.from);
+      setNote(`Found ${moves.length === 1 ? "1 file" : `${moves.length} files`}. Your clips are back.`, 4000);
+    } else setNote(null);
   } catch (e) {
     logError("find moved files", e);
   } finally {

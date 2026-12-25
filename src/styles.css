@@ -15128,3 +15128,25 @@ button.ctx-item.store-make-option:hover {
 .chat-settings-back:hover {
   background: var(--panel);
 }
+
+/* footage that moved outside Duet (#314): the clip shows it is missing until it is found */
+.time-span.missing {
+  border-color: var(--danger, #e5484d);
+  background: repeating-linear-gradient(135deg, rgba(229, 72, 77, 0.22) 0 8px, rgba(229, 72, 77, 0.1) 8px 16px);
+}
+.time-missing {
+  position: absolute;
+  left: 6px;
+  bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger, #e5484d);
+  pointer-events: none;
+}
+.time-search-note {
+  font-size: 12px;
+  color: var(--text);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--panel-2, rgba(255, 255, 255, 0.08));
+}

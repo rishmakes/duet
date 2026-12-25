@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MARKER_COLORS, runCommand } from "../commands";
 import { KEY_GROUPS, fileTimeAt, frameTimeAt, spanOf } from "../document/time";
 import { trimPoints } from "../document/words";
@@ -39,6 +39,7 @@ import CutSeams from "./CutSeams";
 import CutLinks from "./CutLinks";
 import CutMenu from "./CutMenu";
 import { seamsIn } from "../document/moves";
+import { isMissing, movedVersion, searchNote, subscribeMoved } from "../project/movedFiles";
 
 /** The playhead shows only from the right edge of the names, however far the lanes have scrolled (--sl is set on scroll). #327 */
 /**
@@ -93,6 +94,9 @@ function rowsOf(doc: Doc, frame: El): TrackRow[] {
 }
 
 export default function TimeStrip() {
+  // footage that moved outside Duet shows as missing, and the search for it says what it is doing (#314)
+  useSyncExternalStore(subscribeMoved, movedVersion);
+  const foundNote = searchNote();
   const mode = useLayout((d) => d.mode);
   const colorOpen = useLayout(isColorOpen);
   const look = useLayout((d) => d.timeLook ?? "layers");
@@ -1465,7 +1469,7 @@ export default function TimeStrip() {
     return (
       <div
         key={el.id}
-        className={`time-span ${el.type} ${isSelected ? "on" : ""}`}
+        className={`time-span ${el.type} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""}`}
         data-clip-id={el.id}
         data-name={`span-${el.name}`}
         style={{
@@ -1504,6 +1508,7 @@ export default function TimeStrip() {
           </span>
         )}
         {playsFile(el) && <HearingLine src={el.src} />}
+        {playsFile(el) && isMissing(el.src) && <span className="time-missing">Missing</span>}
         <b className="l" onPointerDown={(e) => drag(e, el, "start")} />
         {keyTimes.map((t) => (
           <u
@@ -1609,6 +1614,11 @@ export default function TimeStrip() {
         <span className="time-now" data-name="time-now">
           {clockText(clock.t)} / {clockText(length)}
         </span>
+        {foundNote && (
+          <span className="time-search-note" data-name="search-note">
+            {foundNote}
+          </span>
+        )}
         <label className="time-length" title="How long this frame plays, in seconds">
           <span
             className="time-label"
