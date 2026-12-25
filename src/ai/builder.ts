@@ -777,11 +777,19 @@ async function dragClip(a: Args): Promise<ToolResult> {
   spot.dispatchEvent(new PointerEvent("pointerdown", { ...base, buttons: 1, clientX: x0, clientY: y0 }));
   const steps = 10;
   const x1 = x0 + by * pps;
+  // how long each move takes: the work the move starts, and until the next picture is on screen
+  const work: number[] = [];
+  const shown: number[] = [];
   for (let i = 1; i <= steps; i++) {
     const x = x0 + (by * pps * i) / steps;
     const y = y0 + ((y1 - y0) * i) / steps;
+    const t0 = performance.now();
     // sent to whatever is under that spot, as a hand's would be, and it rises to the window from there
     (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent("pointermove", { ...base, buttons: 1, clientX: x, clientY: y }));
+    work.push(performance.now() - t0);
+    // a hidden window draws no pictures: then this waits at most half a second
+    await Promise.race([new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))), new Promise((done) => setTimeout(done, 500))]);
+    shown.push(performance.now() - t0);
     await new Promise((done) => setTimeout(done, 16));
     if (trace) samples.push(readSample(x, y));
   }
@@ -795,7 +803,8 @@ async function dragClip(a: Args): Promise<ToolResult> {
   (document.elementFromPoint(x1, y1) ?? document.body).dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0, clientX: x1, clientY: y1 }));
   if (a.noSnap) setLayout({ snapping: snapWas });
   await settle();
-  const traceText = trace ? `\nTrace: ${JSON.stringify(summarizeDragTrace(samples, seamY, park))}` : "";
+  const ms = (l: number[]) => l.map((v) => Math.round(v)).join(",");
+  const traceText = trace ? `\nTrace: ${JSON.stringify(summarizeDragTrace(samples, seamY, park))}\nMove work ms: ${ms(work)}\nUntil on screen ms: ${ms(shown)}` : "";
   return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}. During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.${traceText}\nNow:\n${timelineNow()}` };
 }
 
