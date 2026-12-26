@@ -13,7 +13,7 @@ import type { SilenceChoice } from "../video/silence";
 import { openScene, pause, seek, shuttle, togglePlay } from "../video/play";
 import { copyKeys, keyClipToText, nextKeyTime, pasteKeys, textToKeyClip } from "./keyClip";
 import Icon from "./Icons";
-import { NumField, fieldValue, setField } from "./NumField";
+import { NumField, ScaleChain, fieldValue, setField } from "./NumField";
 import type { FieldProp } from "./NumField";
 import { canTurn, hasAnchor } from "../document/geometry";
 import { leftOut, toggleSolo, useSolo } from "../canvas/solo";
@@ -1616,7 +1616,7 @@ export default function TimeStrip() {
     // its numbers where the playhead is, to read and change without the right panel (#503)
     const seen = posed.elements[el.id] ?? el;
     // a group or a frame has no anchor point of its own, so no row for it
-    const groups = KEY_GROUPS.filter((g) => g.name !== "Anchor point" || hasAnchor(doc, el.id));
+    const groups = KEY_GROUPS.filter((g) => (g.name !== "Anchor point" && g.name !== "Scale") || hasAnchor(doc, el.id));
     return groups.filter((g) => !revealed(el) || !!keyReveal?.groups.includes(g.name)).map((g) => {
       const times = [...new Set(g.props.flatMap((p) => (el.keys[p] ?? []).map((k) => k.t)))].sort((a, b) => a - b);
       const first = times[0] ?? 0;
@@ -1655,6 +1655,7 @@ export default function TimeStrip() {
                     onDrag={(n) => setField([el.id], seen, p, n, true)}
                   />
                 ))}
+              {g.name === "Scale" && <ScaleChain />}
             </span>
           </span>
           <div className="time-lane" style={{ width: laneWidth }} onPointerDown={sweep}>

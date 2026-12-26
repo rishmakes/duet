@@ -183,7 +183,7 @@ export function canTurn(doc: Doc, id: string): boolean {
   return el.type !== "group" || descendants(doc, id).every((d) => doc.elements[d].type !== "frame" && doc.elements[d].type !== "instance");
 }
 
-/** Does this have an anchor point of its own (#60)? What can turn does, except a group, which turns around its middle for now. */
+/** Does this have an anchor point and a scale of its own (#60, #514)? What can turn does, except a group, which turns around its middle for now. */
 export const hasAnchor = (doc: Doc, id: string): boolean => canTurn(doc, id) && doc.elements[id].type !== "group";
 
 /** The point a thing spins around, on the page: its anchor. For a group it is the middle of the things inside it. */

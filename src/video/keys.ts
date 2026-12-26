@@ -4,12 +4,12 @@ import { getLayout, setLayout, type Dock } from "../ui/layout";
 
 /**
  * The After Effects habits, with Option (Alt on Windows) because the letters alone pick tools and S splits.
- * Option and A, P, S, T or R shows only the anchor point, position, size, opacity or rotation in the timeline, for the picked layers
+ * Option and A, P, S, T or R shows only the anchor point, position, scale, opacity or rotation in the timeline, for the picked layers
  * (every layer when none is picked); pressed again it hides it. Option Shift and the letter adds that property to
  * what shows, or takes it away, as Shift P does in After Effects (#69). Option U opens every layer that moves,
  * one row for each kind of change. Keyframes are added by hand.
  */
-const GROUPS: Record<string, string> = { KeyA: "Anchor point", KeyP: "Position", KeyS: "Size", KeyT: "Opacity", KeyR: "Rotation" };
+const GROUPS: Record<string, string> = { KeyA: "Anchor point", KeyP: "Position", KeyS: "Scale", KeyT: "Opacity", KeyR: "Rotation" };
 
 type Reveal = Dock["keyReveal"];
 

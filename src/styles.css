@@ -6479,6 +6479,31 @@ button.agent-perm {
   color: var(--muted);
   cursor: pointer;
 }
+/* the chain that links Scale's X and Y (#514) */
+.scale-chain {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.scale-chain:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.scale-chain.on {
+  color: var(--text);
+}
+.time-vals .scale-chain {
+  width: 16px;
+  height: 16px;
+}
 .key-here:hover,
 .time-key:hover {
   background: var(--panel-2);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
 import { currentDoc, dragCancel, loadDoc, resetStore, setClock, workDoc } from "../state/store";
-import { fieldValue, setField } from "./NumField";
+import { fieldValue, setField, setScaleLinked } from "./NumField";
 
 /** A scene with one square that fades out over its first two seconds, the clock at one second. */
 function fading() {
@@ -46,5 +46,27 @@ describe("the numbers beside each kind of change in the timeline (#503)", () => 
     expect(workDoc().elements.a.width).toBe(80);
     dragCancel();
     expect(currentDoc().elements.a.x).toBe(100);
+  });
+});
+
+describe("the Scale numbers (#514)", () => {
+  it("change X and Y together while the chain is on, keeping their share", () => {
+    fading();
+    setScaleLinked(true);
+    setField(["a"], workDoc().elements.a, "scaleX", 200);
+    expect([currentDoc().elements.a.scaleX, currentDoc().elements.a.scaleY]).toEqual([200, 200]);
+    setScaleLinked(false);
+    setField(["a"], workDoc().elements.a, "scaleY", 50);
+    setScaleLinked(true);
+    setField(["a"], workDoc().elements.a, "scaleX", 100);
+    expect([currentDoc().elements.a.scaleX, currentDoc().elements.a.scaleY]).toEqual([100, 25]);
+  });
+
+  it("change them apart with the chain off", () => {
+    fading();
+    setScaleLinked(false);
+    setField(["a"], workDoc().elements.a, "scaleX", 150);
+    expect([currentDoc().elements.a.scaleX, currentDoc().elements.a.scaleY]).toEqual([150, 100]);
+    setScaleLinked(true);
   });
 });

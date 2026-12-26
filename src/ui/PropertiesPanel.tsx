@@ -38,7 +38,7 @@ import TransitionSection from "./TransitionSection";
 import { usePickedCut } from "./pickedCut";
 import CaptionCustomize from "./CaptionCustomize";
 import SidePanel from "./SidePanel";
-import { KeyDiamond, NumField, fieldValue, keyMark, setField } from "./NumField";
+import { KeyDiamond, NumField, ScaleChain, fieldValue, keyMark, setField } from "./NumField";
 
 const BLEND_NAMES: Record<Blend, string> = { normal: "Normal", multiply: "Multiply", screen: "Screen", overlay: "Overlay", "soft-light": "Soft light", darken: "Darken", lighten: "Lighten", add: "Add" };
 
@@ -1149,6 +1149,18 @@ export default function PropertiesPanel() {
             <NumField label="X" mark={mark("anchorX")} diamond={false} value={fieldValue(one, "anchorX")} onCommit={(n) => setField(ids, one, "anchorX", n)} onDrag={(n) => setField(ids, one, "anchorX", n, true)} />
             <NumField label="Y" mark={mark("anchorY")} diamond={false} value={fieldValue(one, "anchorY")} onCommit={(n) => setField(ids, one, "anchorY", n)} onDrag={(n) => setField(ids, one, "anchorY", n, true)} />
             {keyed && <KeyDiamond mark={keyMark(keyed, ["anchorX", "anchorY"], now, "anchor point")} />}
+          </div>
+        </div>
+      )}
+
+      {mode === "motion" && one && hasAnchor(doc, one.id) && (
+        <div className="sec" data-name="scale">
+          <h4>Scale</h4>
+          <div className={`field${keyed ? " paired" : ""}`}>
+            <NumField label="X" mark={mark("scaleX")} diamond={false} value={fieldValue(one, "scaleX")} onCommit={(n) => setField(ids, one, "scaleX", n)} onDrag={(n) => setField(ids, one, "scaleX", n, true)} />
+            <NumField label="Y" mark={mark("scaleY")} diamond={false} value={fieldValue(one, "scaleY")} onCommit={(n) => setField(ids, one, "scaleY", n)} onDrag={(n) => setField(ids, one, "scaleY", n, true)} />
+            <ScaleChain />
+            {keyed && <KeyDiamond mark={keyMark(keyed, ["scaleX", "scaleY"], now, "scale")} />}
           </div>
         </div>
       )}

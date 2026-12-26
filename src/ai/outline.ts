@@ -44,6 +44,7 @@ function describe(doc: Doc, el: El): string {
   if (el.opacity < 1) bits.push(`opacity ${el.opacity}`);
   if (el.rotation && el.type !== "frame" && el.type !== "instance") bits.push(`turned ${el.rotation}°`);
   if ((el.anchorX ?? 0.5) !== 0.5 || (el.anchorY ?? 0.5) !== 0.5) bits.push(`anchor point ${el.anchorX ?? 0.5},${el.anchorY ?? 0.5} of its box`);
+  if ((el.scaleX ?? 100) !== 100 || (el.scaleY ?? 100) !== 100) bits.push(el.scaleX === el.scaleY ? `scale ${el.scaleX}%` : `scale ${el.scaleX ?? 100}% by ${el.scaleY ?? 100}%`);
   if (el.layout) bits.push(`layout ${el.layout.dir} gap ${el.layout.gap} pad ${el.layout.padX}/${el.layout.padY} ${el.layout.align}/${el.layout.justify}${el.layout.hug ? " hug" : ""}`);
   if (el.grow) bits.push("fills space");
   if (el.mask && el.type === "group") bits.push("mask: the rest shows only inside its first thing, which is not drawn");

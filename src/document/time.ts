@@ -50,9 +50,11 @@ export function curveAt(c: readonly [number, number, number, number], p: number)
 export const KEY_GROUPS: { name: string; props: Moving[] }[] = [
   { name: "Anchor point", props: ["anchorX", "anchorY"] },
   { name: "Position", props: ["x", "y"] },
-  { name: "Size", props: ["width", "height"] },
-  { name: "Opacity", props: ["opacity"] },
+  { name: "Scale", props: ["scaleX", "scaleY"] },
   { name: "Rotation", props: ["rotation"] },
+  { name: "Opacity", props: ["opacity"] },
+  // the shape's own size, after the Transform ones as in After Effects
+  { name: "Size", props: ["width", "height"] },
 ];
 
 /** The value at one moment. Before the first key it holds the first value, after the last it holds the last. */

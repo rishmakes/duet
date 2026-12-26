@@ -26,7 +26,7 @@ describe("Option and a letter (#69)", () => {
     scene();
     select(["b"]);
     press(key("KeyS"));
-    expect(getLayout().keyReveal).toEqual({ groups: ["Size"], ids: ["b"] });
+    expect(getLayout().keyReveal).toEqual({ groups: ["Scale"], ids: ["b"] });
     expect(currentDoc().elements.b.keys).toEqual({});
     press(key("KeyS"));
     expect(getLayout().keyReveal).toBeNull();
@@ -37,9 +37,9 @@ describe("Option and a letter (#69)", () => {
     select(["b"]);
     press(key("KeyS"));
     press(key("KeyR", true));
-    expect(getLayout().keyReveal).toEqual({ groups: ["Size", "Rotation"], ids: ["b"] });
+    expect(getLayout().keyReveal).toEqual({ groups: ["Scale", "Rotation"], ids: ["b"] });
     press(key("KeyP", true));
-    expect(getLayout().keyReveal).toEqual({ groups: ["Size", "Rotation", "Position"], ids: ["b"] });
+    expect(getLayout().keyReveal).toEqual({ groups: ["Scale", "Rotation", "Position"], ids: ["b"] });
     expect(currentDoc().elements.b.keys).toEqual({});
   });
 
@@ -54,14 +54,14 @@ describe("Option and a letter (#69)", () => {
 
 describe("what shows next", () => {
   it("Option Shift on a kind already showing takes it away, and the last one away shows everything again", () => {
-    const both = { groups: ["Size", "Rotation"], ids: null };
-    expect(nextReveal(both, "Size", [], true)).toEqual({ groups: ["Rotation"], ids: null });
+    const both = { groups: ["Scale", "Rotation"], ids: null };
+    expect(nextReveal(both, "Scale", [], true)).toEqual({ groups: ["Rotation"], ids: null });
     expect(nextReveal({ groups: ["Rotation"], ids: null }, "Rotation", [], true)).toBeNull();
   });
 
   it("Option Shift with nothing showing, or on other layers, starts fresh", () => {
     expect(nextReveal(null, "Position", ["a"], true)).toEqual({ groups: ["Position"], ids: ["a"] });
-    expect(nextReveal({ groups: ["Size"], ids: ["b"] }, "Position", ["a"], true)).toEqual({ groups: ["Position"], ids: ["a"] });
+    expect(nextReveal({ groups: ["Scale"], ids: ["b"] }, "Position", ["a"], true)).toEqual({ groups: ["Position"], ids: ["a"] });
   });
 });
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dispatch, dragBase, dragCancel, dragPreview, workDoc } from "../state/store";
 import type { El, Moving } from "../document/types";
 import { captionMates } from "../document/captions";
@@ -244,6 +244,37 @@ export function keyMark(el: El, props: Moving[], t: number, name = KEY_NAMES[pro
 export type FieldProp = Exclude<Moving, "volume">;
 
 /** The number a field shows: opacity in percent, the anchor point in pixels from the box's corner, the rest to two places. */
+/** Whether Scale's X and Y change together: the chain beside it, on unless turned off, shared by the panel and the timeline. */
+let linked = true;
+const linkWatchers = new Set<() => void>();
+export const scaleLinked = () => linked;
+export function setScaleLinked(on: boolean) {
+  linked = on;
+  linkWatchers.forEach((w) => w());
+}
+export const useScaleLinked = () =>
+  useSyncExternalStore(
+    (w) => {
+      linkWatchers.add(w);
+      return () => linkWatchers.delete(w);
+    },
+    scaleLinked,
+  );
+
+/** The chain that links Scale's X and Y. */
+export function ScaleChain() {
+  const on = useScaleLinked();
+  return (
+    <button className={`scale-chain${on ? " on" : ""}`} title={on ? "X and Y change together. Click to change them apart" : "X and Y change apart. Click to change them together"} aria-pressed={on} onClick={() => setScaleLinked(!on)}>
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+        <path d="M5 3.5 6.2 2.3a2.2 2.2 0 0 1 3.1 3.1L8.1 6.6" />
+        <path d="M7 8.5 5.8 9.7a2.2 2.2 0 0 1-3.1-3.1L3.9 5.4" />
+        {on && <path d="M4.6 7.4 7.4 4.6" />}
+      </svg>
+    </button>
+  );
+}
+
 export function fieldValue(el: El, prop: FieldProp): number {
   if (prop === "opacity") return Math.round(el.opacity * 100);
   if (prop === "anchorX") return Math.round((el.anchorX ?? 0.5) * el.width * 100) / 100;
@@ -268,6 +299,16 @@ export function setField(ids: string[], el: El, prop: FieldProp, n: number, drag
     const args = { id: el.id, x: base.x, y: base.y, width: prop === "width" ? n : base.width, height: prop === "height" ? n : base.height };
     if (drag) dragPreview("resize_element", args);
     else dispatch("resize_element", args);
+    return;
+  }
+  if (prop === "scaleX" || prop === "scaleY") {
+    // with the chain on, the other way keeps its share, as in After Effects
+    const was = prop === "scaleX" ? base.scaleX ?? 100 : base.scaleY ?? 100;
+    const other = prop === "scaleX" ? base.scaleY ?? 100 : base.scaleX ?? 100;
+    const linked = scaleLinked() ? (was ? (other * n) / was : n) : other;
+    const props = prop === "scaleX" ? { scaleX: n, scaleY: linked } : { scaleX: linked, scaleY: n };
+    if (drag) dragPreview("set_props", { ids, props });
+    else dispatch("set_props", { ids, props, label: "Scale" });
     return;
   }
   if (prop === "anchorX" || prop === "anchorY") {
