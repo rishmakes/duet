@@ -54,6 +54,7 @@ import PageStrip from "./ui/PageStrip";
 import { currentDoc, getState, setFileView, useStore } from "./state/store";
 import { lookAt } from "./ai/activity";
 import MovedFiles from "./ui/MovedFiles";
+import AskBox from "./ui/AskBox";
 import "./styles.css";
 
 const STATUS: Record<string, string> = {
@@ -455,6 +456,7 @@ export default function App() {
       <Update />
       <Feedback />
       <MovedFiles />
+      <AskBox />
       {settings && <Settings check={check} onClose={() => setSettings(false)} />}
       {page?.name === "home" && <Home fromProject={page.fromProject || projectBehind} onClose={() => closeIf("home")} />}
     </div>

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { freshSeed, giveNames, tidyName } from "./names";
 import type { Given } from "./names";
+import { isOutside } from "./who";
 
 export type Mode = "suggest" | "ask" | "auto";
 
@@ -16,6 +17,15 @@ export interface Proposal {
 export interface Approval {
   summary: string;
   status: "waiting" | "allowed" | "declined";
+}
+
+/** A question an AI working from its own window is waiting on. It shows in the middle of Duet too, not only in the chat, which that designer may never look at (#521). */
+export interface Ask {
+  /** The chat message that holds the same question. */
+  id: number;
+  summary: string;
+  /** The AI that asks, with its outside mark. */
+  by: string;
 }
 
 /** How one turn of an AI went: which tool and model, how long it took, and how many changes it made. */
@@ -132,6 +142,8 @@ export interface ChatState {
   names: Given;
   /** What picks the project's order of names: its file, or a random one for work with no file yet. */
   nameSeed: string;
+  /** Questions from AIs working from their own window, oldest first. */
+  asking: Ask[];
 }
 
 /** A side conversation with one AI on a project. It runs by itself, beside the main chat and other tasks. */
@@ -231,6 +243,7 @@ let state: ChatState = {
   thread: null,
   names: {},
   nameSeed: freshSeed(),
+  asking: [],
 };
 let nextId = 1;
 let nextPicture = 1;
@@ -252,7 +265,8 @@ export const subscribeChat = (l: () => void) => {
   };
 };
 export function useChat<T>(selector: (s: ChatState) => T): T {
-  return useSyncExternalStore(subscribeChat, () => selector(state));
+  const pick = () => selector(state);
+  return useSyncExternalStore(subscribeChat, pick, pick);
 }
 
 /** What a conversation holds. The one on show lives in the chat state; the others are kept aside. */
@@ -499,7 +513,8 @@ export function moveConversationTo(project: string) {
 }
 
 /** Ask the designer a yes or no question and wait for the answer. */
-export function askDesigner(summary: string): Promise<boolean> {
+/** Ask the designer before a change. `by` is the AI that asks; one working from its own window also gets the question in the middle of Duet. */
+export function askDesigner(summary: string, by?: string): Promise<boolean> {
   return new Promise((resolve) => {
     // asked where the designer is looking, the main chat or a task, so it is never missed
     const where = state.thread ?? undefined;
@@ -507,8 +522,10 @@ export function askDesigner(summary: string): Promise<boolean> {
     // an AI working from outside may ask while the chat is folded away, or behind another tab in Video
     setMinimized(false);
     if (typeof window !== "undefined") window.dispatchEvent(new Event("duet:show-chat"));
+    if (by && isOutside(by)) set({ asking: [...state.asking, { id, summary, by }] });
     pendingApprovals.set(id, (allowed) => {
       updateMsg(id, { approval: { summary, status: allowed ? "allowed" : "declined" } }, where);
+      if (state.asking.some((a) => a.id === id)) set({ asking: state.asking.filter((a) => a.id !== id) });
       resolve(allowed);
     });
   });

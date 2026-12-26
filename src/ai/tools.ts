@@ -2474,6 +2474,12 @@ function inLine(name: string, raw: unknown, by: string | undefined, thread: stri
   });
 }
 
+/** Ask the designer before a change. Duet may be running with no window for an outside AI, so the window comes back first. */
+function ask(summary: string, by?: string): Promise<boolean> {
+  void invoke("bring_back").catch(() => undefined);
+  return askDesigner(summary, by);
+}
+
 async function answerTool(name: string, raw: unknown, by?: string): Promise<ToolResult> {
   const a = (raw && typeof raw === "object" ? raw : {}) as Args;
   const mode = getChat().mode;
@@ -2522,8 +2528,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     const summary = typeof a.summary === "string" ? a.summary : "";
     const mine = getSkills().some((k) => k.source === "mine" && k.name.trim().toLowerCase() === (a.name as string).trim().toLowerCase());
     // a skill shapes every later conversation, so the designer always says yes first, whatever the mode
-    void invoke("bring_back").catch(() => undefined);
-    const ok = await askDesigner(`${mine ? "Update" : "Save"} the skill "${a.name.trim()}"`);
+    const ok = await ask(`${mine ? "Update" : "Save"} the skill "${a.name.trim()}"`, by);
     if (!ok) return fail("The designer said not now. Do not save this skill.");
     const saved = await keepTaughtSkill(a.name, summary, a.rules);
     if ("error" in saved) return fail(saved.error);
@@ -2538,8 +2543,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     const made = recipeFrom(nm, typeof a.about === "string" ? a.about : had?.about ?? "", a.steps as { title?: unknown; kind?: unknown; does?: unknown }[], had?.id);
     if ("error" in made) return fail(made.error);
     // a recipe steers later work, so the designer always says yes first, whatever the mode
-    void invoke("bring_back").catch(() => undefined);
-    const ok = await askDesigner(`${had ? "Update" : "Save"} the recipe "${nm}" (${made.steps.length} ${made.steps.length === 1 ? "step" : "steps"})`);
+    const ok = await ask(`${had ? "Update" : "Save"} the recipe "${nm}" (${made.steps.length} ${made.steps.length === 1 ? "step" : "steps"})`, by);
     if (!ok) return fail("The designer said not now. Do not save this recipe.");
     keepRecipe(made);
     return { text: `${had ? "Updated" : "Saved"} the recipe "${nm}" with ${made.steps.length} ${made.steps.length === 1 ? "step" : "steps"}. The designer can open it in Recipes, change any step, and cook it in Kitchen.` };
@@ -2552,8 +2556,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     const nm = a.name.trim();
     const had = getScripts().find((s) => !s.shipped && s.name.trim().toLowerCase() === nm.toLowerCase());
     // a script runs on the designer's work, so they always say yes first, whatever the mode
-    void invoke("bring_back").catch(() => undefined);
-    const ok = await askDesigner(`${had ? "Update" : "Save"} the script "${nm}"`);
+    const ok = await ask(`${had ? "Update" : "Save"} the script "${nm}"`, by);
     if (!ok) return fail("The designer said not now. Do not save this script.");
     const saved = await saveScript({ name: nm, line: typeof a.line === "string" ? a.line : "", runsOn }, a.code, had?.id);
     if ("error" in saved) return fail(saved.error);
@@ -2572,8 +2575,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     }
     // a brand kit or design system shapes everything made in the project after it, so the designer always says yes first, whatever the mode
     const summary = summarise(name, args);
-    void invoke("bring_back").catch(() => undefined);
-    if (!(await askDesigner(R.live || !R.file ? summary : `In "${tabName(R.file)}": ${summary}`))) return fail("The designer said not now. Do not change the brand kit or the design system.");
+    if (!(await ask(R.live || !R.file ? summary : `In "${tabName(R.file)}": ${summary}`, by))) return fail("The designer said not now. Do not change the brand kit or the design system.");
     const before = R.currentDoc();
     const done = await apply(name, args, by);
     if (done.isError) return done;
@@ -2594,8 +2596,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     const summary = `Go back to the version "${v.version}"`;
     if (mode === "suggest") return fail("You may only suggest changes now. Tell the designer which version to go back to; they can do it from Versions.");
     if (mode === "ask") {
-      void invoke("bring_back").catch(() => undefined);
-      if (!(await askDesigner(summary))) return fail("The designer said no. Nothing was changed.");
+      if (!(await ask(summary, by))) return fail("The designer said no. Nothing was changed.");
     }
     const doc = await R.stepDoc(v);
     if (!doc) return fail(`The version "${v.version}" could not be read from the project's file.`);
@@ -2632,12 +2633,10 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
   const off = offBrand(R.currentDoc(), check.args);
   if (off) return fail(off);
   const summary = summarise(name, check.args);
-  // Duet may be running with no window for an outside AI: anything the designer must answer brings
+  // Duet may be running with no window for an outside AI: a suggestion, like a question (ask), brings
   // the window back. A plain change does not: work saved nowhere is given a home by itself, and the
   // designer keeps their screen while the AI works
-  if (mode === "suggest" || (RISKY.has(name) && mode === "ask")) {
-    void invoke("bring_back").catch(() => undefined);
-  }
+  if (mode === "suggest") void invoke("bring_back").catch(() => undefined);
 
   if (mode === "suggest") {
     addMsg({ role: "note", text: "", proposal: { tool: name, args: check.args, summary, status: "open", by } }, said());
@@ -2646,7 +2645,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     return { text: "Suggestion shown to the designer. Nothing has been changed yet. Do not repeat it. Tell the designer in plain words what you suggested." };
   }
   if (RISKY.has(name) && mode === "ask") {
-    const ok = await askDesigner(R.live || !R.file ? summary : `In "${tabName(R.file)}": ${summary}`);
+    const ok = await ask(R.live || !R.file ? summary : `In "${tabName(R.file)}": ${summary}`, by);
     if (!ok) return fail(name === "export_frame" ? "The designer said not now. Do not save this file." : name === "find_fonts" ? "The designer said not now. Do not add fonts." : name === "find_icons" || name === "place_icon" ? "The designer said not now. Do not fetch icons; draw it by hand or ask." : name === "place_image" || name === "import_svg" || name === "place_video" || name === "place_sound" ? "The designer said not now. Do not bring this file in." : "The designer said not now. Do not delete this.");
   }
   // where the AI changed things shows on the canvas for a moment, in its colour
