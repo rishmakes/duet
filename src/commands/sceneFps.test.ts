@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runCommand } from ".";
 import { parseDoc, serializeDoc } from "../document/serialize";
 import { emptyDoc } from "../document/types";
-import { fpsOf } from "../document/time";
+import { fpsOf, nearestFps, speedFromFootage } from "../document/time";
 
 /** A frame that plays for 5 seconds. */
 function scene() {
@@ -42,5 +42,24 @@ describe("set_fps", () => {
     const before = JSON.stringify(doc);
     runCommand(doc, "set_fps", { id: "f", fps: 24 });
     expect(JSON.stringify(doc)).toBe(before);
+  });
+});
+
+// a scene made from 24 or 60 fps footage still worked at 30 (#418)
+describe("the first clip sets a scene's speed", () => {
+  const clip = { type: "video" as const, id: "v", parentId: "f", x: 0, y: 0, width: 1920, height: 1080, props: { src: "/m/v.mp4", name: "v", start: 0, end: 4 } };
+  it("goes to the nearest of 24, 25, 30 and 60", () => {
+    expect(nearestFps(23.976)).toBe(24);
+    expect(nearestFps(29.97)).toBe(30);
+    expect(nearestFps(59.94)).toBe(60);
+    expect(nearestFps(25)).toBe(25);
+  });
+
+  it("only for a scene with no clip and no speed of its own", () => {
+    expect(speedFromFootage(scene(), "f", 23.976)).toBe(24);
+    expect(speedFromFootage(scene(), "f", 29.97)).toBe(null);
+    expect(speedFromFootage(scene(), "f", 0)).toBe(null);
+    expect(speedFromFootage(runCommand(scene(), "set_fps", { id: "f", fps: 25 }), "f", 60)).toBe(null);
+    expect(speedFromFootage(runCommand(scene(), "create_element", clip), "f", 60)).toBe(null);
   });
 });

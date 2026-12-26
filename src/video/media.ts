@@ -1,3 +1,4 @@
+import { speedFromFootage } from "../document/time";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "../ui/dialog";
 import { newId } from "../commands";
@@ -176,10 +177,12 @@ export const setDraggedFootage = (list: ToPlace[]) => (dragging = list);
 export async function placeFromClips(sceneId: string, list: ToPlace | ToPlace[], at: number, where: PlaceWhere = {}): Promise<string[]> {
   const problems: string[] = [];
   const items: PlaceItem[] = [];
+  let filmed = 0;
   for (const item of Array.isArray(list) ? list : [list]) {
     try {
       if (item.kind === "video") {
-        const info = await invoke<{ duration: number; width: number; height: number }>("video_info", { path: item.src });
+        const info = await invoke<{ duration: number; width: number; height: number; fps: number }>("video_info", { path: item.src });
+        filmed ||= info.fps;
         items.push({ id: newId("video"), type: "video", src: item.src, name: item.name, seconds: info.duration, width: info.width, height: info.height });
       } else if (item.kind === "sound") {
         items.push({ id: newId("sound"), type: "sound", src: item.src, name: item.name, seconds: await fileLength(item.src), width: 1, height: 1 });
@@ -195,6 +198,9 @@ export async function placeFromClips(sceneId: string, list: ToPlace | ToPlace[],
     }
   }
   if (!items.length || !currentDoc().elements[sceneId]) return problems;
+  // the first clip in a scene sets its speed (#418)
+  const speed = speedFromFootage(currentDoc(), sceneId, filmed);
+  if (speed) dispatch("set_fps", { id: sceneId, fps: speed });
   dispatch("place_media", { id: sceneId, items, at, ...where });
   const placed = items.map((it) => it.id).filter((id) => currentDoc().elements[id]);
   if (placed.length) select(placed);

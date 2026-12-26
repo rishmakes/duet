@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "../ui/dialog";
 import { drawElement } from "../canvas/render";
 import { shownSpanOf } from "../document/moves";
-import { docAt, fileTimeAt, spanOf } from "../document/time";
+import { docAt, fileTimeAt, spanOf, speedFromFootage } from "../document/time";
 import { playsFile } from "../document/types";
 import type { Doc } from "../document/types";
 import { currentDoc, dispatch, getState, select } from "../state/store";
@@ -25,6 +25,8 @@ interface Info {
   width: number;
   height: number;
   sound: boolean;
+  /** Frames a second as filmed, 0 when the file does not say. */
+  fps: number;
 }
 
 /** A small line at the bottom of the window while something slow is going on. */
@@ -103,6 +105,9 @@ export async function placeClips(sceneId: string, paths: string[], from?: number
       const info = await invoke<Info>("video_info", { path });
       const scene = currentDoc().elements[sceneId];
       if (!scene) break;
+      // the first clip in a scene sets its speed (#418)
+      const speed = speedFromFootage(currentDoc(), sceneId, info.fps);
+      if (speed) dispatch("set_fps", { id: sceneId, fps: speed });
       // the clock left at the end starts again from the beginning; a drop at the end adds the clip after it
       if (from === undefined && at >= scene.duration - 0.05) at = 0;
       const end = Math.round((at + info.duration) * 1000) / 1000;

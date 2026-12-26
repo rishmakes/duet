@@ -87,6 +87,20 @@ export function withKey(keys: Key[], key: Key, keepShape = false): Key[] {
 export const FPS_CHOICES = [24, 25, 30, 60] as const;
 /** A scene's frames a second: 30 unless it was set. */
 export const fpsOf = (scene: El | null | undefined): number => scene?.fps ?? 30;
+/** The choice closest to what a clip was filmed at: 23.976 is 24, 29.97 is 30, 59.94 is 60. */
+export const nearestFps = (filmed: number): number => FPS_CHOICES.reduce((a, b) => (Math.abs(b - filmed) < Math.abs(a - filmed) ? b : a));
+/**
+ * The speed a scene takes from its first clip (#418), or null: only a scene with no speed of its own and no clip in it
+ * yet, so a speed the designer picked, or one set by earlier footage, is never changed.
+ */
+export function speedFromFootage(doc: Doc, sceneId: string, filmed: number | undefined): number | null {
+  const scene = doc.elements[sceneId];
+  if (!scene || scene.type !== "frame" || scene.fps || !filmed || !(filmed > 0)) return null;
+  const hasClip = (ids: string[]): boolean => ids.some((id) => doc.elements[id]?.type === "video" || hasClip(doc.elements[id]?.childIds ?? []));
+  if (hasClip(scene.childIds)) return null;
+  const fps = nearestFps(filmed);
+  return fps === 30 ? null : fps;
+}
 
 export function sceneOf(doc: Doc, id: string): El | null {
   let el: El | undefined = doc.elements[id];

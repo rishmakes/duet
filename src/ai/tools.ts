@@ -13,7 +13,7 @@ import { extractPayload } from "../document/clipboard";
 import { canMask, canTurn, hasAnchor, worldBounds } from "../document/geometry";
 import { defaultLayout } from "../document/layout";
 import { outlineFromData } from "../document/path";
-import { ENTRANCES, sceneOf, spanOf } from "../document/time";
+import { ENTRANCES, sceneOf, spanOf, speedFromFootage } from "../document/time";
 import { dbText, dipKeys, loudnessMap } from "../document/sound";
 import { trackOf } from "../document/tracks";
 import { PEAK_SLICE, peaksOf, speechOf } from "../video/faces";
@@ -2013,7 +2013,7 @@ async function placeVideo(args: Args, by?: string): Promise<ToolResult> {
   let path = String(args.path);
   // Duet's own folder sits in the home folder, which is how the home folder is found
   path = await fullPath(path);
-  let info: { duration: number; width: number; height: number; sound: boolean };
+  let info: { duration: number; width: number; height: number; sound: boolean; fps: number };
   try {
     info = await invoke("video_info", { path });
   } catch (e) {
@@ -2036,6 +2036,9 @@ async function placeVideo(args: Args, by?: string): Promise<ToolResult> {
   const file = path.split(/[\\/]/).pop() ?? "Clip";
   const name = typeof args.name === "string" && args.name.trim() ? args.name.trim() : file;
   await ensureSaved();
+  // the first clip in a scene sets its speed (#418)
+  const speed = speedFromFootage(R.currentDoc(), sceneId, info.fps);
+  if (speed) R.dispatch("set_fps", { id: sceneId, fps: speed }, "ai", by);
   R.dispatch("create_element", { type: "video", id: String(args.id), parentId: sceneId, x, y, width, height, props: { src: path, name, start, end } }, "ai", by);
   if (!R.currentDoc().elements[String(args.id)]) return fail("The clip could not be placed there.");
   addMsg({ role: "note", text: `Brought in the clip ${file}`, ...stepNow() }, said());

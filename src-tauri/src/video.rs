@@ -60,6 +60,8 @@ pub struct VideoInfo {
     width: u32,
     height: u32,
     sound: bool,
+    /// Frames a second, as filmed; 0 when the file does not say.
+    fps: f64,
 }
 
 fn probe(path: &str) -> Result<VideoInfo, String> {
@@ -103,7 +105,10 @@ fn parse_info(text: &str) -> Option<VideoInfo> {
     if (turned.abs().round() as i64) % 180 == 90 {
         std::mem::swap(&mut width, &mut height);
     }
-    Some(VideoInfo { duration: duration.unwrap_or(0.0), width, height, sound: text.lines().any(|l| l.contains("Stream #") && l.contains("Audio:")) })
+    // "29.97 fps" on the picture line: the number just before the word
+    let words: Vec<&str> = picture.split(|c: char| c == ',' || c == ' ').filter(|w| !w.is_empty()).collect();
+    let fps = words.windows(2).find(|w| w[1] == "fps").and_then(|w| w[0].parse::<f64>().ok()).unwrap_or(0.0);
+    Some(VideoInfo { duration: duration.unwrap_or(0.0), width, height, sound: text.lines().any(|l| l.contains("Stream #") && l.contains("Audio:")), fps })
 }
 
 /// Whether a file has sound in it. Works for a sound file too, which has no picture.
@@ -839,10 +844,14 @@ mod tests {
         let info = parse_info(text).unwrap();
         assert!((info.duration - 970.2).abs() < 0.01);
         assert_eq!((info.width, info.height, info.sound), (3684, 1080, true));
+        assert_eq!(info.fps, 60.0);
         // an upright phone clip stored on its side
         let phone = "  Duration: 00:00:05.00, start: 0\n  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080, 30 fps\n      Side data:\n        displaymatrix: rotation of -90.00 degrees";
         let info = parse_info(phone).unwrap();
         assert_eq!((info.width, info.height, info.sound), (1080, 1920, false));
+        assert_eq!(info.fps, 30.0);
+        let film = "  Duration: 00:00:05.00, start: 0\n  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080, 23.98 fps, 23.98 tbr";
+        assert_eq!(parse_info(film).unwrap().fps, 23.98);
     }
 
     #[test]
