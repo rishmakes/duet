@@ -48,7 +48,7 @@ import type { RunsOn } from "../store/scripts";
 import { parentOf } from "../state/directions";
 import { addMsg, askDesigner, conversationProject, getChat, messagesOf, setMinimized, taskOf, updateMsg } from "./chat";
 import { outsideRules, skillsText } from "./rules";
-import { isOutside } from "./who";
+import { isOutside, toolLabel } from "./who";
 import { getPage } from "../ui/pages";
 import { getSkills, keepTaughtSkill } from "./skills";
 
@@ -2139,7 +2139,7 @@ setJobHooks({
     // the designer stopped it themselves: nothing to tell
     if (job.state === "stopped" && !job.by) return;
     const file = job.file?.split(/[\\/]/).pop() ?? "";
-    void tellMac(ok ? "Export ready" : "Export not made", ok ? `${job.what}: ${file}` : `${job.what}: ${job.error ?? ""}`);
+    void tellComputer(ok ? "Export ready" : "Export not made", ok ? `${job.what}: ${file}` : `${job.what}: ${job.error ?? ""}`);
     // the designer's own Export says how it went on the timeline; only an AI's video is told in the chat and the trail
     if (!job.by) return;
     addMsg({ role: ok ? "note" : "error", text: ok ? `Made the video ${file}` : `The video ${job.what} was not made. ${job.error ?? ""}`.trim() }, where);
@@ -2148,21 +2148,22 @@ setJobHooks({
   restSoon: (what) => {
     // the window comes back, even if it was closed, so the minute can be cancelled; Duet stays open for it
     void invoke("bring_back").catch(() => {});
-    void tellMac(what === "sleep" ? "Your computer sleeps in a minute" : "Your computer shuts down in a minute", "Every export is made. Cancel it in Duet.");
+    void tellComputer(what === "sleep" ? "Your computer sleeps in a minute" : "Your computer shuts down in a minute", "Every export is made. Cancel it in Duet.");
   },
   rest: (what) => {
     const word = what === "sleep" ? "sleep" : "shut down";
     invoke<boolean>("rest_computer", { what }).then(
       (done) => {
         // Duet dev never does it for real, it only says so
-        if (!done) void tellMac(`Duet dev would ${word} now`, "Duet dev never puts the computer to sleep or shuts it down.");
+        if (!done) void tellComputer(`Duet dev would ${word} now`, "Duet dev never puts the computer to sleep or shuts it down.");
       },
-      (e) => void tellMac(`Your computer could not ${word}`, String(e)),
+      (e) => void tellComputer(`Your computer could not ${word}`, String(e)),
     );
   },
 });
 
-async function tellMac(title: string, body: string) {
+/** A notification from the computer, Mac or Windows, for when the designer is in another app. */
+async function tellComputer(title: string, body: string) {
   try {
     const n = await import("@tauri-apps/plugin-notification");
     let ok = await n.isPermissionGranted();
@@ -2482,8 +2483,12 @@ function inLine(name: string, raw: unknown, by: string | undefined, thread: stri
  */
 function ask(summary: string, by?: string): Promise<boolean> {
   void invoke("bring_back").catch(() => undefined);
+  if (tellsComputer(by)) void tellComputer("Duet is asking", by ? `${toolLabel(by)} wants to: ${summary}` : summary);
   return askDesigner(summary, by, outOfChat(by));
 }
+
+/** Whether a question also comes as a notification: the designer is in another app, and has not allowed this AI everything. */
+export const tellsComputer = (by?: string) => !(by && getChat().trusted.includes(by)) && typeof document !== "undefined" && !document.hasFocus();
 
 /** Whether the designer would miss a question that is only in the chat. */
 export const outOfChat = (by?: string) => isOutside(by) || getChat().minimized || getPage() !== null;

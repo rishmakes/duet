@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => undefined }));
 
 import { allowAllFrom, answerApproval, askAgain, askDesigner, declineAllWaiting, getChat, setMinimized } from "../ai/chat";
-import { outOfChat } from "../ai/tools";
+import { outOfChat, tellsComputer } from "../ai/tools";
 import { closePage, goHome } from "./pages";
 import AskBox from "./AskBox";
 
@@ -79,5 +79,26 @@ describe("Allow all", () => {
     declineAllWaiting();
     expect(await again).toBe(false);
     expect(await other).toBe(false);
+  });
+});
+
+// with Duet behind other apps, a question in Duet was not enough either (#521)
+describe("a notification from the computer", () => {
+  it("comes with a question only while the designer is in another app, and never for a trusted AI", async () => {
+    const was = globalThis.document;
+    let focused = true;
+    globalThis.document = { hasFocus: () => focused } as unknown as Document;
+    try {
+      expect(tellsComputer("Claude Code (outside)")).toBe(false);
+      focused = false;
+      expect(tellsComputer("Claude Code (outside)")).toBe(true);
+      const asked = askDesigner("Delete Rectangle 1", "Zed (outside)", true);
+      allowAllFrom(getChat().asking[0].id, "Zed (outside)");
+      await asked;
+      expect(tellsComputer("Zed (outside)")).toBe(false);
+      askAgain("Zed (outside)");
+    } finally {
+      globalThis.document = was;
+    }
   });
 });
