@@ -8520,10 +8520,12 @@ input.chathome-name.rename {
   color: var(--muted);
 }
 
-/* the timeline maximised: everything between the top bar and the history line is the timeline */
+/* the timeline maximised: everything between the top bar and the history line is the timeline. A folded panel's strip
+   goes too: its place is not in this layout, so it made a row of its own under the history line (#385) */
 .app.time-max .tabbar,
 .app.time-max .left,
 .app.time-max .right,
+.app.time-max .panel-strip,
 .app.time-max main.canvas {
   display: none;
 }

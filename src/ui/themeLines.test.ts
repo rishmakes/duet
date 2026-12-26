@@ -96,3 +96,10 @@ describe("a picked gap (#525)", () => {
     expect(body).not.toMatch(/--accent/);
   });
 });
+
+describe("the timeline full window (#385)", () => {
+  it("hides a folded panel's strip, which has no place there and made an empty row under the history line", () => {
+    const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.time-max main.canvas")) ?? "";
+    expect(hidden).toContain(".app.time-max .panel-strip");
+  });
+});
