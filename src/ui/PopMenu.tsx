@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from "react-dom";
 import Icon from "./Icons";
 import type { IconName } from "./Icons";
+import { MAC, keyText } from "./shortcuts";
 
 /**
  * Every menu in Duet (#513): one menu open at a time, drawn here, always inside the window. A place opens it with
@@ -11,7 +12,7 @@ import type { IconName } from "./Icons";
 
 export interface MenuItem {
   label: string;
-  /** The shortcut that does the same, shown on the right. */
+  /** The shortcut that does the same, shown on the right, written the Mac way: Windows shows Ctrl and Alt. */
   hint?: string;
   icon?: IconName;
   /** A longer word on what it does, shown when the pointer rests on it. */
@@ -202,7 +203,7 @@ export function MenuHost() {
           >
             {e.icon && <Icon name={e.icon} size={14} />}
             <span>{e.label}</span>
-            {e.hint && <kbd>{e.hint}</kbd>}
+            {e.hint && <kbd>{keyText(e.hint, MAC)}</kbd>}
           </div>
         );
       })}

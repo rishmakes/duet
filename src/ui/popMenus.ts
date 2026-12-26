@@ -17,7 +17,7 @@ import { boardsOf, onOpenBoard, openBoard } from "../document/boards";
 import { closeMenu, getOpenMenu, openMenu } from "./PopMenu";
 import type { MenuEntry } from "./PopMenu";
 import type { IconName } from "./Icons";
-import { MAC } from "./shortcuts";
+import { MAC, WIN } from "./shortcuts";
 import { duplicateLook, removeLook } from "./customLooks";
 import type { Recent } from "../project/project";
 import { copyProject, moveProjectTo, removeRecent, TRASH_DAYS, trashProject } from "../project/project";
@@ -29,6 +29,9 @@ import { isProjectOpen, leaveProject } from "./ChatHome";
  * a place with no menu shows nothing, because main.tsx stops the system's own menu everywhere. Items run the
  * same commands as the buttons and keys. To give a place a menu, or a menu a new item, add it here.
  */
+
+/** Each computer's own name for where files are shown. */
+const SHOW_FILE = MAC ? "Show in Finder" : WIN ? "Show in Explorer" : "Show in folder";
 
 /** Open a menu where the pointer is, instead of the system's own. */
 export function rightClick(e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }, entries: MenuEntry[]) {
@@ -57,7 +60,7 @@ export function selectionMenu(): MenuEntry[] {
   });
 
   // a clip or a sound is kept where it is on the computer, so it can be shown there; pictures are saved inside the file
-  if (one && playsFile(one) && one.src) out.push({ label: "Show in Finder", run: () => void revealItemInDir(one.src).catch((e) => logError("show in finder", e)) });
+  if (one && playsFile(one) && one.src) out.push({ label: SHOW_FILE, run: () => void revealItemInDir(one.src).catch((e) => logError("show in finder", e)) });
 
   if (canBeComponent(one ?? undefined)) {
     out.push({ label: "Make a component", hint: "Cmd Option K", run: () => dispatch("create_component", { id: one!.id }) });
@@ -289,7 +292,7 @@ export function mediaMenu(
   if (!m.scene && (m.src || m.kind === "folder")) out.push({ label: "Add to the timeline", run: act.toTimeline });
   if (m.kind === "folder") out.push({ label: "Add clips into this folder", run: act.addInto });
   const src = m.src;
-  if (src) out.push({ label: "Show in Finder", run: () => void revealItemInDir(src).catch((e) => logError("show in finder", e)) });
+  if (src) out.push({ label: SHOW_FILE, run: () => void revealItemInDir(src).catch((e) => logError("show in finder", e)) });
   if (m.folderId && m.kept) out.push({ label: "Move to the top", run: () => dispatch("move_media", { ids: [m.id], folderId: null }) });
   if (m.kept) out.push("line", { label: m.kind === "folder" ? "Remove folder from Media" : "Remove from Media", danger: true, run: act.remove });
   return out;
@@ -312,7 +315,7 @@ export function dropFrom(button: Element, entries: MenuEntry[]) {
 /** A project on Home or in Kitchen's list. */
 export function projectMenu(r: Recent, onRename?: (path: string) => void): MenuEntry[] {
   const warn = (title: string) => (why: string | null) => void (why && message(why, { title, kind: "warning" }));
-  const out: MenuEntry[] = [{ label: "Show in Finder", icon: "folder", run: () => void revealItemInDir(r.path) }];
+  const out: MenuEntry[] = [{ label: SHOW_FILE, icon: "folder", run: () => void revealItemInDir(r.path) }];
   if (onRename) out.push({ label: "Rename", icon: "pen", run: () => onRename(r.path) });
   out.push(
     { label: "Move to…", icon: "move-to", title: "Move the file to another folder. Its history and conversation go with it.", run: () => void moveProjectTo(r.path).then(warn("Move to")) },
