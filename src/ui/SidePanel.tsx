@@ -5,9 +5,11 @@ import type { ReactNode } from "react";
  * and the body under it, the only part that scrolls, so the scroll bar starts under the top (#489, #447).
  * `scrolls` false for a body that scrolls its own insides, like the chat.
  */
-export default function SidePanel({ side, top, children, className, name, scrolls = true }: {
+export default function SidePanel({ side, top, bottom, children, className, name, scrolls = true }: {
   side: "left" | "right";
   top: ReactNode;
+  /** Kept at the foot of the panel while the list above it scrolls, such as the boards in Video (#524). */
+  bottom?: ReactNode;
   children: ReactNode;
   className?: string;
   name?: string;
@@ -17,6 +19,7 @@ export default function SidePanel({ side, top, children, className, name, scroll
     <aside className={`${side}${className ? ` ${className}` : ""}`} data-name={name}>
       {top}
       <div className={scrolls ? "side-body" : "side-body still"}>{children}</div>
+      {bottom}
     </aside>
   );
 }

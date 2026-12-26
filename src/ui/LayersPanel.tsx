@@ -38,7 +38,7 @@ export const leftTabs = (video: boolean) => (video ? VIDEO_TABS : ALL_TABS);
 export const shownTab = (leftTab: LeftTab | null | undefined, video: boolean): LeftTab =>
   (leftTab === "clips" || leftTab === "captions" || leftTab === "words") && !video ? "layers" : leftTab ?? (video ? "clips" : "layers");
 
-/** Where the boards sit in Layers: on top in Design, below the scenes in Video, so the scenes come first (#524). */
+/** Where the boards sit in Layers: on top in Design, at the foot of the panel in Video, so the scenes come first (#524). */
 export const boardsPlace = (video: boolean): "top" | "bottom" => (video ? "bottom" : "top");
 
 /**
@@ -503,6 +503,8 @@ export default function LayersPanel() {
       className={tab === "words" && video ? "words-tab" : undefined}
       // the Words tab scrolls its own list, under its title
       scrolls={!(tab === "words" && video)}
+      // in Video the boards stay at the foot of the panel, however few layers there are (#524)
+      bottom={tab === "layers" && boardsPlace(video) === "bottom" ? <Boards doc={doc} dragging={dragging} onDropped={end} below /> : undefined}
       top={
         // the tabs and the hint stay put while the list under them scrolls
         <div>
@@ -557,7 +559,6 @@ export default function LayersPanel() {
           }}
         />
       </div>
-      {tab === "layers" && boardsPlace(video) === "bottom" && <Boards doc={doc} dragging={dragging} onDropped={end} below />}
     </SidePanel>
   );
 }

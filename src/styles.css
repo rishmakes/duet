@@ -8947,8 +8947,11 @@ input.chathome-name.rename {
 .boards {
   padding: 4px 6px 6px;
 }
-/* in Video the boards come after the scenes, set apart by a line (#524) */
+/* in Video the boards sit at the foot of the panel, under the scenes, set apart by a line; a long list scrolls above them (#524) */
 .boards.below {
+  flex: none;
+  max-height: 40%;
+  overflow: auto;
   border-top: 1px solid var(--line);
   padding-top: 8px;
 }
