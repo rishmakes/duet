@@ -1,13 +1,17 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { playsFile } from "../document/types";
+import type { El, Moving } from "../document/types";
+import { soundChanged } from "../document/sound";
+import { cutNow } from "../video/edit";
+import { getPickedTrack, pickTrack } from "./pickedTrack";
 import { logError } from "../errorLog";
 import { pastePayload } from "../canvas/CanvasView";
-import { newId } from "../commands";
+import { MARKER_COLORS, newId } from "../commands";
 import { defaultLayout } from "../document/layout";
 import { extractPayload } from "../document/clipboard";
 import { currentDoc, dispatch, getState, select } from "../state/store";
 import { maskChoice, maskSelection, newPaintLayer, paintLayerSpot, traceSelection } from "./actions";
-import { getLayout } from "./layout";
+import { getLayout, setLayout } from "./layout";
 import { canBeComponent } from "../document/components";
 import { boardsOf, onOpenBoard, openBoard } from "../document/boards";
 import { openMenu } from "./PopMenu";
@@ -126,4 +130,130 @@ export function selectionMenu(): MenuEntry[] {
     },
   });
   return out;
+}
+
+/* ---------- the timeline ---------- */
+
+/** What the right-clicked clip changes: all that is picked if it is among them, else just it. */
+const withPicked = (el: El) => {
+  const sel = getState().selection;
+  return sel.includes(el.id) ? sel : [el.id];
+};
+
+/** A keyframe right-clicked on a layer's strip in Motion: what it holds, at its time. */
+export interface KeyMark {
+  id: string;
+  t: number;
+  props?: Moving[];
+}
+
+/** A clip in Edit or a layer in Motion; with `mark`, a keyframe on it, which comes first. */
+export function clipMenu(el: El, opt: { mark?: KeyMark; unpick: () => void; transcribe: () => void }): MenuEntry[] {
+  const t = () => getState().clock.t;
+  const out: MenuEntry[] = [];
+  const m = opt.mark;
+  if (m)
+    out.push(
+      {
+        label: "Remove this keyframe",
+        hint: "Delete",
+        name: "remove-this-mark",
+        run: () => {
+          opt.unpick();
+          dispatch("remove_key", { ids: [m.id], props: m.props, t: m.t });
+        },
+      },
+      "line",
+    );
+  out.push(
+    {
+      label: "Split",
+      hint: "S",
+      run: () => {
+        const sceneId = getState().clock.scene;
+        if (sceneId) dispatch("split_at", { sceneId, t: t(), ids: [el.id] });
+      },
+    },
+    { label: "Delete", hint: "Delete", name: "menu-delete", run: () => dispatch("delete_elements", { ids: withPicked(el) }) },
+    { label: "Delete and close the gap", hint: "D", name: "menu-ripple-delete", run: () => dispatch("ripple_delete", { ids: withPicked(el), ownTrack: true }) },
+    { label: "Cut away what comes before", name: "menu-cut-before", run: () => cutNow("before") },
+    { label: "Cut away what comes after", name: "menu-cut-after", run: () => cutNow("after") },
+  );
+  if (playsFile(el)) {
+    // speed and sound live in Properties: these open the panel on them
+    const props = () => setLayout({ rightHidden: false, videoTab: "properties" });
+    out.push("line", { label: "Speed…", name: "menu-speed", run: props }, { label: "Volume…", name: "menu-volume", run: props });
+    if (soundChanged(el)) out.push({ label: "Reset sound", name: "menu-reset-volume", run: () => dispatch("reset_sound", { ids: [el.id] }) });
+    out.push({
+      label: "Transcribe…",
+      name: "menu-transcribe",
+      run: () => {
+        select([el.id]);
+        opt.transcribe();
+      },
+    });
+  }
+  out.push("line");
+  for (const [to, label, hint] of [
+    ["up", "Bring forward", "Cmd ]"],
+    ["top", "Bring to front", "Shift Cmd ]"],
+    ["down", "Send backward", "Cmd ["],
+    ["bottom", "Send to back", "Shift Cmd ["],
+  ] as const)
+    out.push({ label, hint, run: () => dispatch("arrange_elements", { ids: withPicked(el), to }) });
+  out.push("line");
+  for (const [props, label, hint] of [
+    [["x", "y"], "Keyframe position", "Option Shift P"],
+    [["width", "height"], "Keyframe size", "Option Shift S"],
+    [["opacity"], "Keyframe opacity", "Option Shift T"],
+    [["rotation"], "Keyframe rotation", "Option Shift R"],
+  ] as const)
+    out.push({ label, hint, run: () => dispatch("key_now", { ids: [el.id], props: [...props], t: t() }) });
+  out.push("line", { label: "Remove all keyframes", run: () => dispatch("remove_key", { ids: [el.id] }) });
+  return out;
+}
+
+/** A marker on the timeline's ruler. */
+export function markerMenu(sceneId: string, markerId: string, rename: () => void): MenuEntry[] {
+  return [
+    { label: "Rename", name: "rename-marker", run: rename },
+    { colors: MARKER_COLORS, name: "marker-colour", pick: (color) => dispatch("update_marker", { id: sceneId, markerId, color }) },
+    "line",
+    { label: "Remove marker", name: "remove-marker", run: () => dispatch("remove_marker", { id: sceneId, markerId }) },
+  ];
+}
+
+/** The work area's bar on the ruler. */
+export function workAreaMenu(sceneId: string): MenuEntry[] {
+  return [{ label: "Clear the work area", name: "clear-work-area", run: () => dispatch("set_work_area", { id: sceneId, clear: true }) }];
+}
+
+/** An empty gap picked on a track in Edit (#236). */
+export function gapMenu(closeGap: () => void): MenuEntry[] {
+  return [{ label: "Close the gap", hint: "D", name: "menu-close-gap", run: closeGap }];
+}
+
+/** A track's name in Edit. `clips` is how many go with it if it is deleted, so the menu says so first (#399). */
+export function trackMenu(sceneId: string, index: number, clips: number, rename: () => void): MenuEntry[] {
+  const add = (by: 0 | 1) => () => {
+    dispatch("add_track", { id: sceneId, index: index + by });
+    pickTrack({ frameId: sceneId, index: index + by });
+    select([sceneId]);
+  };
+  return [
+    { label: "Rename", run: rename },
+    { label: "New track above", run: add(0) },
+    { label: "New track below", run: add(1) },
+    "line",
+    {
+      label: clips ? `Delete track and its ${clips} ${clips === 1 ? "clip" : "clips"}` : "Delete track",
+      danger: true,
+      run: () => {
+        dispatch("delete_track", { id: sceneId, track: { index } });
+        // the picked track keeps pointing at the same one
+        const was = getPickedTrack();
+        if (was?.frameId === sceneId) pickTrack(was.index === index ? null : was.index > index ? { ...was, index: was.index - 1 } : was);
+      },
+    },
+  ];
 }

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { MARKER_COLORS, runCommand } from "../commands";
+import { runCommand } from "../commands";
 import { KEY_GROUPS, fileTimeAt, frameTimeAt, sceneOf, spanOf } from "../document/time";
 import { trimPoints } from "../document/words";
 import { MOVING, playsFile } from "../document/types";
@@ -19,7 +19,7 @@ import { canTurn } from "../document/geometry";
 import { leftOut, toggleSolo, useSolo } from "../canvas/solo";
 import ClipFace from "./ClipFace";
 import VolumeLine from "./VolumeLine";
-import { fromLevel, levelText, soundChanged, toLevel } from "../document/sound";
+import { fromLevel, levelText, toLevel } from "../document/sound";
 import { setKeyFocus } from "./keyFocus";
 import { addMedia } from "../video/scene";
 import { CLIP_DRAG, LAYER_DRAG, draggedFootage, dropFilesOnTimeline, droppedFilesPaths, droppedPaths, mediaKind, placeFromClips, placeLayerPictures } from "../video/media";
@@ -30,6 +30,7 @@ import type { TimeTool } from "./layout";
 import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
+import { clipMenu, gapMenu, markerMenu, rightClick, trackMenu, workAreaMenu } from "./popMenus";
 import { freezeDragRows, letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC } from "./shortcuts";
@@ -37,7 +38,7 @@ import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
 import { rowLook, shiftedRows, trackRows } from "../document/tracks";
 import type { TrackRow } from "../document/tracks";
-import { getPickedTrack, pickTrack, usePickedTrack } from "./pickedTrack";
+import { pickTrack, usePickedTrack } from "./pickedTrack";
 import { ASK_TRANSCRIBE, HearingCard, HearingLine, TranscribeBox, useHearingAll } from "./Transcribe";
 import { AutoCaptionsBox } from "./AutoCaptions";
 import CutSeams from "./CutSeams";
@@ -178,7 +179,6 @@ export default function TimeStrip() {
   useEffect(() => {
     if (look !== "cut" && toolNow() !== "select") pickTimeTool("select");
   }, [look]);
-  const [menu, setMenu] = useState<{ x: number; y: number; el: El; mark?: Picked } | null>(null);
   // the Transcribe box, for one clip, opened from its menu or from the bar under the timeline
   const [askWords, setAskWords] = useState<string | null>(null);
   useDismiss(!!askWords, () => setAskWords(null), "[data-card='act-transcribe']");
@@ -187,13 +187,10 @@ export default function TimeStrip() {
     window.addEventListener(ASK_TRANSCRIBE, open);
     return () => window.removeEventListener(ASK_TRANSCRIBE, open);
   }, []);
-  useDismiss(!!menu, () => setMenu(null), ".ctx");
   // an empty gap picked on a track in Edit, which D or its menu closes (#236)
   const [gap, setGap] = useState<Gap | null>(null);
   const gapRef = useRef(gap);
   gapRef.current = gap;
-  const [gapMenu, setGapMenu] = useState<{ x: number; y: number } | null>(null);
-  useDismiss(!!gapMenu, () => setGapMenu(null), ".ctx");
   // picking a clip, or any change to the design, lets go of the gap
   useEffect(() => setGap(null), [doc]);
   useEffect(() => {
@@ -202,16 +199,11 @@ export default function TimeStrip() {
   const closeGapNow = () => {
     const g = gapRef.current;
     setGap(null);
-    setGapMenu(null);
     const scene = getState().clock.scene;
     if (g && scene) dispatch("close_gap", { sceneId: scene, track: g.track, sound: g.sound, at: (g.start + g.end) / 2 });
   };
   // the track picked by its name, which paste puts clips on, and the menu of a track's name
   const trackPick = usePickedTrack();
-  const [trackMenu, setTrackMenu] = useState<{ x: number; y: number; index: number; name: string; key: string } | null>(null);
-  useDismiss(!!trackMenu, () => setTrackMenu(null), ".ctx");
-  const [markerMenu, setMarkerMenu] = useState<{ x: number; y: number; id: string } | null>(null);
-  useDismiss(!!markerMenu, () => setMarkerMenu(null), ".ctx");
   useDismiss(hushing, () => setHushing(false), ".hush-anchor");
   useDismiss(captioning, () => setCaptioning(false), "[data-card='act-captions']");
   const [markerEdit, setMarkerEdit] = useState<string | null>(null);
@@ -1498,11 +1490,9 @@ export default function TimeStrip() {
     window.addEventListener("pointerup", up);
   };
   const markMenu = (e: React.MouseEvent, el: El, t: number, props?: Moving[]) => {
-    e.preventDefault();
-    e.stopPropagation();
     select([el.id]);
     setPicked([{ id: el.id, t, props }]);
-    setMenu({ x: e.clientX, y: e.clientY, el, mark: { id: el.id, t, props } });
+    rightClick(e, clipMenu(el, { mark: { id: el.id, t, props }, unpick: () => setPicked([]), transcribe: () => setAskWords("open") }));
   };
 
   /** Pull the right edge of the names to read more of them, or give the lanes more room. */
@@ -1575,10 +1565,8 @@ export default function TimeStrip() {
         }
         onPointerDown={(e) => drag(e, el, "all")}
         onContextMenu={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
           select([el.id]);
-          setMenu({ x: e.clientX, y: e.clientY, el });
+          rightClick(e, clipMenu(el, { unpick: () => setPicked([]), transcribe: () => setAskWords("open") }));
         }}
       >
         {look === "cut" && playsFile(el) && <ClipFace el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
@@ -1702,7 +1690,7 @@ export default function TimeStrip() {
   };
 
   return (
-    <section className={`time ${look === "cut" ? "cut" : ""} ${stretchTool ? "stretching" : ""} ${bladeTool ? "blading" : ""}`} style={{ "--names": `${NAMES}px` } as React.CSSProperties} data-name="time-strip" onContextMenu={(e) => { e.preventDefault(); setMenu(null); }}>
+    <section className={`time ${look === "cut" ? "cut" : ""} ${stretchTool ? "stretching" : ""} ${bladeTool ? "blading" : ""}`} style={{ "--names": `${NAMES}px` } as React.CSSProperties} data-name="time-strip" onContextMenu={(e) => e.preventDefault()}>
       <HearingCard />
       <div className="time-bar">
         <button className="pill play-btn" data-name="play" onClick={togglePlay} title={clock.playing ? "Pause" : "Play"} aria-label={clock.playing ? "Pause" : "Play"}>
@@ -1944,11 +1932,7 @@ export default function TimeStrip() {
                 style={{ left: frame.workArea.start * pps, width: Math.max(2, (frame.workArea.end - frame.workArea.start) * pps) }}
                 title="The work area: playing starts and stops here. B and N set its ends at the playhead. Right-click to clear it."
                 onPointerDown={(e) => dragWork(e, "bar")}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setMarkerMenu({ x: e.clientX, y: e.clientY, id: "work" });
-                }}
+                onContextMenu={(e) => rightClick(e, workAreaMenu(frame.id))}
               >
                 <em className="work-l" onPointerDown={(e) => dragWork(e, "start")} />
                 <em className="work-r" onPointerDown={(e) => dragWork(e, "end")} />
@@ -1966,11 +1950,7 @@ export default function TimeStrip() {
                   e.stopPropagation();
                   setMarkerEdit(m.id);
                 }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setMarkerMenu({ x: e.clientX, y: e.clientY, id: m.id });
-                }}
+                onContextMenu={(e) => rightClick(e, markerMenu(frame.id, m.id, () => setMarkerEdit(m.id)))}
               >
                 {markerEdit === m.id ? (
                   <input
@@ -2040,11 +2020,8 @@ export default function TimeStrip() {
                 }}
                 onDoubleClick={() => (look === "layers" || row.track) && setRenaming(row.key)}
                 onContextMenu={(e) => {
-                  if (!row.track) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setMenu(null);
-                  setTrackMenu({ x: e.clientX, y: e.clientY, ...row.track, name: row.name, key: row.key });
+                  if (!row.track || !frame) return;
+                  rightClick(e, trackMenu(frame.id, row.track.index, row.items.length, () => setRenaming(row.key)));
                 }}
                 title={look === "layers" ? `${row.name}. Double-click to rename, drag up or down to reorder` : row.track ? `${row.name}. Click to paste onto it, double-click to rename, right click for more` : row.name}
               >
@@ -2183,10 +2160,9 @@ export default function TimeStrip() {
                   if (look !== "cut") return;
                   const g = gapAt(row, (e.clientX - e.currentTarget.getBoundingClientRect().left) / pps);
                   if (!g) return;
-                  e.preventDefault();
                   setGap(g);
                   select([]);
-                  setGapMenu({ x: e.clientX, y: e.clientY });
+                  rightClick(e, gapMenu(closeGapNow));
                 }}
               >
                 {gap && row.saved?.id === gap.track && (rowLook(row.items) === "sound") === gap.sound && (
@@ -2397,299 +2373,6 @@ export default function TimeStrip() {
         )}
       </div>
       <CutMenu doc={doc} />
-      {markerMenu && frame && (
-        <div className="ctx" style={{ left: Math.max(10, Math.min(markerMenu.x, window.innerWidth - 230)), top: Math.max(10, Math.min(markerMenu.y, window.innerHeight - 200)) }}>
-          {markerMenu.id === "work" ? (
-            <div
-              className="ctx-item"
-              data-name="clear-work-area"
-              onClick={() => {
-                dispatch("set_work_area", { id: frame.id, clear: true });
-                setMarkerMenu(null);
-              }}
-            >
-              <span>Clear the work area</span>
-            </div>
-          ) : (
-            <>
-          <div
-            className="ctx-item"
-            data-name="rename-marker"
-            onClick={() => {
-              setMarkerEdit(markerMenu.id);
-              setMarkerMenu(null);
-            }}
-          >
-            <span>Rename</span>
-          </div>
-          <div className="ctx-colors">
-            {MARKER_COLORS.map((c) => (
-              <button
-                key={c}
-                className="marker-dot"
-                data-name="marker-colour"
-                style={{ background: c }}
-                title="Colour"
-                onClick={() => {
-                  dispatch("update_marker", { id: frame.id, markerId: markerMenu.id, color: c });
-                  setMarkerMenu(null);
-                }}
-              />
-            ))}
-          </div>
-          <div className="ctx-line" />
-          <div
-            className="ctx-item"
-            data-name="remove-marker"
-            onClick={() => {
-              dispatch("remove_marker", { id: frame.id, markerId: markerMenu.id });
-              setMarkerMenu(null);
-            }}
-          >
-            <span>Remove marker</span>
-          </div>
-            </>
-          )}
-        </div>
-      )}
-      {gapMenu && gap && (
-        <div className="ctx" data-name="gap-menu" style={{ left: Math.max(10, Math.min(gapMenu.x, window.innerWidth - 230)), top: Math.max(10, Math.min(gapMenu.y, window.innerHeight - 80)) }}>
-          <div className="ctx-item" data-name="menu-close-gap" onClick={closeGapNow}>
-            <span>Close the gap</span>
-            <kbd>D</kbd>
-          </div>
-        </div>
-      )}
-      {trackMenu && (
-        <div className="ctx" data-name="track-menu" style={{ left: Math.max(10, Math.min(trackMenu.x, window.innerWidth - 230)), top: Math.max(10, Math.min(trackMenu.y, window.innerHeight - 200)) }}>
-          <div
-            className="ctx-item"
-            onClick={() => {
-              setRenaming(trackMenu.key);
-              setTrackMenu(null);
-            }}
-          >
-            <span>Rename</span>
-          </div>
-          {([["New track above", 0], ["New track below", 1]] as const).map(([label, by]) => (
-            <div
-              key={label}
-              className="ctx-item"
-              onClick={() => {
-                const { index } = trackMenu;
-                setTrackMenu(null);
-                dispatch("add_track", { id: frame.id, index: index + by });
-                pickTrack({ frameId: frame.id, index: index + by });
-                select([frame.id]);
-              }}
-            >
-              <span>{label}</span>
-            </div>
-          ))}
-          <div className="ctx-line" />
-          <div
-            className="ctx-item danger"
-            onClick={() => {
-              const { index } = trackMenu;
-              setTrackMenu(null);
-              dispatch("delete_track", { id: frame.id, track: { index } });
-              // the picked track keeps pointing at the same one
-              const was = getPickedTrack();
-              if (was?.frameId === frame.id) pickTrack(was.index === index ? null : was.index > index ? { ...was, index: was.index - 1 } : was);
-            }}
-          >
-            {/* it says what goes with it, before it goes (#399) */}
-            <span>{(() => {
-              const n = rowsRef.current[trackMenu.index]?.items.length ?? 0;
-              return n ? `Delete track and its ${n} ${n === 1 ? "clip" : "clips"}` : "Delete track";
-            })()}</span>
-          </div>
-        </div>
-      )}
-      {menu && (
-        <div
-          className="ctx"
-          style={{
-            left: Math.max(10, Math.min(menu.x, window.innerWidth - 230)),
-            top: Math.max(10, Math.min(menu.y, window.innerHeight - 420)),
-          }}
-        >
-          {menu.mark && (
-            <>
-              <div
-                className="ctx-item"
-                data-name="remove-this-mark"
-                onClick={() => {
-                  const m = menu.mark!;
-                  setMenu(null);
-                  setPicked([]);
-                  dispatch("remove_key", { ids: [m.id], props: m.props, t: m.t });
-                }}
-              >
-                <span>Remove this keyframe</span>
-                <kbd>Delete</kbd>
-              </div>
-              <div className="ctx-line" />
-            </>
-          )}
-          <div
-            className="ctx-item"
-            onClick={() => {
-              const el = menu.el;
-              setMenu(null);
-              if (sceneId) dispatch("split_at", { sceneId, t: clock.t, ids: [el.id] });
-            }}
-          >
-            <span>Split</span>
-            <kbd>S</kbd>
-          </div>
-          <div
-            className="ctx-item"
-            data-name="menu-delete"
-            onClick={() => {
-              const el = menu.el;
-              setMenu(null);
-              dispatch("delete_elements", { ids: selection.includes(el.id) ? selection : [el.id] });
-            }}
-          >
-            <span>Delete</span>
-            <kbd>Delete</kbd>
-          </div>
-          <div
-            className="ctx-item"
-            data-name="menu-ripple-delete"
-            onClick={() => {
-              const el = menu.el;
-              setMenu(null);
-              dispatch("ripple_delete", { ids: selection.includes(el.id) ? selection : [el.id], ownTrack: true });
-            }}
-          >
-            <span>Delete and close the gap</span>
-            <kbd>D</kbd>
-          </div>
-          <div className="ctx-item" data-name="menu-cut-before" onClick={() => (setMenu(null), cutNow("before"))}>
-            <span>Cut away what comes before</span>
-          </div>
-          <div className="ctx-item" data-name="menu-cut-after" onClick={() => (setMenu(null), cutNow("after"))}>
-            <span>Cut away what comes after</span>
-          </div>
-          {playsFile(menu.el) && (
-            <>
-              <div className="ctx-line" />
-              {/* speed and sound live in Properties: these open the panel on them */}
-              <div className="ctx-item" data-name="menu-speed" onClick={() => (setMenu(null), setLayout({ rightHidden: false, videoTab: "properties" }))}>
-                <span>Speed…</span>
-              </div>
-              <div className="ctx-item" data-name="menu-volume" onClick={() => (setMenu(null), setLayout({ rightHidden: false, videoTab: "properties" }))}>
-                <span>Volume…</span>
-              </div>
-              {soundChanged(menu.el) && (
-                <div
-                  className="ctx-item"
-                  data-name="menu-reset-volume"
-                  onClick={() => {
-                    const el = menu.el;
-                    setMenu(null);
-                    dispatch("reset_sound", { ids: [el.id] });
-                  }}
-                >
-                  <span>Reset sound</span>
-                </div>
-              )}
-              <div
-                className="ctx-item"
-                data-name="menu-transcribe"
-                onClick={() => {
-                  const el = menu.el;
-                  setMenu(null);
-                  select([el.id]);
-                  setAskWords("open");
-                }}
-              >
-                <span>Transcribe…</span>
-              </div>
-            </>
-          )}
-          <div className="ctx-line" />
-          {(
-            [
-              ["up", "Bring forward", "Cmd ]"],
-              ["top", "Bring to front", "Shift Cmd ]"],
-              ["down", "Send backward", "Cmd ["],
-              ["bottom", "Send to back", "Shift Cmd ["],
-            ] as const
-          ).map(([to, label, hint]) => (
-            <div
-              key={to}
-              className="ctx-item"
-              onClick={() => {
-                const el = menu.el;
-                setMenu(null);
-                dispatch("arrange_elements", { ids: selection.includes(el.id) ? selection : [el.id], to });
-              }}
-            >
-              <span>{label}</span>
-              <kbd>{hint}</kbd>
-            </div>
-          ))}
-          <div className="ctx-line" />
-          <div
-            className="ctx-item"
-            onClick={() => {
-              const el = menu.el;
-              setMenu(null);
-              dispatch("key_now", { ids: [el.id], props: ["x", "y"], t: clock.t });
-            }}
-          >
-            <span>Keyframe position</span>
-            <kbd>Option Shift P</kbd>
-          </div>
-          <div
-            className="ctx-item"
-            onClick={() => {
-              const el = menu.el;
-              setMenu(null);
-              dispatch("key_now", { ids: [el.id], props: ["width", "height"], t: clock.t });
-            }}
-          >
-            <span>Keyframe size</span>
-            <kbd>Option Shift S</kbd>
-          </div>
-          <div
-            className="ctx-item"
-            onClick={() => {
-              const el = menu.el;
-              setMenu(null);
-              dispatch("key_now", { ids: [el.id], props: ["opacity"], t: clock.t });
-            }}
-          >
-            <span>Keyframe opacity</span>
-            <kbd>Option Shift T</kbd>
-          </div>
-          <div
-            className="ctx-item"
-            onClick={() => {
-              const el = menu.el;
-              setMenu(null);
-              dispatch("key_now", { ids: [el.id], props: ["rotation"], t: clock.t });
-            }}
-          >
-            <span>Keyframe rotation</span>
-            <kbd>Option Shift R</kbd>
-          </div>
-          <div className="ctx-line" />
-          <div
-            className="ctx-item"
-            onClick={() => {
-              const el = menu.el;
-              setMenu(null);
-              dispatch("remove_key", { ids: [el.id] });
-            }}
-          >
-            <span>Remove all keyframes</span>
-          </div>
-        </div>
-      )}
     </section>
   );
 }
