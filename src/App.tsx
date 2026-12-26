@@ -334,14 +334,18 @@ export default function App() {
   // the chat floats over the canvas, or sits under the right panel
   const chatCol = 0;
   const timeMax = dock.timeMax && !cooking && dock.mode === "motion";
+  // ~ over a side panel: that panel alone, across the work area
+  const panelMax = !cooking && !timeMax && dock.panelMax && !(dock.panelMax === "left" ? leftOff : rightOff) ? dock.panelMax : null;
   const appStyle = cooking
     ? { gridTemplateColumns: "auto minmax(0, 1fr)", gridTemplateRows: `44px minmax(0, 1fr) ${hist}`, gridTemplateAreas: '"top top" "projects kitchen" "projects hist"' }
     : {
     gridTemplateColumns: dock.swapped ? `auto ${chatCol}px ${rightStrip ? STRIP_W : rw}px 1fr ${leftStrip ? STRIP_W : lw}px` : `auto ${chatCol}px ${leftStrip ? STRIP_W : lw}px 1fr ${rightStrip ? STRIP_W : rw}px`,
-    // the tools float over the canvas like Kitchen's, so their row takes no room, except in the maximised timeline
-    gridTemplateRows: `44px ${timeMax ? "40px" : "0px"} minmax(0, 1fr) auto ${hist}`,
+    // the tools float over the canvas like Kitchen's, so their row takes no room; a part filling the window has no tools at all
+    gridTemplateRows: `44px 0px minmax(0, 1fr) auto ${hist}`,
     gridTemplateAreas: timeMax
       ? '"top top top top top" "projects chat bar bar bar" "projects chat time time time" "projects chat time time time" "projects hist hist hist hist"'
+      : panelMax
+      ? `"top top top top top" "projects chat bar bar bar" "projects chat ${panelMax} ${panelMax} ${panelMax}" "projects chat ${panelMax} ${panelMax} ${panelMax}" "projects hist hist hist hist"`
       : dock.swapped
       ? '"top top top top top" "projects chat right bar left" "projects chat right canvas left" ' + (chatUnder ? '"projects chat right time time"' : '"projects chat time time time"') + ' "projects hist hist hist hist"'
       : '"top top top top top" "projects chat left bar right" "projects chat left canvas right" ' + (chatUnder ? '"projects chat time time right"' : '"projects chat time time time"') + ' "projects hist hist hist hist"',
@@ -349,7 +353,7 @@ export default function App() {
   };
 
   return (
-    <div className={`app ${timeMax ? "time-max" : ""} ${dock.swapped ? "swapped" : ""} ${check ? "check" : ""} ${MAC ? "mac" : ""} ${WIN ? "win" : ""} ${full ? "fs" : ""}`} style={appStyle}>
+    <div className={`app ${timeMax ? "time-max" : ""} ${panelMax ? `panel-max panel-max-${panelMax}` : ""} ${dock.canvasMax && !cooking ? "canvas-max" : ""} ${dock.swapped ? "swapped" : ""} ${check ? "check" : ""} ${MAC ? "mac" : ""} ${WIN ? "win" : ""} ${full ? "fs" : ""}`} style={appStyle}>
       {/* on Windows: Duet's own title bar, thin, across the very top, with the menu and the window buttons (#433) */}
       {WIN && <WinTitleBar />}
       {/* the top row: Home, the name, how it is saved, the kind of work, and Export; on a Mac it shares the row with the window buttons */}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { tildeChange } from "./tildeFull";
 
-const none = { chatFull: false, timeMax: false, canvasMax: false };
+const none = { chatFull: false, timeMax: false, canvasMax: false, panelMax: null };
 
 describe("tilde fills the window with the part under the pointer", () => {
   it("the timeline, the picture or the chat, by where the pointer is", () => {
@@ -9,6 +9,12 @@ describe("tilde fills the window with the part under the pointer", () => {
     expect(tildeChange(none, "~", "canvas", false)).toEqual({ canvasMax: true });
     expect(tildeChange(none, "`", "chat", false)).toEqual({ chatFull: true });
     expect(tildeChange(none, "`", null, false)).toBeNull();
+  });
+
+  it("a side panel too: Media, Layers and the rest on the left, Properties on the right (the creator, 26 Dec)", () => {
+    expect(tildeChange(none, "`", "left", false)).toEqual({ panelMax: "left" });
+    expect(tildeChange(none, "`", "right", false)).toEqual({ panelMax: "right" });
+    expect(tildeChange({ ...none, panelMax: "left" }, "`", "left", false)).toEqual(none);
   });
 
   it("tilde again or Escape brings everything back", () => {

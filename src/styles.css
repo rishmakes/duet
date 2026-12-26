@@ -8531,6 +8531,22 @@ input.chathome-name.rename {
 .app.time-max main.canvas {
   display: none;
 }
+/* a part filling the window by ~ has no tool row: the timeline, the picture or a panel is all there is (the creator, 26 Dec) */
+.app.time-max .studio-bar,
+.app.canvas-max .studio-bar,
+.app.panel-max .studio-bar {
+  display: none;
+}
+/* ~ over a side panel: that panel alone across the work area, every other part goes, as for the timeline */
+.app.panel-max .tabbar,
+.app.panel-max .panel-strip,
+.app.panel-max main.canvas,
+.app.panel-max .time,
+.app.panel-max-left .right,
+.app.panel-max-left .right-stack,
+.app.panel-max-right .left {
+  display: none;
+}
 .app.time-max .time {
   display: flex;
   flex-direction: column;

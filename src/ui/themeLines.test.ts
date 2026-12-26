@@ -97,6 +97,17 @@ describe("a picked gap (#525)", () => {
   });
 });
 
+describe("a part filling the window by ~ (#385)", () => {
+  it("has no tool row, for the timeline, the picture or a panel", () => {
+    const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.canvas-max .studio-bar")) ?? "";
+    for (const sel of [".app.time-max .studio-bar", ".app.panel-max .studio-bar"]) expect(hidden).toContain(sel);
+  });
+  it("a side panel alone hides the other parts, so none opens empty room", () => {
+    const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.panel-max-right .left")) ?? "";
+    for (const sel of [".app.panel-max main.canvas", ".app.panel-max .time", ".app.panel-max .panel-strip", ".app.panel-max-left .right-stack"]) expect(hidden).toContain(sel);
+  });
+});
+
 describe("the timeline full window (#385)", () => {
   it("hides every part placed in a side or the canvas, which have no place there and made empty room (folded strips, the right panel with its chat)", () => {
     const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.time-max main.canvas")) ?? "";

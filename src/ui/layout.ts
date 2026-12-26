@@ -81,6 +81,8 @@ export interface Dock {
   chatFull: boolean;
   /** The picture alone fills the work area: no side panels, no timeline. Never kept between runs. */
   canvasMax: boolean;
+  /** A side panel alone fills the work area, by ~ over it: the left one (Media, Layers...) or the right one (Properties). Never kept between runs. */
+  panelMax: "left" | "right" | null;
   /** Kitchen's recipe, or its chat, folded down to its bar. */
   recipeFolded: boolean;
   kitchenChatFolded: boolean;
@@ -151,6 +153,7 @@ export const defaults = (): Dock => ({
   recipeFull: false,
   chatFull: false,
   canvasMax: false,
+  panelMax: null,
   kitchenChatH: 380,
   recipeFolded: false,
   kitchenChatFolded: false,
@@ -193,7 +196,7 @@ export function parseLayout(raw: unknown): Dock {
     const panelChatH = typeof r.panelChatH === "number" && Number.isFinite(r.panelChatH) ? Math.max(PANEL_CHAT_MIN, Math.round(r.panelChatH)) : 360;
     const recipeOn = typeof r.recipeOn === "string" ? r.recipeOn : null;
     const shelvesShut = Array.isArray(r.shelvesShut) ? r.shelvesShut.filter((n): n is string => typeof n === "string") : [];
-    return { ...defaults(), ...r, recipeFull: false, chatFull: false, canvasMax: false, projectsOpen, chatDocked, chatInPanel, panelChatH, recipeOn, shelvesShut, prototyping: false, mode, space, timeLook, timeTool: "select", maskPaint: null, keyReveal: null, timeMax: false, videoTab, photoTab, trackH, rowH };
+    return { ...defaults(), ...r, recipeFull: false, chatFull: false, canvasMax: false, panelMax: null, projectsOpen, chatDocked, chatInPanel, panelChatH, recipeOn, shelvesShut, prototyping: false, mode, space, timeLook, timeTool: "select", maskPaint: null, keyReveal: null, timeMax: false, videoTab, photoTab, trackH, rowH };
   }
   return defaults();
 }
