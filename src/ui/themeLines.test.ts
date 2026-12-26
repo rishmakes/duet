@@ -98,8 +98,13 @@ describe("a picked gap (#525)", () => {
 });
 
 describe("the timeline full window (#385)", () => {
-  it("hides a folded panel's strip, which has no place there and made an empty row under the history line", () => {
+  it("hides every part placed in a side or the canvas, which have no place there and made empty room (folded strips, the right panel with its chat)", () => {
     const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.time-max main.canvas")) ?? "";
-    expect(hidden).toContain(".app.time-max .panel-strip");
+    const placed = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => /grid-area:\s*(left|right|canvas|tabs);/.test(m[2]))
+      .map((m) => m[1].trim().split("\n").pop()!.trim())
+      .filter((sel) => !sel.startsWith(".app.swapped") && !sel.includes(" > ") && sel !== ".canvas");
+    expect(placed.length).toBeGreaterThan(4);
+    for (const sel of placed) expect(hidden, sel).toContain(`.app.time-max ${sel.split(".").filter(Boolean)[0] === "panel-strip" ? ".panel-strip" : sel}`);
   });
 });

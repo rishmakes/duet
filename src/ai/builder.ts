@@ -549,6 +549,11 @@ async function hover(a: Args): Promise<ToolResult> {
     on.dispatchEvent(new PointerEvent(leave ? "pointerleave" : "pointerenter", at));
     on.dispatchEvent(new MouseEvent(leave ? "mouseleave" : "mouseenter", at));
   }
+  // a hand arriving also moves: what reads where the pointer is, such as the ~ key, listens for that (#385)
+  if (!leave) {
+    el.dispatchEvent(new PointerEvent("pointermove", { ...at, bubbles: true }));
+    el.dispatchEvent(new MouseEvent("mousemove", { ...at, bubbles: true }));
+  }
   const hold = Math.min(5, Math.max(0, Number(a.hold) || 0));
   if (hold) await new Promise((done) => setTimeout(done, hold * 1000));
   await settle();
