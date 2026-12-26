@@ -1,4 +1,4 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { fileTimeAt, spanOf } from "../document/time";
 import { gainAt } from "../document/sound";
 import type { Doc, El } from "../document/types";
@@ -11,15 +11,30 @@ import { logError } from "../errorLog";
  * The pictures follow this clock. Making a video does not use it.
  */
 
-/** Files longer than this are not held in memory yet: they keep the old way (long files in pieces come next). */
+/**
+ * Files longer than this are not held in memory whole. Their sound is prepared once as plain samples (clip_sound)
+ * and played in pieces on the same clock (#439); until it is ready they play the old way.
+ */
 const MAX_SECONDS = 600;
 const MAX_BYTES = 300e6;
+/** A long file's sound is read this many seconds at a time, and this far ahead of what is heard. */
+export const PIECE = 20;
+const AHEAD = 2 * PIECE;
+/** The prepared samples: 16-bit, two channels, 48,000 a second (SOUND_RATE in video.rs). */
+const RATE = 48000;
+const FRAME_BYTES = 4;
 /** How often a changing volume is sampled, in seconds. */
 const STEP = 0.03;
 
 let ctx: AudioContext | null = null;
 const buffers = new Map<string, AudioBuffer | null>();
 const loading = new Map<string, Promise<void>>();
+/** Long files whose sound is prepared: where the samples are and how long they last. */
+const longs = new Map<string, { path: string; seconds: number }>();
+const preparing = new Set<string>();
+/** Pieces of long files read so far, by file and number; only the ones near the playhead are kept. */
+const pieces = new Map<string, AudioBuffer>();
+const reading = new Map<string, Promise<AudioBuffer | null>>();
 let onReady: () => void = () => {};
 
 /** Called when a file's sound is ready, so a clip that was waiting can join the clock. */
@@ -51,10 +66,16 @@ export function loadSound(src: string) {
   const job = (async () => {
     const res = await fetch(convertFileSrc(src));
     const size = Number(res.headers.get("content-length") ?? 0);
-    if (!res.ok || size > MAX_BYTES) return void buffers.set(src, null);
+    if (!res.ok) return void buffers.set(src, null);
+    if (size > MAX_BYTES) {
+      void res.body?.cancel();
+      buffers.set(src, null);
+      return prepareLong(src);
+    }
     const data = await res.arrayBuffer();
     const buf = await c.decodeAudioData(data);
     buffers.set(src, buf.duration > MAX_SECONDS ? null : buf);
+    if (buf.duration > MAX_SECONDS) prepareLong(src);
   })()
     // a file with no sound in it, or one that cannot be read, keeps the old way
     .catch((e) => {
@@ -68,8 +89,83 @@ export function loadSound(src: string) {
   loading.set(src, job);
 }
 
-/** Whether a clip is heard through the audio clock: its sound is in memory and it plays at normal pace. */
-export const viaClock = (el: El) => allowed() && !!buffers.get(el.src) && (el.speed || 1) === 1;
+/**
+ * The sound a clip is heard from on the clock: its file, or for a clip with changed speed, that file's sound made at
+ * that speed with its pitch kept (as Export makes it), where a moment of the file is at that moment over the speed.
+ */
+export const soundKey = (el: El) => ((el.speed || 1) === 1 ? el.src : `${el.src}@${el.speed}`);
+const speedOf = (key: string) => Number(key.split("@").pop()) || 1;
+const fileOf = (key: string) => key.replace(/@[\d.]+$/, "");
+
+/** A long file's sound, or a clip's sound at its speed, is prepared once, in the background; while that runs it plays the old way, then joins the clock. */
+function prepareLong(key: string) {
+  if (longs.has(key) || preparing.has(key)) return;
+  preparing.add(key);
+  const speed = speedOf(key);
+  invoke<{ path: string; seconds: number }>("clip_sound", { path: fileOf(key), speed: speed === 1 ? null : speed })
+    .then((f) => void longs.set(key, f))
+    .catch((e) => logError("audio clock", e))
+    .finally(() => {
+      preparing.delete(key);
+      onReady();
+    });
+}
+
+/** Whether a long file's sound is still being prepared: it plays the old way until then. */
+export const preparingSound = (src: string) => preparing.has(src);
+
+/** Read one piece of a long file's prepared sound, once. Null when it cannot be read. */
+function readPiece(src: string, n: number): Promise<AudioBuffer | null> {
+  const key = `${src}#${n}`;
+  const had = pieces.get(key);
+  if (had) return Promise.resolve(had);
+  const busy = reading.get(key);
+  if (busy) return busy;
+  const long = longs.get(src);
+  if (!long || !ctx) return Promise.resolve(null);
+  const c = ctx;
+  const first = n * PIECE * RATE * FRAME_BYTES;
+  const last = Math.min(Math.round(long.seconds * RATE) * FRAME_BYTES, (n + 1) * PIECE * RATE * FRAME_BYTES) - 1;
+  const job = fetch(convertFileSrc(long.path), { headers: { Range: `bytes=${first}-${last}` } })
+    .then((r) => r.arrayBuffer())
+    .then((data) => {
+      const samples = new Int16Array(data, 0, Math.floor(data.byteLength / 2));
+      const frames = Math.floor(samples.length / 2);
+      if (!frames) return null;
+      const buf = c.createBuffer(2, frames, RATE);
+      const left = buf.getChannelData(0);
+      const right = buf.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        left[i] = samples[2 * i] / 32768;
+        right[i] = samples[2 * i + 1] / 32768;
+      }
+      pieces.set(key, buf);
+      return buf;
+    })
+    .catch((e) => {
+      logError("audio clock", e);
+      return null;
+    })
+    .finally(() => void reading.delete(key));
+  reading.set(key, job);
+  return job;
+}
+
+/** Where a long file's pieces lie in a part of it: each piece's number, where in it to begin, how much of it, and when after the part begins. Pure. */
+export function piecesOf(offset: number, length: number): { n: number; from: number; length: number; after: number }[] {
+  const out: { n: number; from: number; length: number; after: number }[] = [];
+  const end = offset + length;
+  for (let n = Math.floor(offset / PIECE); n * PIECE < end - 1e-6; n++) {
+    const a = Math.max(offset, n * PIECE);
+    const b = Math.min(end, (n + 1) * PIECE);
+    if (b - a > 1e-6) out.push({ n, from: a - n * PIECE, length: b - a, after: a - offset });
+  }
+  return out;
+}
+
+/** Whether a clip is heard through the audio clock: its sound is in memory, or prepared in pieces (at its speed, when changed). */
+export const viaClock = (el: El) => allowed() && ((el.speed || 1) === 1 ? !!buffers.get(el.src) || longs.has(el.src) : longs.has(soundKey(el)));
+const fileSeconds = (src: string) => buffers.get(src)?.duration ?? longs.get(src)?.seconds ?? 0;
 
 export type Planned = {
   id: string;
@@ -93,14 +189,16 @@ export function planSounds(doc: Doc, scene: El, t: number, ids: string[], ready:
     const { start, end } = spanOf(el, scene);
     if (end <= t) continue;
     const from = Math.max(start, t);
-    const offset = fileTimeAt(el, start, from);
-    const length = Math.min(end - from, fileLength(el.src) - offset);
+    // in a sound made at the clip's speed, a moment of the file sits at that moment over the speed
+    const offset = fileTimeAt(el, start, from) / (el.speed || 1);
+    const key = soundKey(el);
+    const length = Math.min(end - from, fileLength(key) - offset);
     if (length <= 0.001) continue;
     const gains: [number, number][] = [];
     const moving = el.keys.volume?.length || el.fadeIn || el.fadeOut;
     if (!moving) gains.push([0, gainAt(doc, el, scene, from)]);
     else for (let s = 0; s < length + STEP; s += STEP) gains.push([s, gainAt(doc, el, scene, from + Math.min(s, length))]);
-    out.push({ id: el.id, src: el.src, after: from - t, offset, length, gains });
+    out.push({ id: el.id, src: key, after: from - t, offset, length, gains });
   }
   return out;
 }
@@ -109,6 +207,9 @@ export function planSounds(doc: Doc, scene: El, t: number, ids: string[], ready:
 
 type Running = { source: AudioBufferSourceNode; gain: GainNode };
 let running: Running[] = [];
+/** Parts of long files being heard: their pieces are sounded on the clock a little ahead of time, as the playhead nears them. */
+type LongPart = { plan: Planned; when: number; gain: GainNode; sounded: Set<number> };
+let longParts: LongPart[] = [];
 /** The frame moment that was at context time `c0`. While playing, frame time = t0 + (context time - c0). */
 let t0 = 0;
 let c0 = 0;
@@ -117,7 +218,7 @@ let scheduledFor: Doc | null = null;
 let scheduledScene: string | null = null;
 /** How many files had their sound ready when it was last sounded, so a file that finishes loading joins in. */
 let scheduledReady = 0;
-const readyCount = () => [...buffers.values()].filter(Boolean).length;
+const readyCount = () => [...buffers.values()].filter(Boolean).length + longs.size;
 /** Seconds between the clock reaching the speakers and the sound being heard, so the picture is not ahead of it. */
 const lag = () => (ctx ? (ctx.outputLatency || 0) + ctx.baseLatency : 0);
 
@@ -141,27 +242,70 @@ function stopAll() {
     r.gain.disconnect();
   }
   running = [];
+  for (const l of longParts) l.gain.disconnect();
+  longParts = [];
+}
+
+/** Sound the pieces of long files that begin within AHEAD seconds, reading them first; let go of pieces already heard. */
+function feedLong() {
+  const c = ctx;
+  if (!c || !on) return;
+  const now = c.currentTime;
+  const wanted = new Set<string>();
+  for (const l of longParts) {
+    for (const p of piecesOf(l.plan.offset, l.plan.length)) {
+      const at = l.when + p.after;
+      const ends = at + p.length;
+      if (ends <= now) continue;
+      wanted.add(`${l.plan.src}#${p.n}`);
+      if (l.sounded.has(p.n) || at > now + AHEAD) continue;
+      const buf = pieces.get(`${l.plan.src}#${p.n}`);
+      if (!buf) {
+        void readPiece(l.plan.src, p.n).then(() => feedLong());
+        continue;
+      }
+      l.sounded.add(p.n);
+      const source = c.createBufferSource();
+      source.buffer = buf;
+      source.connect(l.gain);
+      // a piece read late starts at its own place in the file, so the sound stays in step
+      const late = Math.max(0, now - at);
+      source.start(at + late, p.from + late, p.length - late);
+      // a piece heard to its end lets go of itself, so an hour of pieces never piles up
+      source.onended = () => {
+        running = running.filter((r) => r.source !== source);
+        source.disconnect();
+      };
+      running.push({ source, gain: l.gain });
+    }
+  }
+  for (const key of pieces.keys()) if (!wanted.has(key)) pieces.delete(key);
 }
 
 function schedule(doc: Doc, scene: El, t: number, ids: string[]) {
   const c = ctx!;
   stopAll();
-  const plan = planSounds(doc, scene, t, ids, viaClock, (src) => buffers.get(src)?.duration ?? 0);
+  const plan = planSounds(doc, scene, t, ids, viaClock, fileSeconds);
   // t is the moment now; sounds that begin later wait on the clock, sounds already begun start at their place in the file
   const now = c.currentTime;
   for (const p of plan) {
-    const buf = buffers.get(p.src);
-    if (!buf) continue;
-    const source = c.createBufferSource();
     const gain = c.createGain();
-    source.buffer = buf;
-    source.connect(gain).connect(c.destination);
+    gain.connect(c.destination);
     gain.gain.setValueAtTime(p.gains[0]?.[1] ?? 1, now);
     const when = now + p.after;
     for (const [s, g] of p.gains) gain.gain.setValueAtTime(g, when + s);
+    const buf = buffers.get(p.src);
+    if (!buf) {
+      longParts.push({ plan: p, when, gain, sounded: new Set() });
+      continue;
+    }
+    const source = c.createBufferSource();
+    source.buffer = buf;
+    source.connect(gain);
     source.start(when, p.offset, p.length);
     running.push({ source, gain });
   }
+  feedLong();
 }
 
 /** Start the clock at a moment of a frame and sound everything from there. */
@@ -186,8 +330,10 @@ function begin(doc: Doc, scene: El, t: number, ids: string[]) {
 export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: boolean, ids: string[]) {
   const scene = sceneId ? doc.elements[sceneId] : null;
   for (const id of ids) {
-    const src = doc.elements[id]?.src;
-    if (src) loadSound(src);
+    const el = doc.elements[id];
+    if (!el?.src) continue;
+    loadSound(el.src);
+    if ((el.speed || 1) !== 1 && allowed() && context()) prepareLong(soundKey(el));
   }
   if (!playing || !scene?.duration || !allowed() || !context()) {
     if (on) {
@@ -198,6 +344,7 @@ export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: 
   }
   const mine = clockNow();
   if (!on) return begin(doc, scene, t, ids);
+  feedLong();
   // the design changed, or the playhead was moved by hand: sound it all again from here
   if (doc !== scheduledFor || sceneId !== scheduledScene || readyCount() !== scheduledReady || Math.abs((mine ?? t) - t) > 0.1) begin(doc, scene, t, ids);
 }
@@ -209,4 +356,4 @@ export function stopSound() {
 }
 
 /** The audio clock in words. For checking Duet itself. */
-export const soundState = () => `audio ${ctx?.state ?? "none"}, ${running.length} sounds scheduled, ${readyCount()} files ready, ${loading.size} loading, clock ${on ? (clockNow() ?? 0).toFixed(3) : "off"}, lag ${lag().toFixed(3)}`;
+export const soundState = () => `audio ${ctx?.state ?? "none"}, ${running.length} sounds scheduled, ${readyCount()} files ready (${longs.size} long, in pieces; ${pieces.size} pieces held), ${loading.size + preparing.size} loading, clock ${on ? (clockNow() ?? 0).toFixed(3) : "off"}, lag ${lag().toFixed(3)}`;

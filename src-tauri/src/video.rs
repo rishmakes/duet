@@ -1079,7 +1079,7 @@ fn forget_old_previews(dir: &std::path::Path, now: std::time::SystemTime) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let Ok(used) = entry.metadata().and_then(|m| m.modified()) else { continue };
-        let half_made = entry.file_name().to_string_lossy().ends_with(".part.mp4");
+        let half_made = entry.file_name().to_string_lossy().contains(".part.");
         let kept = if half_made { std::time::Duration::from_secs(24 * 60 * 60) } else { PREVIEW_KEPT };
         if now.duration_since(used).map_or(false, |age| age > kept) {
             let _ = std::fs::remove_file(entry.path());
@@ -1092,27 +1092,11 @@ fn forget_old_previews(dir: &std::path::Path, now: std::time::SystemTime) {
 /// original. Returns where the copy is.
 #[tauri::command(async)]
 pub fn clip_preview(path: String) -> Result<String, String> {
-    use std::hash::{Hash, Hasher};
-    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    path.hash(&mut h);
-    meta.len().hash(&mut h);
-    meta.modified().ok().hash(&mut h);
-    let name = format!("{:016x}", h.finish());
-    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).map_err(|e| e.to_string())?;
-    let dir = PathBuf::from(home).join(crate::duet_dir_name()).join("previews");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let out = dir.join(format!("{name}.mp4"));
-    forget_old_previews(&dir, std::time::SystemTime::now());
-    if out.is_file() {
-        // marked as used, so it is kept while the clip is still played
-        if let Ok(f) = std::fs::File::options().append(true).open(&out) {
-            let _ = f.set_modified(std::time::SystemTime::now());
-        }
+    let (out, part, ready) = kept_file(&path, "mp4")?;
+    if ready {
         return Ok(out.to_string_lossy().to_string());
     }
     let ffmpeg = find("ffmpeg").ok_or(MISSING)?;
-    let part = dir.join(format!("{name}.part.mp4"));
     // the computer's own video chip, so the copy is made quickly and quietly
     let encoder: &[&str] = if cfg!(target_os = "macos") {
         &["-c:v", "h264_videotoolbox", "-b:v", "4M"]
@@ -1137,6 +1121,73 @@ pub fn clip_preview(path: String) -> Result<String, String> {
     }
     std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
     Ok(out.to_string_lossy().to_string())
+}
+
+/// Where a file made from a clip is kept in Duet's own folder, named after the clip and when it last changed,
+/// where it is written while being made, and whether it is ready. One made already is marked as used, so it is
+/// kept while the clip is still played; ones not used for two weeks are thrown away.
+fn kept_file(path: &str, ext: &str) -> Result<(PathBuf, PathBuf, bool), String> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    let name = format!("{:016x}", h.finish());
+    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).map_err(|e| e.to_string())?;
+    let dir = PathBuf::from(home).join(crate::duet_dir_name()).join("previews");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let out = dir.join(format!("{name}.{ext}"));
+    forget_old_previews(&dir, std::time::SystemTime::now());
+    let ready = out.is_file();
+    if ready {
+        if let Ok(f) = std::fs::File::options().append(true).open(&out) {
+            let _ = f.set_modified(std::time::SystemTime::now());
+        }
+    }
+    Ok((out, dir.join(format!("{name}.part.{ext}")), ready))
+}
+
+/// The sound of a clip, read once into plain samples (#439): 16-bit, two channels, 48,000 a second, one after the
+/// other. Preview plays it in pieces on its one audio clock, so a 1-hour file stays in step without filling the
+/// memory, as professional editors keep conformed sound. With a speed, the sound is made at that speed with its pitch
+/// kept, the way a video is made, so a sped-up voice sounds the same in preview and in the video. Returns where the
+/// samples are and how long they last.
+pub const SOUND_RATE: u32 = 48000;
+#[derive(Serialize)]
+pub struct SoundFile {
+    path: String,
+    /// How long the sound is, in seconds.
+    seconds: f64,
+}
+fn sound_file(out: &std::path::Path) -> Result<SoundFile, String> {
+    let bytes = std::fs::metadata(out).map_err(|e| e.to_string())?.len();
+    Ok(SoundFile { path: out.to_string_lossy().to_string(), seconds: bytes as f64 / (SOUND_RATE as f64 * 4.0) })
+}
+#[tauri::command(async)]
+pub fn clip_sound(path: String, speed: Option<f64>) -> Result<SoundFile, String> {
+    let speed = speed.filter(|s| s.is_finite() && *s > 0.0 && (*s - 1.0).abs() > 1e-6);
+    let (out, part, ready) = kept_file(&path, &speed.map_or("pcm".to_string(), |s| format!("x{s:.4}.pcm")))?;
+    if ready {
+        return sound_file(&out);
+    }
+    let ffmpeg = find("ffmpeg").ok_or(MISSING)?;
+    let status = crate::quiet_command(&ffmpeg)
+        .args(["-y", "-v", "error", "-i", &path, "-vn"])
+        .args(speed.map(|s| vec!["-af".to_string(), tempo(s)]).unwrap_or_default())
+        .args(["-ac", "2", "-ar", &SOUND_RATE.to_string(), "-f", "s16le"])
+        .arg(&part)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !status.success() {
+        let _ = std::fs::remove_file(&part);
+        return Err("The sound of this clip could not be prepared. It plays the old way.".into());
+    }
+    std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
+    sound_file(&out)
 }
 
 /// One thing found in a folder brought into Clips.
