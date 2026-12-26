@@ -3678,6 +3678,15 @@ option {
   border-color: var(--edge);
   background: var(--panel-2);
 }
+/* the scene's settings, a named button on the right of the timeline bar (#418) */
+.scene-set-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scene-set-btn.open {
+  border-color: var(--accent);
+}
 /* a scene's settings (#418), in the middle of Duet */
 .scene-card {
   display: grid;

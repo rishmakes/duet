@@ -18,7 +18,7 @@ import type { FieldProp } from "./NumField";
 import { canTurn, hasAnchor } from "../document/geometry";
 import { leftOut, toggleSolo, useSolo } from "../canvas/solo";
 import ClipFace from "./ClipFace";
-import SceneSettings from "./SceneSettings";
+import SceneSettings, { SceneName } from "./SceneSettings";
 import VolumeLine from "./VolumeLine";
 import { fromLevel, levelText, toLevel } from "../document/sound";
 import { setKeyFocus } from "./keyFocus";
@@ -1703,7 +1703,7 @@ export default function TimeStrip() {
           <Icon name={clock.playing ? "pause" : "play"} size={15} />
         </button>
         {/* the scene this timeline shows, so it is always clear where dropped clips land */}
-        <SceneSettings scene={frame} />
+        <SceneName scene={frame} />
         <span className="time-now" data-name="time-now">
           {clockText(clock.t)} / {clockText(length)}
         </span>
@@ -1814,6 +1814,7 @@ export default function TimeStrip() {
           </div>
         )}
         <span className="spacer" />
+        <SceneSettings scene={frame} />
         <button
           className={`time-quiet-btn time-magnet ${snapping ? "on" : ""}`}
           data-name="timeline-snapping"
