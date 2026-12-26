@@ -1642,6 +1642,8 @@ export default function TimeStrip() {
             </button>
             <span className="time-name-text">{g.name}</span>
             <span className="time-vals" data-name={`vals-${g.name}`}>
+              {/* the chain sits before X and Y, so they line up with the numbers of the other rows (#519) */}
+              {g.name === "Scale" && <ScaleChain />}
               {(g.props as FieldProp[])
                 .filter((p) => p !== "rotation" || canTurn(doc, el.id))
                 .map((p) => (
@@ -1655,7 +1657,6 @@ export default function TimeStrip() {
                     onDrag={(n) => setField([el.id], seen, p, n, true)}
                   />
                 ))}
-              {g.name === "Scale" && <ScaleChain />}
             </span>
           </span>
           <div className="time-lane" style={{ width: laneWidth }} onPointerDown={sweep}>
