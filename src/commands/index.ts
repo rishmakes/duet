@@ -1309,13 +1309,13 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
   },
 };
 
-// ---- a text, a solid or a shape from the timeline ----
-export type MadeKind = "text" | "solid" | "shape";
+// ---- a text or a solid from the timeline ----
+export type MadeKind = "text" | "solid";
 
 export interface AddMadeArgs {
   /** The scene. */
   id: string;
-  /** A text, a solid that fills the scene with one colour, or a shape. */
+  /** A text, or a solid that fills the scene with one colour. */
   kind: MadeKind;
   /** The new thing's id. */
   newId: string;
@@ -1330,28 +1330,25 @@ export interface AddMadeArgs {
 export const SOLID_FILL = "#7f7f7f";
 
 /**
- * A text, a solid or a shape made from a right click on the timeline (#526). It goes in the scene open there, on top
+ * A text or a solid made from a right click on the timeline (#526). It goes in the scene open there, on top
  * of the layers, and shows in Layers and on the timeline at once. In Motion it plays the whole scene; in Edit it plays
  * from start to end on a track, covering what is under it, and a scene that follows its footage grows to hold it.
  */
 const addMade: CommandDef<AddMadeArgs> = {
-  label: (a) => (a.kind === "text" ? "Add a text" : a.kind === "solid" ? "Add a solid" : "Add a shape"),
+  label: (a) => (a.kind === "text" ? "Add a text" : "Add a solid"),
   run: (doc, a) => {
     const f = scene(doc, a.id);
-    if (!f || !a.newId || doc.elements[a.newId] || !["text", "solid", "shape"].includes(a.kind)) return doc;
+    if (!f || !a.newId || doc.elements[a.newId] || !["text", "solid"].includes(a.kind)) return doc;
     const edit = a.start !== undefined;
     const start = edit ? round(Math.max(0, a.start!)) : 0;
     const end = edit ? round(Math.max(start + 0.1, a.end ?? start + 5)) : 0;
     let next = clone(doc);
     const track = edit ? trackFor(next, a.id, a.track) : null;
     const { width: W, height: H } = f;
-    const side = Math.round(Math.min(W, H) / 3);
     const look =
       a.kind === "solid"
         ? { type: "rect" as const, x: 0, y: 0, width: W, height: H, props: { name: numberedName(next, "Solid"), fill: SOLID_FILL } }
-        : a.kind === "shape"
-          ? { type: "rect" as const, x: Math.round((W - side) / 2), y: Math.round((H - side) / 2), width: side, height: side, props: { name: numberedName(next, "Shape"), fill: "#ffffff" } }
-          : { type: "text" as const, x: 0, y: 0, width: 1, height: 1, props: { name: numberedName(next, "Text"), text: "Text", fill: "#ffffff", fontSize: Math.max(12, Math.round(H / 10)), fontWeight: 700 } };
+        : { type: "text" as const, x: 0, y: 0, width: 1, height: 1, props: { name: numberedName(next, "Text"), text: "Text", fill: "#ffffff", fontSize: Math.max(12, Math.round(H / 10)), fontWeight: 700 } };
     next = createElement.run(next, { ...look, id: a.newId, parentId: a.id, keepOrder: true, props: { ...look.props, start, end, ...(track ? { track } : {}) } });
     const made = next.elements[a.newId];
     // a text takes the size of its words, then sits in the middle

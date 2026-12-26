@@ -65,7 +65,7 @@ export const HEAD_WINDOW = "inset(0 0 0 calc(var(--sl, 0px) + var(--names, 150px
 /** Time under the canvas: a row for each thing in a frame that plays, when it shows, and where the clock is. */
 
 const SHORTEST = 0.1;
-/** Seconds a text, solid or shape made in Edit plays when it is not made in a gap, which it fills (#526). */
+/** Seconds a text or solid made in Edit plays when it is not made in a gap, which it fills (#526). */
 const NEW_SECONDS = 5;
 
 /** An empty gap between clips on one track in Edit, picked to be closed. */
@@ -1884,7 +1884,7 @@ export default function TimeStrip() {
           if (room === "outside" && look === "cut") sweepClips(e);
           letGoInTimeline(frame.id);
         }}
-        // a right click on the empty room under the tracks makes a text, a solid or a shape: in Edit on a new track on top (#526)
+        // a right click on the empty room under the tracks makes a text or a solid: in Edit on a new track on top (#526)
         onContextMenu={(e) => {
           if (roomUnder(e.target as HTMLElement, e.target === e.currentTarget) !== "outside") return;
           if (look !== "cut") return rightClick(e, newMenu(frame.id));

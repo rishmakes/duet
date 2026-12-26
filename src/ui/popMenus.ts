@@ -254,7 +254,7 @@ export function workAreaMenu(sceneId: string): MenuEntry[] {
 }
 
 /**
- * Empty room on the timeline: make a text, a solid or a shape in the scene open there, and pick it (#526). In Edit
+ * Empty room on the timeline: make a text or a solid in the scene open there, and pick it (#526). In Edit
  * `place` says when it plays and on which track; left out (Motion), it plays the whole scene on top of the layers.
  */
 export function newMenu(sceneId: string, place?: { start: number; end: number; track?: { index: number } }): MenuEntry[] {
@@ -266,7 +266,6 @@ export function newMenu(sceneId: string, place?: { start: number; end: number; t
   return [
     { label: "New text", name: "menu-new-text", run: make("text") },
     { label: "New solid", name: "menu-new-solid", run: make("solid") },
-    { label: "New shape", name: "menu-new-shape", run: make("shape") },
   ];
 }
 

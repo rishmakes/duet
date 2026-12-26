@@ -47,7 +47,7 @@ describe("a right click on a clip", () => {
 });
 
 describe("empty room on the timeline (#526)", () => {
-  it("offers a new text, solid and shape", () => {
-    expect(words(newMenu("s"))).toEqual(["New text", "New solid", "New shape"]);
+  it("offers a new text and a solid; a plain square added nothing, so New shape went (the creator, 26 Dec)", () => {
+    expect(words(newMenu("s"))).toEqual(["New text", "New solid"]);
   });
 });

@@ -4,14 +4,14 @@ import { SOLID_FILL } from "./index";
 import { emptyDoc } from "../document/types";
 import { keepTracks } from "../document/tracks";
 
-// the creator: "right-clicking on the timeline does nothing... I want to create a right-click solid layer... and/or text" (#526)
+// the creator: "right-clicking on the timeline does nothing... I want to create a right-click solid layer... and/or text" (#526); New shape went, a plain square added nothing
 const sceneDoc = (follows = false) => {
   let doc = runCommand(emptyDoc(), "create_element", { type: "frame", id: "s", x: 0, y: 0, width: 1280, height: 720, props: { duration: 6, ...(follows ? { followsFootage: true } : {}) } });
   doc = runCommand(doc, "create_element", { type: "rect", id: "bg", parentId: "s", x: 0, y: 0, width: 1280, height: 720 });
   return doc;
 };
 
-describe("a text, a solid or a shape from the timeline", () => {
+describe("a text or a solid from the timeline", () => {
   it("in Motion, a solid fills the scene with one colour, plays the whole scene and sits on top", () => {
     const doc = runCommand(sceneDoc(), "add_made", { id: "s", kind: "solid", newId: "n" });
     const n = doc.elements.n;
@@ -19,15 +19,13 @@ describe("a text, a solid or a shape from the timeline", () => {
     expect(doc.elements.s.childIds[doc.elements.s.childIds.length - 1]).toBe("n");
   });
 
-  it("a text sits in the middle and a shape is a square in the middle, each named in turn", () => {
+  it("a text sits in the middle, and each is named in turn", () => {
     let doc = runCommand(sceneDoc(), "add_made", { id: "s", kind: "text", newId: "t" });
-    doc = runCommand(doc, "add_made", { id: "s", kind: "shape", newId: "p" });
     doc = runCommand(doc, "add_made", { id: "s", kind: "solid", newId: "a" });
     doc = runCommand(doc, "add_made", { id: "s", kind: "solid", newId: "b" });
     const t = doc.elements.t;
     expect(t.text).toBe("Text");
     expect(Math.abs(t.x + t.width / 2 - 640)).toBeLessThanOrEqual(1);
-    expect(doc.elements.p.width).toBe(240);
     expect([doc.elements.a.name, doc.elements.b.name]).toEqual(["Solid 1", "Solid 2"]);
   });
 
