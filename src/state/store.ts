@@ -64,8 +64,8 @@ export interface Overlay {
   pen: { nodes: AbsNode[]; cursor: { x: number; y: number } | null } | null;
   /** The line whose points are being edited, and which points are chosen. */
   nodeEdit: { id: string; selected: number[] } | null;
-  /** The angle being shown while something is turned by hand, or null. */
-  turning: number | null;
+  /** What the label under the handles says while a drag turns or scales, in place of the size. */
+  reading: string | null;
   /** A prototype connection being dragged from a thing: where the pointer is, in page pixels, and the screen under it. */
   linkDrag: { from: string; x: number; y: number; to: string | null } | null;
 }
@@ -117,7 +117,7 @@ export interface State {
   clock: Clock;
 }
 
-const noOverlay = (): Overlay => ({ draft: null, guidesX: [], guidesY: [], gaps: [], guideNow: null, marquee: null, hoverId: null, pen: null, nodeEdit: null, turning: null, linkDrag: null });
+const noOverlay = (): Overlay => ({ draft: null, guidesX: [], guidesY: [], gaps: [], guideNow: null, marquee: null, hoverId: null, pen: null, nodeEdit: null, reading: null, linkDrag: null });
 
 const initial = (): State => ({
   project: { path: null, file: null, name: "Untitled", status: "unsaved", error: null },

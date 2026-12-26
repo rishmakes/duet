@@ -1417,9 +1417,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     const wr = sel.map((id) => (sel.length === 1 ? worldRect(doc, id) : worldBounds(doc, id)));
     const ww = Math.max(...wr.map((r) => r.x + r.width)) - Math.min(...wr.map((r) => r.x));
     const wh = Math.max(...wr.map((r) => r.y + r.height)) - Math.min(...wr.map((r) => r.y));
-    // while something is being turned, show the angle instead of the size
-    const turning = s.overlay.turning;
-    pill(ctx, turning !== null ? `${turning}°` : `${Math.round(ww)} × ${Math.round(wh)}`, (x1 + x2) / 2, y2 + 10);
+    // while something is being turned or scaled, show the angle or the scale instead of the size
+    pill(ctx, s.overlay.reading ?? `${Math.round(ww)} × ${Math.round(wh)}`, (x1 + x2) / 2, y2 + 10);
   }
 
   // where the selected thing leads when presenting: an arrow to that screen

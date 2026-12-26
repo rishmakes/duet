@@ -28,6 +28,7 @@ import {
   turnOf,
   turnPoint,
   isPlaced,
+  hasAnchor,
   outlineIn,
   pivotOf,
   scaleOf,
@@ -65,7 +66,7 @@ import {
   useStore,
 } from "../state/store";
 import type { Tool } from "../state/store";
-import { EDIT_EDGE, HANDLES, TURN_CURSOR, TURN_REACH, handleCursor, resizeTurned, typingBox } from "./handles";
+import { EDIT_EDGE, HANDLES, TURN_CURSOR, TURN_REACH, handleCursor, resizeTurned, scaleDrag, scaleReading, toPercent, typingBox } from "./handles";
 import type { HandleKey } from "./handles";
 import { pickImages, placeFiles } from "../project/imageImport";
 import {
@@ -147,7 +148,7 @@ type Drag =
   | { kind: "guide"; axis: "x" | "y"; from: number | null; moved: boolean; sx: number; sy: number }
   | { kind: "create"; type: ElementType; start: { x: number; y: number }; parentId: string | null; sx: number; sy: number }
   | { kind: "move"; start: { x: number; y: number }; ids: string[]; base: Doc; moved: boolean; sx: number; sy: number; duplicate?: boolean; labelId?: string | null }
-  | { kind: "resize"; handle: HandleKey; id: string; orig: Rect; turn: number; sx: number; sy: number; start: { x: number; y: number }; many?: { id: string; r: Rect }[] }
+  | { kind: "resize"; handle: HandleKey; id: string; orig: Rect; turn: number; sx: number; sy: number; start: { x: number; y: number }; many?: { id: string; r: Rect }[]; scale?: boolean }
   | { kind: "anchor"; id: string; sx: number; sy: number; moved: boolean }
   | { kind: "turn"; id: string; centre: { x: number; y: number }; from: number; base: number; sx: number; sy: number; moved: boolean; spun: number; free: boolean; many?: { id: string; r: Rect; rot: number }[] }
   | { kind: "zoom"; sx: number; sy: number; startZoom: number; vx: number; vy: number; moved: boolean; priorGlide: { zoom: number; zoomIn?: boolean } | null }
@@ -1243,13 +1244,15 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     if (handle) {
       const id = s.selection[0];
       const box = manyBox(doc, s.selection);
+      // in Motion the handles change Scale, as in After Effects; in Design they change Size (#517)
+      const scales = getLayout().mode === "motion";
       // several picked things grow and shrink together, inside the box around them all
       if (box) {
         const many = topLevelOnly(doc, s.selection).map((i) => ({ id: i, r: worldRect(doc, i) }));
-        dragRef.current = { kind: "resize", handle, id, orig: box, turn: 0, sx: p.sx, sy: p.sy, start: { x: p.x, y: p.y }, many };
+        dragRef.current = { kind: "resize", handle, id, orig: box, turn: 0, sx: p.sx, sy: p.sy, start: { x: p.x, y: p.y }, many, scale: scales };
         return;
       }
-      dragRef.current = { kind: "resize", handle, id, orig: worldRect(doc, id), turn: turnOf(doc.elements[id]), sx: p.sx, sy: p.sy, start: { x: p.x, y: p.y } };
+      dragRef.current = { kind: "resize", handle, id, orig: worldRect(doc, id), turn: turnOf(doc.elements[id]), sx: p.sx, sy: p.sy, start: { x: p.x, y: p.y }, scale: scales && hasAnchor(doc, id) };
       return;
     }
     const turning = turnAt(p.sx, p.sy);
@@ -1529,6 +1532,14 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       for (const m of d.many) {
         const el = doc.elements[m.id];
         if (!el) continue;
+        if (d.scale && hasAnchor(doc, m.id)) {
+          // in Motion each one grows around its own anchor point, and that point keeps its place in the box
+          const sc = scaleOf(el);
+          const was = pivotOf(m.r, anchorOf(el));
+          const now = { x: rect.x + (was.x - d.orig.x) * fx, y: rect.y + (was.y - d.orig.y) * fy };
+          doc = runCommand(doc, "set_props", { ids: [m.id], props: { scaleX: toPercent(sc.x * fx), scaleY: toPercent(sc.y * fy), x: el.x + now.x - was.x, y: el.y + now.y - was.y } });
+          continue;
+        }
         const parent = el.parentId ? worldPos(doc, el.parentId) : { x: 0, y: 0 };
         const x = rect.x + (m.r.x - d.orig.x) * fx;
         const y = rect.y + (m.r.y - d.orig.y) * fy;
@@ -1553,6 +1564,13 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     if (d.kind === "resize") {
       const doc = dragBase();
       const el = doc.elements[d.id];
+      if (d.scale) {
+        // in Motion the handles change Scale around the anchor point
+        const props = scaleDrag(el, d.orig, d.handle, p.x - d.start.x, p.y - d.start.y, e.shiftKey);
+        dragPreview("set_props", { ids: [d.id], props });
+        setOverlay({ reading: scaleReading(props.scaleX, props.scaleY) });
+        return;
+      }
       const rect = resizeTurned(d.orig, d.turn, d.handle, p.x - d.start.x, p.y - d.start.y, { keepRatio: e.shiftKey, fromCenter: e.altKey }, anchorOf(el), scaleOf(el));
       const parent = el.parentId ? worldPos(doc, el.parentId) : { x: 0, y: 0 };
       dragPreview("resize_element", { id: d.id, x: rect.x - parent.x, y: rect.y - parent.y, width: rect.width, height: rect.height });
@@ -1583,11 +1601,11 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
           doc = runCommand(doc, "set_props", { ids: [m.id], props: { rotation: tidyAngle(m.rot + turned), x: m.r.x + to.x - own.x - parent.x, y: m.r.y + to.y - own.y - parent.y } });
         }
         dragPreviewDoc(doc);
-        setOverlay({ turning: tidyAngle(turned) });
+        setOverlay({ reading: `${tidyAngle(turned)}°` });
         return;
       }
       dragPreview("set_props", { ids: [d.id], props: { rotation } });
-      setOverlay({ turning: rotation });
+      setOverlay({ reading: `${rotation}°` });
       return;
     }
 
@@ -1789,7 +1807,8 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     }
 
     if (d.kind === "resize") {
-      dragCommit("Resize element");
+      dragCommit(d.scale ? "Scale" : "Resize element");
+      setOverlay({ reading: null });
       return;
     }
 
@@ -1802,7 +1821,7 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     if (d.kind === "turn") {
       if (d.moved) dragCommit("Rotate");
       else dragCancel();
-      setOverlay({ turning: null });
+      setOverlay({ reading: null });
       return;
     }
 

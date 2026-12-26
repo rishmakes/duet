@@ -1,6 +1,6 @@
-import { MIDDLE, SAME, keepInPlace, linear, unplacedVector } from "../document/geometry";
+import { MIDDLE, SAME, anchorOf, grownBox, keepInPlace, linear, scaleOf, turnOf, unplacedVector } from "../document/geometry";
 import type { Anchor, Scale } from "../document/geometry";
-import type { Rect } from "../document/types";
+import type { El, Rect } from "../document/types";
 
 export type HandleKey = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -119,6 +119,49 @@ export function resizeRect(orig: Rect, key: HandleKey, dx: number, dy: number, o
     width: Math.max(1, Math.abs(right - left)),
     height: Math.max(1, Math.abs(bottom - top)),
   };
+}
+
+/**
+ * In Motion a handle changes Scale, as in After Effects (#517): how much dragging `key` by (dx, dy) grows a thing
+ * around its anchor point, as a share each way (1 is as it was, minus is dragged past the anchor point: a flip).
+ * `box` is the box as you see it before it is turned, `an` where the anchor point sits in it, and (dx, dy) the
+ * pointer's movement turned back the same way. A corner grows both ways, a side only its own. Shift keeps the ratio.
+ */
+export function scaleByHandle(box: Rect, an: Anchor, key: HandleKey, dx: number, dy: number, keepRatio = false): Scale {
+  const h = HANDLES.find((k) => k.key === key)!;
+  // how far the handle sits from the anchor point, and how far the pointer is now; an anchor point on the handle's own side cannot grow that way
+  const share = (at: number, from: number, size: number, d: number) => {
+    const reach = (at - from) * size;
+    return Math.abs(reach) < 1e-6 ? 1 : (reach + d) / reach;
+  };
+  const x = h.fx === 0.5 ? null : share(h.fx, an.x, box.width, dx);
+  const y = h.fy === 0.5 ? null : share(h.fy, an.y, box.height, dy);
+  if (keepRatio) {
+    const s = x === null ? y! : y === null ? x : Math.abs(x) >= Math.abs(y) ? x : y;
+    return { x: s, y: s };
+  }
+  return { x: x ?? 1, y: y ?? 1 };
+}
+
+/** A share as Scale is stored, in percent to two places; never quite nothing, so it can still be grabbed and grown back. */
+export function toPercent(share: number): number {
+  const v = Math.round(share * 10000) / 100;
+  return Math.abs(v) >= 0.1 ? v : share < 0 ? -0.1 : 0.1;
+}
+
+/** The Scale, in percent, after dragging one handle of `el` (its box at `r` on the page) by (dx, dy) on the page, in Motion. */
+export function scaleDrag(el: El, r: Rect, key: HandleKey, dx: number, dy: number, keepRatio = false): { scaleX: number; scaleY: number } {
+  const sc = scaleOf(el);
+  const seen = grownBox(r, anchorOf(el), sc);
+  const v = unplacedVector(linear(turnOf(el)), dx, dy);
+  const k = scaleByHandle(seen.box, seen.an, key, v.x, v.y, keepRatio);
+  return { scaleX: toPercent(sc.x * k.x), scaleY: toPercent(sc.y * k.y) };
+}
+
+/** What the label under the handles says while Scale is dragged: one number when X and Y are the same. */
+export function scaleReading(scaleX: number, scaleY: number): string {
+  const one = (v: number) => `${Math.round(v * 10) / 10}%`;
+  return scaleX === scaleY ? one(scaleX) : `${one(scaleX)} × ${one(scaleY)}`;
 }
 
 /** The same, for a shape that is turned. The pointer's movement is read along the shape's own sides, and what you are not dragging stays put. */
