@@ -40,6 +40,8 @@ export interface Dock {
   timeLook: TimeLook;
   /** In the timeline, every thing that moves is opened into a row for each kind of change. */
   keysOpen: boolean;
+  /** Option and a letter: only that kind of change shows, on the picked layers (every layer when none is picked). Never kept between sessions. */
+  keyReveal: { group: string; ids: string[] | null } | null;
   /** On the timeline, what is dragged snaps to clip edges, markers and the playhead. The magnet turns it off. */
   snapping: boolean;
   /** The Edit tool in hand, picked in the toolbar over the canvas. Never kept between sessions. */
@@ -127,6 +129,7 @@ export const defaults = (): Dock => ({
   chatH: 340,
   timeLook: "layers",
   keysOpen: false,
+  keyReveal: null,
   snapping: true,
   timeTool: "select",
   maskPaint: null,
@@ -190,7 +193,7 @@ export function parseLayout(raw: unknown): Dock {
     const panelChatH = typeof r.panelChatH === "number" && Number.isFinite(r.panelChatH) ? Math.max(PANEL_CHAT_MIN, Math.round(r.panelChatH)) : 360;
     const recipeOn = typeof r.recipeOn === "string" ? r.recipeOn : null;
     const shelvesShut = Array.isArray(r.shelvesShut) ? r.shelvesShut.filter((n): n is string => typeof n === "string") : [];
-    return { ...defaults(), ...r, recipeFull: false, chatFull: false, canvasMax: false, projectsOpen, chatDocked, chatInPanel, panelChatH, recipeOn, shelvesShut, prototyping: false, mode, space, timeLook, timeTool: "select", maskPaint: null, timeMax: false, videoTab, photoTab, trackH, rowH };
+    return { ...defaults(), ...r, recipeFull: false, chatFull: false, canvasMax: false, projectsOpen, chatDocked, chatInPanel, panelChatH, recipeOn, shelvesShut, prototyping: false, mode, space, timeLook, timeTool: "select", maskPaint: null, keyReveal: null, timeMax: false, videoTab, photoTab, trackH, rowH };
   }
   return defaults();
 }

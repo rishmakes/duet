@@ -4,12 +4,17 @@ import type { Moving } from "../document/types";
 import { getLayout, setLayout } from "../ui/layout";
 
 /**
- * Marking a moment by hand. With Option held: P for position, S for size, T for opacity, R for turn.
- * It marks the value the selected things have at the playhead. After that, changing them at another
- * moment marks that moment too, and they move between the two. Pressed again on a mark, it takes it away.
- * Option U shows every mark in the timeline, one row for each kind of change.
+ * The After Effects habits, with Option because the letters alone pick tools. Option and P, S, T or R shows
+ * only position, size, opacity or rotation in the timeline, for the picked layers (every layer when none is
+ * picked); pressed again it hides it. Option Shift and the letter marks that property at the playhead, or
+ * takes the mark away when one is there. Option U opens every layer that moves, one row for each kind of change.
  */
-const MARKS: Record<string, Moving[]> = { KeyP: ["x", "y"], KeyS: ["width", "height"], KeyT: ["opacity"], KeyR: ["rotation"] };
+const MARKS: Record<string, { group: string; props: Moving[] }> = {
+  KeyP: { group: "Position", props: ["x", "y"] },
+  KeyS: { group: "Size", props: ["width", "height"] },
+  KeyT: { group: "Opacity", props: ["opacity"] },
+  KeyR: { group: "Rotation", props: ["rotation"] },
+};
 
 let wired = false;
 export function wireKeys() {
@@ -18,27 +23,33 @@ export function wireKeys() {
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.code === "KeyU" && e.altKey && !e.metaKey && !e.ctrlKey && getState().clock.scene) {
-        // Option U opens every thing that moves into a row for each kind of change, and folds them again
-        e.preventDefault();
-        e.stopPropagation();
-        setLayout({ keysOpen: !getLayout().keysOpen });
-        return;
-      }
-      const props = MARKS[e.code];
-      if (!props || !e.altKey || e.metaKey || e.ctrlKey) return;
+      if (!e.altKey || e.metaKey || e.ctrlKey) return;
       const s = getState();
       const scene = s.clock.scene;
       if (!scene) return;
+      if (e.code === "KeyU" && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        setLayout({ keysOpen: !getLayout().keysOpen, keyReveal: null });
+        return;
+      }
+      const mark = MARKS[e.code];
+      if (!mark) return;
       const doc = currentDoc(s);
       const ids = s.selection.filter((id) => id !== scene && sceneOf(doc, id)?.id === scene);
-      if (!ids.length) return;
       e.preventDefault();
       e.stopPropagation();
+      if (!e.shiftKey) {
+        const was = getLayout().keyReveal;
+        const same = was && was.group === mark.group && (was.ids ?? []).join() === ids.join();
+        setLayout({ keyReveal: same ? null : { group: mark.group, ids: ids.length ? ids : null } });
+        return;
+      }
+      if (!ids.length) return;
       const t = Math.round(s.clock.t * 1000) / 1000;
-      const marked = ids.every((id) => props.every((p) => doc.elements[id].keys[p]?.some((k) => Math.abs(k.t - t) < 0.004)));
-      if (marked) dispatch("remove_key", { ids, props, t });
-      else dispatch("key_now", { ids, props, t });
+      const marked = ids.every((id) => mark.props.every((p) => doc.elements[id].keys[p]?.some((k) => Math.abs(k.t - t) < 0.004)));
+      if (marked) dispatch("remove_key", { ids, props: mark.props, t });
+      else dispatch("key_now", { ids, props: mark.props, t });
     },
     true,
   );

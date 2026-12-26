@@ -109,6 +109,7 @@ export default function TimeStrip() {
   const look = useLayout((d) => d.timeLook ?? "layers");
   const snapping = useLayout((d) => d.snapping !== false);
   const keysOpen = useLayout((d) => d.keysOpen);
+  const keyReveal = useLayout((d) => d.keyReveal);
   const gradeEvery = useLayout((d) => d.gradeEvery);
   const timeH = useLayout((d) => d.timeH ?? 170);
   const trackH = useLayout((d) => d.trackH ?? DEFAULT_TRACK_H);
@@ -222,7 +223,7 @@ export default function TimeStrip() {
   const [renaming, setRenaming] = useState<string | null>(null);
   // a layer opened or folded by its arrow; Option U opens or folds them all again
   const [folds, setFolds] = useState<Record<string, boolean>>({});
-  useEffect(() => setFolds({}), [keysOpen]);
+  useEffect(() => setFolds({}), [keysOpen, keyReveal]);
   useEffect(() => {
     if (picked.some((p) => !selection.includes(p.id))) setPicked((ps) => ps.filter((p) => selection.includes(p.id)));
   }, [picked, selection]);
@@ -1453,7 +1454,9 @@ export default function TimeStrip() {
 
   const moves = (el: El) => MOVING.some((p) => (el.keys[p]?.length ?? 0) > 0);
   // Option U opens everything that moves; the arrow opens any layer, moving or not
-  const opened = (el: El) => folds[el.id] ?? (keysOpen && moves(el));
+  // Option and a letter shows only that kind of change, on the picked layers or on every layer
+  const revealed = (el: El) => !!keyReveal && (!keyReveal.ids || keyReveal.ids.includes(el.id));
+  const opened = (el: El) => folds[el.id] ?? (revealed(el) || (!keyReveal && keysOpen && moves(el)));
   const isPicked = (el: El, t: number, props?: Moving[]) => picked.some((p) => p.id === el.id && p.t === t && p.props === props);
 
   /**
@@ -1622,7 +1625,7 @@ export default function TimeStrip() {
   const renderKindRows = (el: El) => {
     // its numbers where the playhead is, to read and change without the right panel (#503)
     const seen = posed.elements[el.id] ?? el;
-    return KEY_GROUPS.map((g) => {
+    return KEY_GROUPS.filter((g) => !revealed(el) || g.name === keyReveal?.group).map((g) => {
       const times = [...new Set(g.props.flatMap((p) => (el.keys[p] ?? []).map((k) => k.t)))].sort((a, b) => a - b);
       const first = times[0] ?? 0;
       const last = times[times.length - 1] ?? 0;
@@ -2637,7 +2640,7 @@ export default function TimeStrip() {
             }}
           >
             <span>Keyframe position</span>
-            <kbd>Option P</kbd>
+            <kbd>Option Shift P</kbd>
           </div>
           <div
             className="ctx-item"
@@ -2648,7 +2651,7 @@ export default function TimeStrip() {
             }}
           >
             <span>Keyframe size</span>
-            <kbd>Option S</kbd>
+            <kbd>Option Shift S</kbd>
           </div>
           <div
             className="ctx-item"
@@ -2659,7 +2662,7 @@ export default function TimeStrip() {
             }}
           >
             <span>Keyframe opacity</span>
-            <kbd>Option T</kbd>
+            <kbd>Option Shift T</kbd>
           </div>
           <div
             className="ctx-item"
@@ -2670,7 +2673,7 @@ export default function TimeStrip() {
             }}
           >
             <span>Keyframe rotation</span>
-            <kbd>Option R</kbd>
+            <kbd>Option Shift R</kbd>
           </div>
           <div className="ctx-line" />
           <div

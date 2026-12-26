@@ -6161,6 +6161,14 @@ button.agent-perm {
   vertical-align: middle;
   cursor: pointer;
 }
+/* the switches on a row stand apart, so eye, sound and solo read as three buttons */
+.time-row .time-eye + .time-eye {
+  margin-left: 4px;
+}
+/* in Motion each layer's name sits on its own strip, like its lane, so the layers read as a timeline, not a list */
+.time-row:not(.ruler):not(.time-fill):not(.kind) > .time-name {
+  background: linear-gradient(var(--track), var(--track)) 0 1px / 100% calc(100% - 2px) no-repeat, var(--panel-2);
+}
 .time-solo.on {
   opacity: 1;
   color: var(--accent);
