@@ -1324,7 +1324,16 @@ export interface AddMadeArgs {
   end?: number;
   /** Edit: the track it goes on. Left out, a new track on top. */
   track?: TrackRef;
+  /** A text's colour, white or black to read on what is under it (#431). Left out, white. */
+  ink?: string;
 }
+
+/** How a new text looks in a scene that plays, from the T tool or the timeline alike: bold, a tenth of the scene's height, in the ink that reads on what is under it (#431). */
+export const sceneTextLook = (sceneH: number, ink?: string) => ({
+  fill: ink && /^#[0-9a-f]{6}$/i.test(ink) ? ink : "#ffffff",
+  fontSize: Math.max(12, Math.round(sceneH / 10)),
+  fontWeight: 700,
+});
 
 /** The colour a new solid takes: a middle grey, so it reads on light and dark alike. */
 export const SOLID_FILL = "#7f7f7f";
@@ -1348,7 +1357,7 @@ const addMade: CommandDef<AddMadeArgs> = {
     const look =
       a.kind === "solid"
         ? { type: "rect" as const, x: 0, y: 0, width: W, height: H, props: { name: numberedName(next, "Solid"), fill: SOLID_FILL } }
-        : { type: "text" as const, x: 0, y: 0, width: 1, height: 1, props: { name: numberedName(next, "Text"), text: "Text", fill: "#ffffff", fontSize: Math.max(12, Math.round(H / 10)), fontWeight: 700 } };
+        : { type: "text" as const, x: 0, y: 0, width: 1, height: 1, props: { name: numberedName(next, "Text"), text: "Text", ...sceneTextLook(H, a.ink) } };
     next = createElement.run(next, { ...look, id: a.newId, parentId: a.id, keepOrder: true, props: { ...look.props, start, end, ...(track ? { track } : {}) } });
     const made = next.elements[a.newId];
     // a text takes the size of its words, then sits in the middle

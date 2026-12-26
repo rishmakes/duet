@@ -11,7 +11,7 @@ import { RULER, gapsAround, snapEqualGaps, snapToGuides } from "./guides";
 import type { Gap } from "./guides";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setOpenComment, useOpenComment } from "../ui/commentFocus";
-import { newId, runCommand } from "../commands";
+import { newId, runCommand, sceneTextLook } from "../commands";
 import { extractPayload, payloadToText, textToPayload } from "../document/clipboard";
 import type { ClipPayload } from "../document/clipboard";
 import {
@@ -41,7 +41,7 @@ import {
   worldRect,
 } from "../document/geometry";
 import { canBeComponent } from "../document/components";
-import { docAt } from "../document/time";
+import { docAt, sceneOf } from "../document/time";
 import type { Comment as Note, CommentMark, Doc, El, ElementType, Rect } from "../document/types";
 import {
   clearOverlay,
@@ -117,6 +117,7 @@ import { openPage, usePageFocus } from "../ui/pageFocus";
 import { flipPageView } from "../ui/PageFlip";
 import { toolForKey } from "./toolKeys";
 import { fontCss, layoutText, lineStep, textLift } from "./text";
+import { inkUnder } from "./ink";
 import { getPickedTrack } from "../ui/pickedTrack";
 import { maskSelection } from "../ui/actions";
 import { isPhotoshopFile, openPhotoshopFile } from "../project/photoshop";
@@ -1760,6 +1761,10 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       const doc = workDoc();
       const parent = d.parentId ? worldPos(doc, d.parentId) : { x: 0, y: 0 };
       const id = newId(d.type);
+      // a text in a scene that plays looks as one from the timeline does: sized to the scene, in the ink that reads on what is under it (#431)
+      const playing = d.type === "text" && d.parentId ? sceneOf(doc, d.parentId) : null;
+      const fontSize = playing ? sceneTextLook(playing.height).fontSize : 0;
+      const props = playing ? sceneTextLook(playing.height, inkUnder({ x: world.x, y: world.y, width: Math.max(world.width, fontSize * 2.6), height: Math.max(world.height, fontSize * 1.25) })) : undefined;
       dispatch("create_element", {
         id,
         type: d.type,
@@ -1768,6 +1773,7 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         width: world.width,
         height: world.height,
         parentId: d.parentId,
+        props,
       });
       select([id]);
       setTool("move");

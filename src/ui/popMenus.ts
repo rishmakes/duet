@@ -6,7 +6,8 @@ import { cutNow } from "../video/edit";
 import { getPickedTrack, pickTrack } from "./pickedTrack";
 import { logError } from "../errorLog";
 import { pastePayload } from "../canvas/CanvasView";
-import { MARKER_COLORS, newId } from "../commands";
+import { MARKER_COLORS, newId, sceneTextLook } from "../commands";
+import { inkUnder } from "../canvas/ink";
 import type { MadeKind } from "../commands";
 import { defaultLayout } from "../document/layout";
 import { extractPayload } from "../document/clipboard";
@@ -260,7 +261,11 @@ export function workAreaMenu(sceneId: string): MenuEntry[] {
 export function newMenu(sceneId: string, place?: { start: number; end: number; track?: { index: number } }): MenuEntry[] {
   const make = (kind: MadeKind) => () => {
     const id = newId(kind === "text" ? "text" : "rect");
-    dispatch("add_made", { id: sceneId, kind, newId: id, ...place });
+    // a text reads on what the scene shows in its middle, where it lands (#431)
+    const s = currentDoc().elements[sceneId];
+    const size = s ? sceneTextLook(s.height).fontSize : 0;
+    const ink = kind === "text" && s ? inkUnder({ x: s.x + s.width / 2 - size * 1.3, y: s.y + s.height / 2 - size * 0.625, width: size * 2.6, height: size * 1.25 }) : undefined;
+    dispatch("add_made", { id: sceneId, kind, newId: id, ...place, ink });
     if (currentDoc().elements[id]) select([id]);
   };
   return [

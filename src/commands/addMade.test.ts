@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "./index";
-import { SOLID_FILL } from "./index";
+import { SOLID_FILL, sceneTextLook } from "./index";
 import { emptyDoc } from "../document/types";
 import { keepTracks } from "../document/tracks";
 
@@ -27,6 +27,13 @@ describe("a text or a solid from the timeline", () => {
     expect(t.text).toBe("Text");
     expect(Math.abs(t.x + t.width / 2 - 640)).toBeLessThanOrEqual(1);
     expect([doc.elements.a.name, doc.elements.b.name]).toEqual(["Solid 1", "Solid 2"]);
+  });
+
+  it("a text is bold, a tenth of the scene's height, in the ink it is given, as the T tool makes it (#431)", () => {
+    const doc = runCommand(sceneDoc(), "add_made", { id: "s", kind: "text", newId: "t", ink: "#000000" });
+    const t = doc.elements.t;
+    expect([t.fill, t.fontSize, t.fontWeight]).toEqual(["#000000", 72, 700]);
+    expect(sceneTextLook(720)).toEqual({ fill: "#ffffff", fontSize: 72, fontWeight: 700 });
   });
 
   it("in Edit, it plays from start to end on the track picked, and a scene that follows its footage grows to hold it", () => {
