@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: async () => undefined }));
 
 import { allowAllFrom, answerApproval, askAgain, askDesigner, declineAllWaiting, getChat, setMinimized } from "../ai/chat";
-import { outOfChat, tellsComputer } from "../ai/tools";
+import { ASK_WAIT_MS, ask, outOfChat, tellsComputer } from "../ai/tools";
 import { closePage, goHome } from "./pages";
 import AskBox from "./AskBox";
 
@@ -99,6 +99,61 @@ describe("a notification from the computer", () => {
       askAgain("Zed (outside)");
     } finally {
       globalThis.document = was;
+    }
+  });
+});
+
+// an AI in its own window waited on an unanswered question without end, and looked stuck (#521)
+describe("an AI in its own window, waiting on the designer", () => {
+  it("hears after a while that the question is still open, and asking again picks up the late answer", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = ask("Delete Rectangle 9", "Cursor (outside)");
+      await vi.advanceTimersByTimeAsync(ASK_WAIT_MS);
+      expect(await first).toBe(null);
+      // the question stays open, once, and the designer answers it later
+      expect(getChat().asking.filter((q) => q.summary === "Delete Rectangle 9")).toHaveLength(1);
+      answerApproval(getChat().asking[0].id, true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await ask("Delete Rectangle 9", "Cursor (outside)")).toBe(true);
+      // used once: the next time it is asked afresh
+      const again = ask("Delete Rectangle 9", "Cursor (outside)");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getChat().asking.filter((q) => q.summary === "Delete Rectangle 9")).toHaveLength(1);
+      declineAllWaiting();
+      expect(await again).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asking again while it still waits joins the same question, not a second one", async () => {
+    vi.useFakeTimers();
+    try {
+      const first = ask("Delete Ellipse 9", "Cursor (outside)");
+      await vi.advanceTimersByTimeAsync(ASK_WAIT_MS);
+      expect(await first).toBe(null);
+      const second = ask("Delete Ellipse 9", "Cursor (outside)");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(getChat().asking.filter((q) => q.summary === "Delete Ellipse 9")).toHaveLength(1);
+      answerApproval(getChat().asking[0].id, false);
+      expect(await second).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Duet's own chat keeps waiting, since its question is in the chat the designer is using", async () => {
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      const asked = ask("Delete Star 9", "Claude Code").then((a) => ((done = true), a));
+      await vi.advanceTimersByTimeAsync(ASK_WAIT_MS * 3);
+      expect(done).toBe(false);
+      declineAllWaiting();
+      expect(await asked).toBe(false);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

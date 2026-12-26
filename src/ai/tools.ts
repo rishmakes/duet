@@ -2481,11 +2481,37 @@ function inLine(name: string, raw: unknown, by: string | undefined, thread: stri
  * The question also shows in the middle of Duet when the designer would not see it in the chat (#521): an AI working
  * from its own window, the chat folded away, or a page such as Home over it.
  */
-function ask(summary: string, by?: string): Promise<boolean> {
-  void invoke("bring_back").catch(() => undefined);
-  if (tellsComputer(by)) void tellComputer("Duet is asking", by ? `${toolLabel(by)} wants to: ${summary}` : summary);
-  return askDesigner(summary, by, outOfChat(by));
+export async function ask(summary: string, by?: string): Promise<boolean | null> {
+  const key = `${by ?? ""}\n${summary}`;
+  let q = openAsks.get(key);
+  if (!q) {
+    void invoke("bring_back").catch(() => undefined);
+    if (tellsComputer(by)) void tellComputer("Duet is asking", by ? `${toolLabel(by)} wants to: ${summary}` : summary);
+    const made: OpenAsk = { answer: askDesigner(summary, by, outOfChat(by)) };
+    void made.answer.then((a) => (made.said = a));
+    openAsks.set(key, (q = made));
+  }
+  // an AI in its own window is never left hanging: after a while it hears the question is still open (#521)
+  if (q.said === undefined && isOutside(by)) {
+    const answer = await Promise.race([q.answer, new Promise<null>((r) => setTimeout(() => r(null), ASK_WAIT_MS))]);
+    if (answer === null) return null;
+  }
+  const answer = await q.answer;
+  openAsks.delete(key);
+  return answer;
 }
+
+/** How long an AI in its own window waits for the designer before it is told the question is still open. */
+export const ASK_WAIT_MS = 30_000;
+interface OpenAsk {
+  answer: Promise<boolean>;
+  said?: boolean;
+}
+/** Questions still waiting, or answered after their AI stopped waiting, by AI and question: asking again finds the answer. */
+const openAsks = new Map<string, OpenAsk>();
+/** What an AI in its own window hears when the designer has not answered yet. */
+const stillOpen = () =>
+  fail("The designer has not answered yet. The question is still open in Duet. Tell the designer, in your own words, to look at Duet and answer it, then call this tool again with the same arguments: their answer is used, even if it came while you waited.");
 
 /** Whether a question also comes as a notification: the designer is in another app, and has not allowed this AI everything. */
 export const tellsComputer = (by?: string) => !(by && getChat().trusted.includes(by)) && typeof document !== "undefined" && !document.hasFocus();
@@ -2542,6 +2568,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     const mine = getSkills().some((k) => k.source === "mine" && k.name.trim().toLowerCase() === (a.name as string).trim().toLowerCase());
     // a skill shapes every later conversation, so the designer always says yes first, whatever the mode
     const ok = await ask(`${mine ? "Update" : "Save"} the skill "${a.name.trim()}"`, by);
+    if (ok === null) return stillOpen();
     if (!ok) return fail("The designer said not now. Do not save this skill.");
     const saved = await keepTaughtSkill(a.name, summary, a.rules);
     if ("error" in saved) return fail(saved.error);
@@ -2557,6 +2584,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     if ("error" in made) return fail(made.error);
     // a recipe steers later work, so the designer always says yes first, whatever the mode
     const ok = await ask(`${had ? "Update" : "Save"} the recipe "${nm}" (${made.steps.length} ${made.steps.length === 1 ? "step" : "steps"})`, by);
+    if (ok === null) return stillOpen();
     if (!ok) return fail("The designer said not now. Do not save this recipe.");
     keepRecipe(made);
     return { text: `${had ? "Updated" : "Saved"} the recipe "${nm}" with ${made.steps.length} ${made.steps.length === 1 ? "step" : "steps"}. The designer can open it in Recipes, change any step, and cook it in Kitchen.` };
@@ -2570,6 +2598,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     const had = getScripts().find((s) => !s.shipped && s.name.trim().toLowerCase() === nm.toLowerCase());
     // a script runs on the designer's work, so they always say yes first, whatever the mode
     const ok = await ask(`${had ? "Update" : "Save"} the script "${nm}"`, by);
+    if (ok === null) return stillOpen();
     if (!ok) return fail("The designer said not now. Do not save this script.");
     const saved = await saveScript({ name: nm, line: typeof a.line === "string" ? a.line : "", runsOn }, a.code, had?.id);
     if ("error" in saved) return fail(saved.error);
@@ -2588,7 +2617,9 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     }
     // a brand kit or design system shapes everything made in the project after it, so the designer always says yes first, whatever the mode
     const summary = summarise(name, args);
-    if (!(await ask(R.live || !R.file ? summary : `In "${tabName(R.file)}": ${summary}`, by))) return fail("The designer said not now. Do not change the brand kit or the design system.");
+    const ok = await ask(R.live || !R.file ? summary : `In "${tabName(R.file)}": ${summary}`, by);
+    if (ok === null) return stillOpen();
+    if (!ok) return fail("The designer said not now. Do not change the brand kit or the design system.");
     const before = R.currentDoc();
     const done = await apply(name, args, by);
     if (done.isError) return done;
@@ -2609,7 +2640,9 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     const summary = `Go back to the version "${v.version}"`;
     if (mode === "suggest") return fail("You may only suggest changes now. Tell the designer which version to go back to; they can do it from Versions.");
     if (mode === "ask") {
-      if (!(await ask(summary, by))) return fail("The designer said no. Nothing was changed.");
+      const ok = await ask(summary, by);
+      if (ok === null) return stillOpen();
+      if (!ok) return fail("The designer said no. Nothing was changed.");
     }
     const doc = await R.stepDoc(v);
     if (!doc) return fail(`The version "${v.version}" could not be read from the project's file.`);
@@ -2659,6 +2692,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
   }
   if (RISKY.has(name) && mode === "ask") {
     const ok = await ask(R.live || !R.file ? summary : `In "${tabName(R.file)}": ${summary}`, by);
+    if (ok === null) return stillOpen();
     if (!ok) return fail(name === "export_frame" ? "The designer said not now. Do not save this file." : name === "find_fonts" ? "The designer said not now. Do not add fonts." : name === "find_icons" || name === "place_icon" ? "The designer said not now. Do not fetch icons; draw it by hand or ask." : name === "place_image" || name === "import_svg" || name === "place_video" || name === "place_sound" ? "The designer said not now. Do not bring this file in." : "The designer said not now. Do not delete this.");
   }
   // where the AI changed things shows on the canvas for a moment, in its colour
