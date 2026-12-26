@@ -58,6 +58,13 @@ export function matchesKeys(keys: string, e: Pick<KeyboardEvent, "code" | "ctrlK
   return e.code === code;
 }
 
+/**
+ * A key that, left to Windows, puts the window in its hidden keyboard menu mode (#516): Alt on its own,
+ * or F10. Duet draws its own menu, so that mode shows nothing and Duet stops answering until Alt is
+ * tapped again. Alt held with a letter is a different key press and is never this.
+ */
+export const startsMenuMode = (e: Pick<KeyboardEvent, "key">) => e.key === "Alt" || e.key === "F10";
+
 /** Every item with a Ctrl shortcut, for catching the keys the system menu used to catch. Keys without Ctrl are Duet's own already. */
 export function ctrlItems(groups: MenuGroup[]): Extract<MenuEntry, { kind: "item" }>[] {
   const all = (items: MenuEntry[]): MenuEntry[] => items.flatMap((e) => (e.kind === "list" ? all(e.items) : [e]));

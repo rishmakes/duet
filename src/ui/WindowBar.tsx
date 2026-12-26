@@ -5,7 +5,7 @@ import { currentDoc } from "../state/store";
 import { menuList } from "./menuList";
 import type { MenuEntry, MenuGroup } from "./menuList";
 import { useDismiss } from "./useDismiss";
-import { ctrlItems, keysLabel, matchesKeys, windowsMenu } from "./winMenu";
+import { ctrlItems, keysLabel, matchesKeys, startsMenuMode, windowsMenu } from "./winMenu";
 import DuetMark from "./DuetMark";
 
 /**
@@ -37,6 +37,12 @@ let caught = false;
 export function catchMenuKeys() {
   if (caught) return;
   caught = true;
+  // Duet's own menu opens with a click, so Windows' menu mode is never wanted
+  const noMenuMode = (e: KeyboardEvent) => {
+    if (startsMenuMode(e)) e.preventDefault();
+  };
+  window.addEventListener("keydown", noMenuMode);
+  window.addEventListener("keyup", noMenuMode);
   window.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.repeat) return;
     const on = (e.target as HTMLElement | null) ?? null;

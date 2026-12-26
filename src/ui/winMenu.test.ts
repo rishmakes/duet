@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { menuList } from "./menuList";
-import { ctrlItems, keysLabel, matchesKeys, windowsMenu } from "./winMenu";
+import { ctrlItems, keysLabel, matchesKeys, startsMenuMode, windowsMenu } from "./winMenu";
 
 const win = { exit: () => undefined, minimize: () => undefined, maximize: () => undefined, fullscreen: () => undefined };
 const groups = windowsMenu(menuList([], true), win);
@@ -48,5 +48,17 @@ describe("shortcuts", () => {
     expect(matchesKeys("CmdOrCtrl+Shift+F", press("KeyF", { ctrl: true, shift: true }))).toBe(true);
     expect(matchesKeys("CmdOrCtrl+Shift+F", press("KeyF", { ctrl: true }))).toBe(false);
     expect(matchesKeys("CmdOrCtrl+1", press("Digit1", { ctrl: true, alt: true }))).toBe(false);
+  });
+});
+
+describe("startsMenuMode (#516)", () => {
+  it("catches Alt alone and F10, which put Windows in its hidden menu mode", () => {
+    expect(startsMenuMode({ key: "Alt" })).toBe(true);
+    expect(startsMenuMode({ key: "F10" })).toBe(true);
+  });
+  it("leaves Alt with a letter alone, so Alt R and Alt Shift P keep working", () => {
+    expect(startsMenuMode({ key: "r" })).toBe(false);
+    expect(startsMenuMode({ key: "P" })).toBe(false);
+    expect(startsMenuMode({ key: "Shift" })).toBe(false);
   });
 });
