@@ -13,7 +13,6 @@ import { findProjects, flushPack, inTauri, openProject, openProjectAt, isCheckCo
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import ContextMenu from "./ui/ContextMenu";
 import { MenuHost } from "./ui/PopMenu";
 import { installMenu } from "./ui/menu";
 import { setMinimized } from "./ai/chat";
@@ -453,7 +452,6 @@ export default function App() {
       <HistoryStrip dev={check} />
       <Versions />
       {presenting && <PresentView onClose={() => setPresenting(false)} />}
-      <ContextMenu />
       <MenuHost />
       {videoCut && <VideoCut onClose={() => setVideoCut(false)} />}
       {sending && <SendCopy onClose={() => setSending(false)} />}

@@ -1,4 +1,5 @@
 import { message } from "../ui/dialog";
+import { rightClick, selectionMenu } from "../ui/popMenus";
 import { onOpenBoard, openBoard, pinnedOn } from "../document/boards";
 import { linkDot, onLinkDot, screenAt, screenOf } from "./links";
 import { clipKind, dropClips } from "../video/scene";
@@ -2343,7 +2344,7 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
           const sel = getState().selection;
           if (hit && !sel.includes(hit)) select([hit]);
           else if (!hit) select([]);
-          window.dispatchEvent(new CustomEvent("duet:context", { detail: { x: e.clientX, y: e.clientY } }));
+          rightClick(e, selectionMenu());
         }}
         onPointerLeave={() => {
           setCursorPos(null);

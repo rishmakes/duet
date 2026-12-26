@@ -16,6 +16,7 @@ import { newId } from "../commands";
 import { LAYER_DRAG, layerPictures, setDraggedFootage } from "../video/media";
 import { ask } from "./dialog";
 import { useDismiss } from "./useDismiss";
+import { rightClick, selectionMenu } from "./popMenus";
 import SidePanel from "./SidePanel";
 
 type LeftTab = "clips" | "captions" | "words" | "layers" | "assets";
@@ -330,7 +331,7 @@ function Row({ doc, id, depth, dnd, folded, onToggleFold }: RowProps) {
         onContextMenu={(e) => {
           e.preventDefault();
           if (!selected) select([id]);
-          window.dispatchEvent(new CustomEvent("duet:context", { detail: { x: e.clientX, y: e.clientY } }));
+          rightClick(e, selectionMenu());
         }}
       >
         {hasChildren ? (

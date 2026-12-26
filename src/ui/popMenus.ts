@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { playsFile } from "../document/types";
 import { logError } from "../errorLog";
@@ -10,24 +9,32 @@ import { currentDoc, dispatch, getState, select } from "../state/store";
 import { maskChoice, maskSelection, newPaintLayer, paintLayerSpot, traceSelection } from "./actions";
 import { getLayout } from "./layout";
 import { canBeComponent } from "../document/components";
-import { useDismiss } from "./useDismiss";
 import { boardsOf, onOpenBoard, openBoard } from "../document/boards";
+import { openMenu } from "./PopMenu";
+import type { MenuEntry } from "./PopMenu";
 
-/** What you can do with the selection, found where you right-click. */
-interface Item {
-  label: string;
-  hint?: string;
-  run: () => void;
+/**
+ * What every right-click in Duet shows, place by place (#513). A place calls rightClick with its menu from here;
+ * a place with no menu shows nothing, because main.tsx stops the system's own menu everywhere. Items run the
+ * same commands as the buttons and keys. To give a place a menu, or a menu a new item, add it here.
+ */
+
+/** Open a menu where the pointer is, instead of the system's own. */
+export function rightClick(e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }, entries: MenuEntry[]) {
+  e.preventDefault();
+  e.stopPropagation();
+  openMenu(e.clientX, e.clientY, entries);
 }
 
-function itemsFor(): Item[] {
+/** The canvas and a layer row: what you can do with what is picked. */
+export function selectionMenu(): MenuEntry[] {
   const s = getState();
   const doc = currentDoc(s);
   const els = s.selection.map((i) => doc.elements[i]).filter(Boolean);
   if (els.length === 0) return [];
   const ids = els.map((e) => e.id);
   const one = els.length === 1 ? els[0] : null;
-  const out: Item[] = [];
+  const out: MenuEntry[] = [];
 
   out.push({
     label: "Duplicate",
@@ -119,41 +126,4 @@ function itemsFor(): Item[] {
     },
   });
   return out;
-}
-
-/** A small menu that opens where you right-click, on the canvas or in the layers list. */
-export default function ContextMenu() {
-  const [at, setAt] = useState<{ x: number; y: number; items: Item[] } | null>(null);
-  useDismiss(!!at, () => setAt(null), ".ctx");
-
-  useEffect(() => {
-    const open = (e: Event) => {
-      const d = (e as CustomEvent<{ x: number; y: number }>).detail;
-      const items = itemsFor();
-      setAt(items.length ? { x: d.x, y: d.y, items } : null);
-    };
-    window.addEventListener("duet:context", open);
-    return () => window.removeEventListener("duet:context", open);
-  }, []);
-
-  if (!at) return null;
-  const x = Math.min(at.x, window.innerWidth - 230);
-  const y = Math.min(at.y, window.innerHeight - at.items.length * 30 - 20);
-  return (
-    <div className="ctx" style={{ left: x, top: y }}>
-      {at.items.map((it) => (
-        <div
-          key={it.label}
-          className="ctx-item"
-          onClick={() => {
-            setAt(null);
-            it.run();
-          }}
-        >
-          <span>{it.label}</span>
-          {it.hint && <kbd>{it.hint}</kbd>}
-        </div>
-      ))}
-    </div>
-  );
 }
