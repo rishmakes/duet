@@ -11,7 +11,7 @@ import { useDismiss } from "./useDismiss";
 export function ActButton({ icon, label, hint, on, busy, disabled, onClick, name }: { icon: IconName; label: string; hint?: string; on?: boolean; busy?: boolean; disabled?: boolean; onClick: () => void; name: string }) {
   return (
     <button type="button" className={`time-act ${on ? "on" : ""} ${busy ? "busy" : ""}`} data-name={name} disabled={disabled} title={hint ? `${label} (${hint})` : label} onClick={onClick}>
-      <Icon name={icon} size={18} />
+      <Icon name={icon} size={15} />
       <span>{label}</span>
     </button>
   );

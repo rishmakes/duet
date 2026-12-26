@@ -97,6 +97,16 @@ describe("a picked gap (#525)", () => {
   });
 });
 
+describe("the bar under the timeline (#335)", () => {
+  it("the bar under the timeline is thin, and a full row scrolls sideways", () => {
+    const bar = css.match(/\n\.time-actions \{([^}]*)\}/)?.[1] ?? "";
+    const act = css.match(/\n\.time-act \{([^}]*)\}/)?.[1] ?? "";
+    expect(bar).toContain("overflow-x: auto");
+    expect(act).toContain("font-size: 10px");
+    expect(act).toContain("padding: 2px 6px");
+  });
+});
+
 describe("a part filling the window by ~ (#385)", () => {
   it("has no tool row, for the timeline, the picture or a panel", () => {
     const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.canvas-max .studio-bar")) ?? "";
