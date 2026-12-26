@@ -12,7 +12,7 @@ import { fixWords, withWords, wordsOfEdit } from "../document/words";
 import type { WordFix } from "../document/words";
 import { CAPTION_LOOKS, CAPTION_STYLE, CAPTIONS_TRACK, SPOKEN_COLOURS, boxedLook, captionChunks, captionMiddle, captionProps, captionRoom, captionText, captionsIn, sizeLook } from "../document/captions";
 import type { CaptionLook } from "../document/captions";
-import { CURVES, ENTRANCES, entranceKeys, fileTimeAt, outlineOf, sceneOf, spanOf, valueAt, withKey, withShapeKey } from "../document/time";
+import { CURVES, ENTRANCES, FPS_CHOICES, fpsOf, entranceKeys, fileTimeAt, outlineOf, sceneOf, spanOf, valueAt, withKey, withShapeKey } from "../document/time";
 import type { CurveName, Entrance } from "../document/time";
 import { canGrade, mergeGrade } from "../document/grade";
 import type { GradeChange } from "../document/grade";
@@ -1989,6 +1989,29 @@ const followFootage: CommandDef<FollowFootageArgs> = {
   },
 };
 
+// ---- set_fps ----
+
+interface SetFpsArgs {
+  /** A frame that plays. */
+  id: string;
+  /** One of FPS_CHOICES. */
+  fps: number;
+}
+
+/** A scene's frames a second (#418). 30 is left out of the file, so older scenes and new ones read the same. */
+const setFps: CommandDef<SetFpsArgs> = {
+  label: (a) => `${a.fps} frames a second`,
+  run: (doc, a) => {
+    const el = doc.elements[a.id];
+    if (!el || el.type !== "frame" || el.parentId || !(el.duration > 0)) return doc;
+    if (!(FPS_CHOICES as readonly number[]).includes(a.fps) || fpsOf(el) === a.fps) return doc;
+    const next = clone(doc);
+    if (a.fps === 30) delete next.elements[a.id].fps;
+    else next.elements[a.id].fps = a.fps;
+    return next;
+  },
+};
+
 /** Where the last thing in a scene ends. Things that stay to the end do not set it, only where they start. 0 when nothing is timed. */
 function footageEnd(doc: Doc, frame: El): number {
   let last = 0;
@@ -3590,6 +3613,7 @@ export const commands = {
   reset_overrides: resetOverrides,
   set_duration: setDuration,
   follow_footage: followFootage,
+  set_fps: setFps,
   set_timing: setTiming,
   set_speed: setSpeed,
   stretch_clip: stretchClip,

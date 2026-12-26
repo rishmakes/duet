@@ -83,6 +83,11 @@ export function withKey(keys: Key[], key: Key, keepShape = false): Key[] {
 }
 
 /** The frame that plays this thing: the frame on the page it sits in, when that frame has a length. */
+/** The frames a second a scene can work at (#418). */
+export const FPS_CHOICES = [24, 25, 30, 60] as const;
+/** A scene's frames a second: 30 unless it was set. */
+export const fpsOf = (scene: El | null | undefined): number => scene?.fps ?? 30;
+
 export function sceneOf(doc: Doc, id: string): El | null {
   let el: El | undefined = doc.elements[id];
   while (el?.parentId) el = doc.elements[el.parentId];
