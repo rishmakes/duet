@@ -725,7 +725,7 @@ export default function TimeStrip() {
     // the timeline is what Motion is, so it is always there: blank, with a way to make a scene
     const target = frame && !(frame.duration > 0) && selection.length === 1 && selection[0] === frame.id ? frame : doc.rootIds.map((id) => doc.elements[id]).find((e) => e?.type === "frame") ?? null;
     return (
-      <section className="time still" data-name="time-strip" onContextMenu={(e) => e.preventDefault()}>
+      <section className="time still" data-name="time-strip">
         <div className="time-bar">
           <button className="pill play-btn" disabled title="Play" aria-label="Play">
             <Icon name="play" size={15} />
@@ -1690,7 +1690,7 @@ export default function TimeStrip() {
   };
 
   return (
-    <section className={`time ${look === "cut" ? "cut" : ""} ${stretchTool ? "stretching" : ""} ${bladeTool ? "blading" : ""}`} style={{ "--names": `${NAMES}px` } as React.CSSProperties} data-name="time-strip" onContextMenu={(e) => e.preventDefault()}>
+    <section className={`time ${look === "cut" ? "cut" : ""} ${stretchTool ? "stretching" : ""} ${bladeTool ? "blading" : ""}`} style={{ "--names": `${NAMES}px` } as React.CSSProperties} data-name="time-strip">
       <HearingCard />
       <div className="time-bar">
         <button className="pill play-btn" data-name="play" onClick={togglePlay} title={clock.playing ? "Pause" : "Play"} aria-label={clock.playing ? "Pause" : "Play"}>

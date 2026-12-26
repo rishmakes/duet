@@ -174,7 +174,6 @@ export function MenuHost() {
       role="menu"
       data-name="menu"
       ref={box}
-      onContextMenu={(e) => e.preventDefault()}
       style={place ? { left: place.left, top: place.top, maxHeight: place.maxHeight } : { left: m.x, top: m.y, visibility: "hidden" }}
     >
       {m.entries.map((e, i) => {

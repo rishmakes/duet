@@ -82,7 +82,6 @@ function Boards({ doc, dragging, onDropped }: { doc: Doc; dragging: React.Mutabl
           onClick={() => b.id !== open && dispatch("open_board", { id: b.id })}
           onDoubleClick={() => doc.boards?.length && setRenaming(b.id)}
           onContextMenu={(e) => {
-            e.preventDefault();
             if (doc.boards?.length) rightClick(e, boardMenu(b.id, boards.indexOf(b), boards.length, () => setRenaming(b.id), () => void remove(b.id)));
           }}
           onDragOver={(e) => {
@@ -301,7 +300,6 @@ function Row({ doc, id, depth, dnd, folded, onToggleFold }: RowProps) {
         }}
         onDoubleClick={() => setRenaming(true)}
         onContextMenu={(e) => {
-          e.preventDefault();
           if (!selected) select([id]);
           rightClick(e, selectionMenu());
         }}

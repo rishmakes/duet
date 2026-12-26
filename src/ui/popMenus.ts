@@ -18,6 +18,7 @@ import { closeMenu, getOpenMenu, openMenu } from "./PopMenu";
 import type { MenuEntry } from "./PopMenu";
 import type { IconName } from "./Icons";
 import { MAC } from "./shortcuts";
+import { duplicateLook, removeLook } from "./customLooks";
 import type { Recent } from "../project/project";
 import { copyProject, moveProjectTo, removeRecent, TRASH_DAYS, trashProject } from "../project/project";
 import { message } from "./dialog";
@@ -331,4 +332,15 @@ export function projectMenu(r: Recent, onRename?: (path: string) => void): MenuE
     },
   );
   return out;
+}
+
+/* ---------- Captions and Assets ---------- */
+
+/** One of your caption styles, from the ⋯ on its tile. */
+export function styleMenu(id: string, rename: () => void): MenuEntry[] {
+  return [
+    { label: "Rename", name: "style-rename", run: rename },
+    { label: "Duplicate", name: "style-duplicate", run: () => duplicateLook(id) },
+    { label: "Delete", name: "style-delete", danger: true, run: () => removeLook(id) },
+  ];
 }

@@ -2336,7 +2336,6 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         onPointerUp={onPointerUp}
         onDoubleClick={viewOnly ? undefined : onDoubleClick}
         onContextMenu={(e) => {
-          e.preventDefault();
           if (viewOnly) return;
           const p = point(e);
           const doc = workDoc();

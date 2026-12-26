@@ -1,12 +1,13 @@
 import { useStore, currentDoc, dispatch, getState } from "../state/store";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { CAPTION_FONTS, CAPTION_FONTS_2, CAPTION_LOOKS, SPOKEN_COLOURS, captionProps, captionsIn, lookNow, lookOf, sameLook } from "../document/captions";
 import { fetchFamily } from "../project/fonts";
 import type { CaptionLook, CustomLook } from "../document/captions";
 import type { El } from "../document/types";
-import { duplicateLook, removeLook, renameLook, saveStyle, useCustomLooks } from "./customLooks";
-import { useDismiss } from "./useDismiss";
+import { renameLook, saveStyle, useCustomLooks } from "./customLooks";
+import { useOpenMenu } from "./PopMenu";
+import { dropFrom, styleMenu } from "./popMenus";
 import Shelf from "./Shelf";
 import Star from "./Star";
 import { faveOf } from "./favourites";
@@ -102,10 +103,9 @@ export function NameField({ initial = "", onDone, className = "captions-tile-ren
 /** One of your styles: pick it to use it; the ⋯ on hover renames, duplicates or deletes it. Shown in Captions and Assets. */
 export function CustomTile({ look, on, off, apply }: { look: CustomLook; on: boolean; off: boolean; apply: () => void }) {
   const [naming, setNaming] = useState(false);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  useDismiss(!!menu, () => setMenu(null), ".captions-tile-menu, .captions-tile-more");
+  const more = useRef<HTMLButtonElement>(null);
+  const menu = useOpenMenu()?.from === more.current && !!more.current;
   const name = look.name;
-  const act = (f: () => void) => () => (setMenu(null), f());
   return (
     <div className={`captions-tile custom${on ? " on" : ""}${off ? " off" : ""}${menu ? " menu-open" : ""}`} data-name={`captions-tile-custom-${look.name}`}>
       <button className="captions-tile-face" disabled={off} onClick={apply}>
@@ -115,27 +115,12 @@ export function CustomTile({ look, on, off, apply }: { look: CustomLook; on: boo
       <button
         className="captions-tile-more"
         data-name="captions-tile-more"
+        ref={more}
         title={`More for ${name}`}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setMenu(menu ? null : { x: Math.min(r.right - 150, window.innerWidth - 160), y: r.bottom + 4 });
-        }}
+        onClick={(e) => dropFrom(e.currentTarget, styleMenu(look.id, () => setNaming(true)))}
       >
         ⋯
       </button>
-      {menu && (
-        <div className="ctx captions-tile-menu" style={{ left: menu.x, top: menu.y }}>
-          <button type="button" className="ctx-item" data-name="style-rename" onClick={act(() => setNaming(true))}>
-            Rename
-          </button>
-          <button type="button" className="ctx-item" data-name="style-duplicate" onClick={act(() => duplicateLook(look.id))}>
-            Duplicate
-          </button>
-          <button type="button" className="ctx-item danger" data-name="style-delete" onClick={act(() => removeLook(look.id))}>
-            Delete
-          </button>
-        </div>
-      )}
       {naming ? <NameField initial={look.name} onDone={(n) => (n && renameLook(look.id, n), setNaming(false))} /> : <span className="captions-tile-name">{name}</span>}
     </div>
   );
