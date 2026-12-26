@@ -1,5 +1,6 @@
 import { soloView } from "./solo";
-import { ancestors, maskOf, turnOf, turnPoint, turnVector, worldBounds, worldRect } from "../document/geometry";
+import { anchorOf, ancestors, maskOf, placed, placement, placementOf, turnOf, turnVector, worldBounds, worldRect } from "../document/geometry";
+import type { Placement } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
 import { seenDoc } from "../state/store";
@@ -119,13 +120,18 @@ function castShadow(ctx: CanvasRenderingContext2D, shadow: NonNullable<El["shado
   ctx.shadowOffsetY = shadow.x * m.b + shadow.y * m.d;
 }
 
-/** Draw on the screen as if a box were upright, while it is really turned around its middle. */
-function turned(ctx: CanvasRenderingContext2D, r: Rect, deg: number, paint: () => void) {
-  if (!deg) return paint();
+/** From here on, draw upright and it lands placed: turned around its anchor point. */
+const place = (ctx: CanvasRenderingContext2D, m: Placement) => ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+
+/**
+ * Draw on the screen as if a box were upright, while it is really turned around its anchor point.
+ * `around` is the thing's own box when r is a little bigger than it, as the typing box is.
+ */
+function turned(ctx: CanvasRenderingContext2D, r: Rect, el: El | undefined, paint: () => void, around: Rect = r) {
+  const deg = el ? turnOf(el) : 0;
+  if (!el || !deg) return paint();
   ctx.save();
-  ctx.translate(r.x + r.width / 2, r.y + r.height / 2);
-  ctx.rotate((deg * Math.PI) / 180);
-  ctx.translate(-(r.x + r.width / 2), -(r.y + r.height / 2));
+  place(ctx, placement(around, deg, anchorOf(el)));
   paint();
   ctx.restore();
 }
@@ -534,12 +540,7 @@ function clipTo(ctx: CanvasRenderingContext2D, shape: El, ox: number, oy: number
   const y = oy + shape.y;
   // the outline is laid down turned the way the shape is turned, and the drawing carries on upright
   const upright = ctx.getTransform();
-  const turn = turnOf(shape);
-  if (turn) {
-    ctx.translate(x + shape.width / 2, y + shape.height / 2);
-    ctx.rotate((turn * Math.PI) / 180);
-    ctx.translate(-(x + shape.width / 2), -(y + shape.height / 2));
-  }
+  place(ctx, placementOf(shape, x, y));
   if (shape.type === "ellipse") {
     ctx.beginPath();
     ctx.ellipse(x + shape.width / 2, y + shape.height / 2, shape.width / 2, shape.height / 2, 0, 0, Math.PI * 2);
@@ -573,12 +574,7 @@ function withOutline(ctx: CanvasRenderingContext2D, shape: El, ox: number, oy: n
   const x = ox + shape.x;
   const y = oy + shape.y;
   ctx.save();
-  const turn = turnOf(shape);
-  if (turn) {
-    ctx.translate(x + shape.width / 2, y + shape.height / 2);
-    ctx.rotate((turn * Math.PI) / 180);
-    ctx.translate(-(x + shape.width / 2), -(y + shape.height / 2));
-  }
+  place(ctx, placementOf(shape, x, y));
   ctx.beginPath();
   if (shape.type === "ellipse") ctx.ellipse(x + shape.width / 2, y + shape.height / 2, shape.width / 2, shape.height / 2, 0, 0, Math.PI * 2);
   else if (shape.type === "path") trace(ctx, toAbs(shape, x, y), true);
@@ -943,12 +939,7 @@ export function drawElement(ctx: CanvasRenderingContext2D, doc: Doc, el: El, ox:
   ctx.save();
   ctx.globalAlpha *= el.opacity;
   if (el.blend && el.blend !== "normal") ctx.globalCompositeOperation = BLEND_OP[el.blend];
-  const turn = turnOf(el);
-  if (turn) {
-    ctx.translate(x + el.width / 2, y + el.height / 2);
-    ctx.rotate((turn * Math.PI) / 180);
-    ctx.translate(-(x + el.width / 2), -(y + el.height / 2));
-  }
+  place(ctx, placementOf(el, x, y));
 
   // Alt-click on the mask's thumbnail: only the mask, in black and white
   if (soloMaskId === el.id && el.layerMask) {
@@ -1174,7 +1165,7 @@ function drawChecks(ctx: CanvasRenderingContext2D, el: El, zoom: number) {
   if (!checks) return;
   // the squares stay the same size on screen at any zoom
   checks.setTransform(new DOMMatrix().translate(el.x, el.y).scale(1 / zoom));
-  turned(ctx, el, turnOf(el), () => {
+  turned(ctx, el, el, () => {
     roundedPath(ctx, el.x, el.y, el.width, el.height, el.radius);
     ctx.fillStyle = checks;
     ctx.fill();
@@ -1244,7 +1235,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     const r = screenRect(s, worldRect(doc, hover));
     ctx.strokeStyle = COLORS.accent;
     ctx.lineWidth = 1;
-    turned(ctx, r, turnOf(doc.elements[hover]), () => ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.width, r.height));
+    turned(ctx, r, doc.elements[hover], () => ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.width, r.height));
   }
 
   // selection
@@ -1255,7 +1246,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     // the words being typed have their own outline, the typing box: one box, not two
     if (id === s.editingId) continue;
     const r = screenRect(s, worldRect(doc, id));
-    turned(ctx, r, turnOf(doc.elements[id]), () => ctx.strokeRect(r.x, r.y, r.width, r.height));
+    turned(ctx, r, doc.elements[id], () => ctx.strokeRect(r.x, r.y, r.width, r.height));
   }
   // where the AI has been pointed: a dashed outline and a small label, so it is plain what it is looking at
   const focused = s.focus.filter((id) => doc.elements[id]);
@@ -1342,7 +1333,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     const rect = screenRect(s, worldRect(doc, sel[0]));
     // while its words are typed, the handles sit on the typing box, a little outside the words' own box
     const r = sel[0] === s.editingId ? typingBox(rect) : rect;
-    turned(ctx, r, turnOf(doc.elements[sel[0]]), () => {
+    const paintHandles = () => {
       for (const hd of HANDLES) {
         const hx = r.x + r.width * hd.fx;
         const hy = r.y + r.height * hd.fy;
@@ -1354,7 +1345,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
         ctx.fill();
         ctx.stroke();
       }
-    });
+    };
+    turned(ctx, r, doc.elements[sel[0]], paintHandles, rect);
   }
   if (sel.length > 1 && !s.overlay.nodeEdit) {
     // several picked things share one set of handles, on the box around them all
@@ -1429,9 +1421,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     const el = doc.elements[ne.id];
     const at = worldRect(doc, ne.id);
     const turn = turnOf(el);
+    const m = placementOf(el, at.x, at.y);
     const nodes = toAbs(el, at.x, at.y).map((n) => {
       // the points follow the turn of the shape
-      const p = turnPoint(n.x, n.y, at.x + at.width / 2, at.y + at.height / 2, turn);
+      const p = placed(m, n.x, n.y);
       const a = toScreen(s, p.x, p.y);
       const z = s.viewport.zoom;
       const i = turnVector(n.ix, n.iy, turn);

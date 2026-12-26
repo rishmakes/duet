@@ -52,6 +52,7 @@ export const KEY_GROUPS: { name: string; props: Moving[] }[] = [
   { name: "Size", props: ["width", "height"] },
   { name: "Opacity", props: ["opacity"] },
   { name: "Rotation", props: ["rotation"] },
+  { name: "Anchor point", props: ["anchorX", "anchorY"] },
 ];
 
 /** The value at one moment. Before the first key it holds the first value, after the last it holds the last. */

@@ -1,6 +1,6 @@
 import { fitText } from "../canvas/text";
 import type { ClipPayload } from "../document/clipboard";
-import { ancestors, canMask, canTurn, descendants, tidyAngle, topLevelOnly, turnCentre, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
+import { anchorOf, ancestors, canMask, canTurn, descendants, keepInPlace, pivotOf, tidyAngle, topLevelOnly, turnCentre, turnOf, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
 import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstances } from "../document/components";
 import { orderByPosition, relayout } from "../document/layout";
 import { CUT_MOVES, MOVING, playsFile } from "../document/types";
@@ -121,6 +121,8 @@ const createElement: CommandDef<CreateArgs> = {
       opacity: 1,
       blend: "normal",
       rotation: 0,
+      anchorX: 0.5,
+      anchorY: 0.5,
       text: a.type === "text" ? "Text" : "",
       fontSize: 16,
       fontFamily: "",
@@ -393,14 +395,43 @@ function turnGroup(doc: Doc, id: string, by: number) {
     const el = doc.elements[d];
     el.rotation = tidyAngle((el.rotation || 0) + by);
     if (el.type === "group") continue;
+    // the point it turns around swings with the group, and the thing follows it
     const at = worldPos(doc, d);
-    const cx = at.x + el.width / 2;
-    const cy = at.y + el.height / 2;
-    const to = turnPoint(cx, cy, pivot.x, pivot.y, by);
-    el.x += to.x - cx;
-    el.y += to.y - cy;
+    const own = pivotOf({ ...at, width: el.width, height: el.height }, anchorOf(el));
+    const to = turnPoint(own.x, own.y, pivot.x, pivot.y, by);
+    el.x += to.x - own.x;
+    el.y += to.y - own.y;
   }
 }
+
+// ---- set_anchor ----
+export interface SetAnchorArgs {
+  ids: string[];
+  /** Where the anchor point goes inside each box, 0 to 1 each way. Left out, that way stays. */
+  x?: number;
+  y?: number;
+}
+
+/**
+ * Move the anchor point (#60). What you see stays put: a turned thing's box shifts so the picture does not
+ * jump, as After Effects' Pan Behind does. Groups keep turning around their middle for now.
+ */
+const setAnchor: CommandDef<SetAnchorArgs> = {
+  label: () => "Move anchor point",
+  run: (doc, a) => {
+    const next = clone(doc);
+    for (const id of a.ids) {
+      const el = next.elements[id];
+      if (!el || !canTurn(next, id) || el.type === "group") continue;
+      const was = anchorOf(el);
+      const now = { x: Number.isFinite(a.x) ? a.x! : was.x, y: Number.isFinite(a.y) ? a.y! : was.y };
+      const box = { x: el.x, y: el.y, width: el.width, height: el.height };
+      const kept = keepInPlace(box, box, turnOf(el), now, was);
+      Object.assign(el, { anchorX: now.x, anchorY: now.y, x: kept.x, y: kept.y });
+    }
+    return next;
+  },
+};
 
 const setProps: CommandDef<SetPropsArgs> = {
   label: (a) => a.label ?? "Change properties",
@@ -1506,6 +1537,8 @@ const wrapInLayout: CommandDef<WrapArgs> = {
       opacity: 1,
       blend: "normal",
       rotation: 0,
+      anchorX: 0.5,
+      anchorY: 0.5,
       text: "",
       fontSize: 16,
       fontFamily: "",
@@ -1620,6 +1653,8 @@ const groupElements: CommandDef<GroupArgs> = {
       opacity: 1,
       blend: "normal",
       rotation: 0,
+      anchorX: 0.5,
+      anchorY: 0.5,
       text: "",
       fontSize: 16,
       fontFamily: "",
@@ -2328,7 +2363,7 @@ export interface SetKeyArgs {
   ease?: Key["ease"];
 }
 
-const propName: Record<Moving, string> = { x: "position", y: "position", width: "size", height: "size", opacity: "opacity", rotation: "rotation", volume: "volume" };
+const propName: Record<Moving, string> = { x: "position", y: "position", width: "size", height: "size", opacity: "opacity", rotation: "rotation", anchorX: "anchor point", anchorY: "anchor point", volume: "volume" };
 
 const setKey: CommandDef<SetKeyArgs> = {
   label: (a) => `Set ${propName[a.prop] ?? "a value"} at ${round(a.t)}s`,
@@ -3508,6 +3543,7 @@ export const commands = {
   move_elements: moveElements,
   resize_element: resizeElement,
   set_props: setProps,
+  set_anchor: setAnchor,
   set_grade: setGrade,
   add_keys: addKeys,
   add_effect: addEffect,

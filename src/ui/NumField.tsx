@@ -224,7 +224,7 @@ export interface KeyMark {
   toggle: () => void;
 }
 
-export const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", volume: "volume" };
+export const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", anchorX: "anchor point", anchorY: "anchor point", volume: "volume" };
 
 /**
  * The keyframe mark for some properties of one thing at the playhead. Position and size key both of their
@@ -243,9 +243,11 @@ export function keyMark(el: El, props: Moving[], t: number, name = KEY_NAMES[pro
 /** The properties a designer sets by number and keys in Motion, beside each one in the right panel and the timeline. */
 export type FieldProp = Exclude<Moving, "volume">;
 
-/** The number a field shows: opacity in percent, the rest to two places. */
+/** The number a field shows: opacity in percent, the anchor point in pixels from the box's corner, the rest to two places. */
 export function fieldValue(el: El, prop: FieldProp): number {
   if (prop === "opacity") return Math.round(el.opacity * 100);
+  if (prop === "anchorX") return Math.round((el.anchorX ?? 0.5) * el.width * 100) / 100;
+  if (prop === "anchorY") return Math.round((el.anchorY ?? 0.5) * el.height * 100) / 100;
   return Math.round((el[prop] || 0) * 100) / 100;
 }
 
@@ -260,6 +262,12 @@ export function setField(ids: string[], el: El, prop: FieldProp, n: number, drag
   }
   if (prop === "width" || prop === "height") {
     if (!drag) dispatch("resize_element", { id: el.id, x: el.x, y: el.y, width: prop === "width" ? n : el.width, height: prop === "height" ? n : el.height });
+    return;
+  }
+  if (prop === "anchorX" || prop === "anchorY") {
+    const at = prop === "anchorX" ? { x: n / el.width } : { y: n / el.height };
+    if (drag) dragPreview("set_anchor", { ids, ...at });
+    else dispatch("set_anchor", { ids, ...at });
     return;
   }
   const props = prop === "opacity" ? { opacity: Math.min(100, Math.max(0, n)) / 100 } : { rotation: n };

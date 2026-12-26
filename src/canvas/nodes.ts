@@ -1,4 +1,4 @@
-import { keepInPlace, turnOf, turnPoint, turnVector, worldPos, worldRect } from "../document/geometry";
+import { anchorOf, keepInPlace, placed, placementIn, turnOf, turnVector, unplaced, worldPos, worldRect } from "../document/geometry";
 import { fromAbs, isSmooth, nearestOnLine, removeNodes, splitSegment, toAbs, toggleSmooth } from "../document/path";
 import type { AbsNode } from "../document/path";
 import type { Doc } from "../document/types";
@@ -57,15 +57,13 @@ export function worldNodesOf(doc: Doc, id: string): { x: number; y: number }[] {
   const el = doc.elements[id];
   if (!el || el.type !== "path") return [];
   const r = worldRect(doc, id);
-  const turn = turnOf(el);
-  const nodes = toAbs(el, r.x, r.y);
-  return nodes.map((n) => (turn ? turnPoint(n.x, n.y, r.x + r.width / 2, r.y + r.height / 2, turn) : { x: n.x, y: n.y }));
+  const m = placementIn(el, r);
+  return toAbs(el, r.x, r.y).map((n) => placed(m, n.x, n.y));
 }
 
 /** A spot on the page, turned back so it lines up with the points of a turned line. */
 function upright(doc: Doc, id: string, x: number, y: number): { x: number; y: number } {
-  const r = worldRect(doc, id);
-  return turnPoint(x, y, r.x + r.width / 2, r.y + r.height / 2, -turnOf(doc.elements[id]));
+  return unplaced(placementIn(doc.elements[id], worldRect(doc, id)), x, y);
 }
 
 /** The new box and points for a line, placed so that a turned line does not jump when its box changes. */
@@ -73,7 +71,7 @@ function refit(doc: Doc, id: string, nodes: AbsNode[]) {
   const el = doc.elements[id];
   const parent = el.parentId ? worldPos(doc, el.parentId) : { x: 0, y: 0 };
   const shape = fromAbs(nodes);
-  const box = keepInPlace(worldRect(doc, id), shape, turnOf(el));
+  const box = keepInPlace(worldRect(doc, id), shape, turnOf(el), anchorOf(el));
   return { x: box.x - parent.x, y: box.y - parent.y, width: shape.width, height: shape.height, nodes: shape.nodes };
 }
 

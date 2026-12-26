@@ -156,7 +156,7 @@ export const playsFile = (el: { type: ElementType }) => el.type === "video" || e
 export const BLENDS = ["normal", "multiply", "screen", "overlay", "soft-light", "darken", "lighten", "add"] as const;
 export type Blend = (typeof BLENDS)[number];
 
-export const MOVING = ["x", "y", "width", "height", "opacity", "rotation", "volume"] as const;
+export const MOVING = ["x", "y", "width", "height", "opacity", "rotation", "anchorX", "anchorY", "volume"] as const;
 export type Moving = (typeof MOVING)[number];
 
 /** How many picture pixels one painted patch covers on each side. */
@@ -179,8 +179,11 @@ export interface El {
   opacity: number;
   /** How it mixes with what is under it. Screen makes black clear, so a black and white mist clip can sit over a scene. */
   blend: Blend;
-  /** How far it is turned, in degrees, clockwise, around its own centre. Frames and copies of components stay upright. A group turns what is inside it and only remembers the angle. */
+  /** How far it is turned, in degrees, clockwise, around its anchor point. Frames and copies of components stay upright. A group turns what is inside it and only remembers the angle. */
   rotation: number;
+  /** The anchor point (#60): the spot it turns around, inside its own box, 0 to 1 each way. 0.5 and 0.5 is the middle. Moving it keeps the thing where it is on screen. */
+  anchorX: number;
+  anchorY: number;
   text: string;
   fontSize: number;
   /** Text only. Empty means the system font. Any font installed on the computer works. */

@@ -24,6 +24,8 @@ const EL_KEYS: (keyof El)[] = [
   "opacity",
   "blend",
   "rotation",
+  "anchorX",
+  "anchorY",
   "text",
   "fontSize",
   "fontFamily",
@@ -118,6 +120,8 @@ const FALLBACK: Omit<El, "id" | "type"> = {
   opacity: 1,
   blend: "normal",
   rotation: 0,
+  anchorX: 0.5,
+  anchorY: 0.5,
   text: "",
   fontSize: 16,
   fontFamily: "",
@@ -180,7 +184,7 @@ export function serializeDoc(doc: Doc): string {
     const ordered: Record<string, unknown> = {};
     for (const k of EL_KEYS) if (TEXT_ONLY.has(k) && (el.type !== "text" || el[k] === (FALLBACK as Record<string, unknown>)[k])) continue;
     else if (k === "childIds" && el.type === "instance") ordered[k] = [];
-    else if ((k !== "component" || el.component) && ((k !== "componentId" && k !== "overrides") || el.type === "instance") && (!PROTOTYPE_ONLY.has(k) || el[k] !== (FALLBACK as Record<string, unknown>)[k]) && (k !== "locked" || el.locked) && (k !== "hidden" || el.hidden) && (k !== "grade" || el.grade) && (k !== "effects" || (el.effects && el.effects.length > 0)) && (k !== "effectMask" || el.effectMask) && (k !== "effectMaskInvert" || el.effectMaskInvert) && (k !== "layerMask" || el.layerMask) && (k !== "layerMaskInvert" || el.layerMaskInvert) && (k !== "layerMaskDisabled" || el.layerMaskDisabled) && (k !== "mask" || el.mask) && ((k !== "maskFeather" && k !== "maskInvert" && k !== "maskGrow") || el.mask && el[k]) && (k !== "layout" || el.layout) && (k !== "grow" || el.grow) && (k !== "blend" || el.blend !== "normal") && (k !== "rotation" || el.rotation) && (k !== "src" || el.type === "image" || playsFile(el)) && (k !== "paint" || (el.type === "image" && Object.keys(el.paint ?? {}).length)) && (!TIME_ONLY.has(k) || el[k]) && (k !== "keys" || Object.keys(el.keys).length) && (k !== "shapeKeys" || el.shapeKeys.length) && (k !== "markers" || el.markers?.length) && (k !== "workArea" || el.workArea) && (k !== "tracks" || el.tracks?.length) && (k !== "followsFootage" || el.followsFootage) &&(k !== "track" || el.track) && (k !== "volume" || playsFile(el)) && ((k !== "fadeIn" && k !== "fadeOut") || (playsFile(el) && el[k])) && (k !== "speed" || (playsFile(el) && el.speed !== 1)) && (k !== "cutIn" || (canCut(el) && !!el.cutIn)) && ((k !== "nodes" && k !== "closed") || el.type === "path") && (k !== "holes" || (el.type === "path" && el.holes && el.holes.length > 0)) && ((k !== "spoken" && k !== "spokenFill") || (el.type === "text" && !!el.spoken?.length)) && ((k !== "plate" && k !== "spokenBox" && k !== "spokenBold" && k !== "arrive" && k !== "font2" && k !== "font2Words" && k !== "breaks" && k !== "sticker" && k !== "drawnBox" && k !== "copies" && k !== "rainbow" && k !== "caps") || (el.type === "text" && !!el[k]))) ordered[k] = el[k];
+    else if ((k !== "component" || el.component) && ((k !== "componentId" && k !== "overrides") || el.type === "instance") && (!PROTOTYPE_ONLY.has(k) || el[k] !== (FALLBACK as Record<string, unknown>)[k]) && (k !== "locked" || el.locked) && (k !== "hidden" || el.hidden) && (k !== "grade" || el.grade) && (k !== "effects" || (el.effects && el.effects.length > 0)) && (k !== "effectMask" || el.effectMask) && (k !== "effectMaskInvert" || el.effectMaskInvert) && (k !== "layerMask" || el.layerMask) && (k !== "layerMaskInvert" || el.layerMaskInvert) && (k !== "layerMaskDisabled" || el.layerMaskDisabled) && (k !== "mask" || el.mask) && ((k !== "maskFeather" && k !== "maskInvert" && k !== "maskGrow") || el.mask && el[k]) && (k !== "layout" || el.layout) && (k !== "grow" || el.grow) && (k !== "blend" || el.blend !== "normal") && (k !== "rotation" || el.rotation) && ((k !== "anchorX" && k !== "anchorY") || (el[k] ?? 0.5) !== 0.5) && (k !== "src" || el.type === "image" || playsFile(el)) && (k !== "paint" || (el.type === "image" && Object.keys(el.paint ?? {}).length)) && (!TIME_ONLY.has(k) || el[k]) && (k !== "keys" || Object.keys(el.keys).length) && (k !== "shapeKeys" || el.shapeKeys.length) && (k !== "markers" || el.markers?.length) && (k !== "workArea" || el.workArea) && (k !== "tracks" || el.tracks?.length) && (k !== "followsFootage" || el.followsFootage) &&(k !== "track" || el.track) && (k !== "volume" || playsFile(el)) && ((k !== "fadeIn" && k !== "fadeOut") || (playsFile(el) && el[k])) && (k !== "speed" || (playsFile(el) && el.speed !== 1)) && (k !== "cutIn" || (canCut(el) && !!el.cutIn)) && ((k !== "nodes" && k !== "closed") || el.type === "path") && (k !== "holes" || (el.type === "path" && el.holes && el.holes.length > 0)) && ((k !== "spoken" && k !== "spokenFill") || (el.type === "text" && !!el.spoken?.length)) && ((k !== "plate" && k !== "spokenBox" && k !== "spokenBold" && k !== "arrive" && k !== "font2" && k !== "font2Words" && k !== "breaks" && k !== "sticker" && k !== "drawnBox" && k !== "copies" && k !== "rainbow" && k !== "caps") || (el.type === "text" && !!el[k]))) ordered[k] = el[k];
     elements[id] = ordered;
   }
   const out: Record<string, unknown> = { version: doc.version, rootIds: doc.rootIds, elements };

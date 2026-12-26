@@ -1,6 +1,6 @@
 import { newId, runCommand } from "../commands";
 import type { Actor } from "../commands";
-import { turnOf, turnPoint } from "../document/geometry";
+import { placed, placementOf, turnOf } from "../document/geometry";
 import { drawnBox } from "../document/path";
 import type { AbsNode } from "../document/path";
 import { TraceError, traceShapes } from "../document/trace";
@@ -52,8 +52,8 @@ export async function tracePicture(id: string, actor: Actor = "you", by?: string
   const scale = Math.max(now.width / w, now.height / h);
   const left = now.x + (now.width - w * scale) / 2;
   const top = now.y + (now.height - h * scale) / 2;
-  const middle = { x: now.x + now.width / 2, y: now.y + now.height / 2 };
   const turn = turnOf(now);
+  const m = placementOf(now, now.x, now.y);
   const made: string[] = [];
   shapes.forEach((s, i) => {
     const nodes: AbsNode[] = s.nodes.map((n) => ({ x: left + n.x * scale, y: top + n.y * scale, ix: n.ix * scale, iy: n.iy * scale, ox: n.ox * scale, oy: n.oy * scale }));
@@ -66,8 +66,8 @@ export async function tracePicture(id: string, actor: Actor = "you", by?: string
       ox: r4(n.ox / box.width),
       oy: r4(n.oy / box.height),
     }));
-    // a turned picture gives turned shapes, each swung round the middle of the picture
-    const c = turnPoint(box.x + box.width / 2, box.y + box.height / 2, middle.x, middle.y, turn);
+    // a turned picture gives turned shapes, each swung round the picture's anchor point
+    const c = placed(m, box.x + box.width / 2, box.y + box.height / 2);
     const pid = newId("path");
     doc = runCommand(doc, "create_element", {
       id: pid,

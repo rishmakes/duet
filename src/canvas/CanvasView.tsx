@@ -15,6 +15,7 @@ import { newId, runCommand } from "../commands";
 import { extractPayload, payloadToText, textToPayload } from "../document/clipboard";
 import type { ClipPayload } from "../document/clipboard";
 import {
+  anchorOf,
   canTurn,
   descendants,
   frameAt,
@@ -26,8 +27,11 @@ import {
   turnCentre,
   turnOf,
   turnPoint,
+  pivotOf,
+  placementIn,
   pointInRect,
   unionRect,
+  unplaced,
   worldBounds,
   worldPos,
   worldRect,
@@ -1003,7 +1007,7 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     // while its words are typed, the handles sit on the typing box, a little outside the words' own box
     const r = s.editingId === s.selection[0] ? typingBox(rect) : rect;
     // the handles of a turned shape are turned with it, so turn the pointer back to meet them
-    const p = box ? { x: sx, y: sy } : turnPoint(sx, sy, r.x + r.width / 2, r.y + r.height / 2, -turnOf(doc.elements[s.selection[0]]));
+    const p = box ? { x: sx, y: sy } : unplaced(placementIn(doc.elements[s.selection[0]], rect), sx, sy);
     for (const hd of HANDLES) {
       const hx = r.x + r.width * hd.fx;
       const hy = r.y + r.height * hd.fy;
@@ -1021,7 +1025,7 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     if (box && !s.selection.every((i) => canTurn(doc, i))) return null;
     if (editing() || (s.selection.length !== 1 && !box) || !doc.elements[id] || !canTurn(doc, id)) return null;
     const r = screenRect(s, box ?? worldRect(doc, id));
-    const p = box ? { x: sx, y: sy } : turnPoint(sx, sy, r.x + r.width / 2, r.y + r.height / 2, -turnOf(doc.elements[id]));
+    const p = box ? { x: sx, y: sy } : unplaced(placementIn(doc.elements[id], r), sx, sy);
     if (p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height) return null;
     for (const [cx, cy] of [[r.x, r.y], [r.x + r.width, r.y], [r.x + r.width, r.y + r.height], [r.x, r.y + r.height]]) {
       if (Math.hypot(p.x - cx, p.y - cy) <= TURN_REACH) return id;
@@ -1519,9 +1523,9 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       return;
     }
     if (d.kind === "resize") {
-      const rect = resizeTurned(d.orig, d.turn, d.handle, p.x - d.start.x, p.y - d.start.y, { keepRatio: e.shiftKey, fromCenter: e.altKey });
       const doc = dragBase();
       const el = doc.elements[d.id];
+      const rect = resizeTurned(d.orig, d.turn, d.handle, p.x - d.start.x, p.y - d.start.y, { keepRatio: e.shiftKey, fromCenter: e.altKey }, anchorOf(el));
       const parent = el.parentId ? worldPos(doc, el.parentId) : { x: 0, y: 0 };
       dragPreview("resize_element", { id: d.id, x: rect.x - parent.x, y: rect.y - parent.y, width: rect.width, height: rect.height });
       return;
@@ -1540,17 +1544,15 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       const rotation = d.free ? turned : tidyAngle(turned);
       if (d.many) {
         // each thing turns by the same amount and swings round the middle of them all
-        const rad = (turned * Math.PI) / 180;
         let doc = dragBase();
         for (const m of d.many) {
           const el = doc.elements[m.id];
           if (!el) continue;
-          const cx = m.r.x + m.r.width / 2 - d.centre.x;
-          const cy = m.r.y + m.r.height / 2 - d.centre.y;
-          const nx = d.centre.x + cx * Math.cos(rad) - cy * Math.sin(rad);
-          const ny = d.centre.y + cx * Math.sin(rad) + cy * Math.cos(rad);
+          // the point each one turns around swings round, and the thing follows it
+          const own = pivotOf(m.r, anchorOf(el));
+          const to = turnPoint(own.x, own.y, d.centre.x, d.centre.y, turned);
           const parent = el.parentId ? worldPos(doc, el.parentId) : { x: 0, y: 0 };
-          doc = runCommand(doc, "set_props", { ids: [m.id], props: { rotation: tidyAngle(m.rot + turned), x: nx - m.r.width / 2 - parent.x, y: ny - m.r.height / 2 - parent.y } });
+          doc = runCommand(doc, "set_props", { ids: [m.id], props: { rotation: tidyAngle(m.rot + turned), x: m.r.x + to.x - own.x - parent.x, y: m.r.y + to.y - own.y - parent.y } });
         }
         dragPreviewDoc(doc);
         setOverlay({ turning: tidyAngle(turned) });
@@ -2690,7 +2692,7 @@ function TextEditor({
         whiteSpace: el.textFixed ? "pre-wrap" : "pre",
         // turned text is typed at the angle it sits at
         transform: turnOf(el) ? `rotate(${turnOf(el)}deg)` : undefined,
-        transformOrigin: `${EDIT_EDGE + (el.width * zoom) / 2}px ${EDIT_EDGE - lift + (el.height * zoom) / 2}px`,
+        transformOrigin: `${EDIT_EDGE + el.width * zoom * anchorOf(el).x}px ${EDIT_EDGE - lift + el.height * zoom * anchorOf(el).y}px`,
       }}
       onChange={(e) => setValue(e.target.value)}
       // the handles sit half under this box: a press on one resizes, and the typing goes on

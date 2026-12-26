@@ -1,4 +1,4 @@
-import { turnOf, turnPoint, worldPos } from "../document/geometry";
+import { placed, placementOf, unplaced, worldPos } from "../document/geometry";
 import type { Doc, El } from "../document/types";
 
 /**
@@ -115,10 +115,7 @@ export function worldToFile(
   const [pw, ph] = picSize;
   if (pw <= 0 || ph <= 0) return { x: 0, y: 0 };
   const wpos = worldPos(doc, el.id);
-  const cx = wpos.x + el.width / 2;
-  const cy = wpos.y + el.height / 2;
-  const turn = turnOf(el);
-  const unrotated = turn ? turnPoint(world.x, world.y, cx, cy, -turn) : world;
+  const unrotated = unplaced(placementOf(el, wpos.x, wpos.y), world.x, world.y);
   const lx = unrotated.x - wpos.x;
   const ly = unrotated.y - wpos.y;
   const scale = Math.max(el.width / pw, el.height / ph) || 1;
@@ -151,11 +148,7 @@ export function fileToWorld(
   const offY = (el.height - h) / 2;
   const lx = offX + file.x * scale;
   const ly = offY + file.y * scale;
-  const unrotated = { x: wpos.x + lx, y: wpos.y + ly };
-  const turn = turnOf(el);
-  const cx = wpos.x + el.width / 2;
-  const cy = wpos.y + el.height / 2;
-  return turn ? turnPoint(unrotated.x, unrotated.y, cx, cy, turn) : unrotated;
+  return placed(placementOf(el, wpos.x, wpos.y), wpos.x + lx, wpos.y + ly);
 }
 
 /**
@@ -295,10 +288,7 @@ export function touchedTiles(
 export function worldToBox(world: Point, el: El, doc: Doc, sheetSize: [number, number]): Point {
   const [sw, sh] = sheetSize;
   const wpos = worldPos(doc, el.id);
-  const cx = wpos.x + el.width / 2;
-  const cy = wpos.y + el.height / 2;
-  const turn = turnOf(el);
-  const unrotated = turn ? turnPoint(world.x, world.y, cx, cy, -turn) : world;
+  const unrotated = unplaced(placementOf(el, wpos.x, wpos.y), world.x, world.y);
   return {
     x: ((unrotated.x - wpos.x) / (el.width || 1)) * sw,
     y: ((unrotated.y - wpos.y) / (el.height || 1)) * sh,

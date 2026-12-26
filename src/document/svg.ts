@@ -1,7 +1,7 @@
 import { paintedUrl } from "../project/assets";
 import { layoutText, lineStep, lineWidth } from "../canvas/text";
 import { isLooseCopy } from "./components";
-import { maskOf, turnOf, turnedBox } from "./geometry";
+import { anchorOf, maskOf, pivotOf, turnOf, turnedBox } from "./geometry";
 import { pathData, toAbs } from "./path";
 import type { Doc, El } from "./types";
 
@@ -32,13 +32,17 @@ export function toSvg(doc: Doc, id: string): string {
   const defs: string[] = [];
   let n = 0;
 
-  // a turned thing is drawn upright, then turned around its middle
+  // a turned thing is drawn upright, then placed: turned around its anchor point
+  const placedAt = (el: El, x: number, y: number) => {
+    if (!turnOf(el)) return "";
+    const p = pivotOf({ x, y, width: el.width, height: el.height }, anchorOf(el));
+    return ` transform="rotate(${num(turnOf(el))} ${num(p.x)} ${num(p.y)})"`;
+  };
   const draw = (el: El, dx: number, dy: number): string => {
     if (el.hidden) return "";
     const body = shape(el, dx, dy);
-    const turn = turnOf(el);
-    if (!turn || !body) return body;
-    return `<g transform="rotate(${num(turn)} ${num(dx + el.x + el.width / 2)} ${num(dy + el.y + el.height / 2)})">${body}</g>`;
+    if (!turnOf(el) || !body) return body;
+    return `<g${placedAt(el, dx + el.x, dy + el.y)}>${body}</g>`;
   };
 
   const shape = (el: El, dx: number, dy: number): string => {
@@ -81,7 +85,7 @@ export function toSvg(doc: Doc, id: string): string {
       // a mask: everything else in the group is cut to the outline of its shape
       const mx = x + mask.x;
       const my = y + mask.y;
-      const turn = turnOf(mask) ? ` transform="rotate(${num(turnOf(mask))} ${num(mx + mask.width / 2)} ${num(my + mask.height / 2)})"` : "";
+      const turn = placedAt(mask, mx, my);
       const mr = Math.max(0, Math.min(mask.radius, mask.width / 2, mask.height / 2));
       const outline =
         mask.type === "ellipse"
@@ -171,7 +175,7 @@ export function toSvg(doc: Doc, id: string): string {
   };
 
   // draw the element at the top-left corner of the picture, with room for all of it when it is turned
-  const box = turnedBox({ x: 0, y: 0, width: root.width, height: root.height }, turnOf(root));
+  const box = turnedBox({ x: 0, y: 0, width: root.width, height: root.height }, turnOf(root), anchorOf(root));
   const body = draw({ ...root, x: 0 - box.x, y: 0 - box.y }, 0, 0);
   const w = num(box.width);
   const h = num(box.height);

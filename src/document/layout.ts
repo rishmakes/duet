@@ -1,4 +1,4 @@
-import { canMask, turnOf, turnedBox } from "./geometry";
+import { anchorOf, canMask, turnOf, turnedBox } from "./geometry";
 import type { Doc, El, Layout } from "./types";
 import { fitText } from "../canvas/text";
 
@@ -152,7 +152,7 @@ function fitGroups(doc: Doc) {
     // a mask group is as big as its shape, because that is all of it you can see
     const kids = g.mask ? [all[0]] : all;
     // a turned thing takes up the upright box around it
-    const box = (k: El) => turnedBox({ x: k.x, y: k.y, width: k.width, height: k.height }, turnOf(k));
+    const box = (k: El) => turnedBox({ x: k.x, y: k.y, width: k.width, height: k.height }, turnOf(k), anchorOf(k));
     // turning leaves tiny leftovers in the sums; ignoring them stops the group creeping
     const settle = (v: number) => (Math.abs(v) < 0.005 ? 0 : v);
     const minX = settle(Math.min(...kids.map((k) => box(k).x)));

@@ -45,31 +45,83 @@ export function turnPoint(px: number, py: number, cx: number, cy: number, deg: n
   return { x: cx + v.x, y: cy + v.y };
 }
 
-/** The upright box that holds a box once it is turned around its centre. */
-export function turnedBox(r: Rect, deg: number): Rect {
+/** Where a thing turns around: a spot in its own box, 0 to 1 each way. The middle is 0.5 and 0.5 (#60). */
+export interface Anchor {
+  x: number;
+  y: number;
+}
+export const MIDDLE: Anchor = { x: 0.5, y: 0.5 };
+export const anchorOf = (el: Pick<El, "anchorX" | "anchorY">): Anchor => ({ x: el.anchorX ?? 0.5, y: el.anchorY ?? 0.5 });
+
+/** The point on the page a box turns around. */
+export const pivotOf = (r: Rect, a: Anchor = MIDDLE) => ({ x: r.x + r.width * a.x, y: r.y + r.height * a.y });
+
+/**
+ * How a box is placed on the page once it is turned around its anchor: a b c d e f, as the canvas reads
+ * them. Every turned thing is drawn, hit and measured through this one placement, so the anchor counts
+ * the same everywhere. Growing (#514) joins it here.
+ */
+export interface Placement {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+  e: number;
+  f: number;
+}
+export function placement(r: Rect, deg: number, an: Anchor = MIDDLE): Placement {
+  if (!deg) return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const p = pivotOf(r, an);
+  const t = (deg * Math.PI) / 180;
+  const c = Math.cos(t);
+  const s = Math.sin(t);
+  return { a: c, b: s, c: -s, d: c, e: p.x - c * p.x + s * p.y, f: p.y - s * p.x - c * p.y };
+}
+/** A thing's placement when its box is drawn at r: on the page, or on the screen at any zoom. */
+export const placementIn = (el: El, r: Rect): Placement => placement(r, turnOf(el), anchorOf(el));
+/** A thing's placement, given where its box sits on the page. */
+export const placementOf = (el: El, x0: number, y0: number): Placement => placementIn(el, { x: x0, y: y0, width: el.width, height: el.height });
+/** Where an upright point lands once placed. */
+export const placed = (m: Placement, x: number, y: number) => ({ x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f });
+/** The upright point that lands here: a point on the page turned back into the thing's own upright box. */
+export function unplaced(m: Placement, x: number, y: number) {
+  const det = m.a * m.d - m.b * m.c;
+  const dx = x - m.e;
+  const dy = y - m.f;
+  return { x: (m.d * dx - m.c * dy) / det, y: (m.a * dy - m.b * dx) / det };
+}
+
+/** The upright box that holds a box once it is turned around its anchor. */
+export function turnedBox(r: Rect, deg: number, an: Anchor = MIDDLE): Rect {
   if (!deg) return r;
   const a = (deg * Math.PI) / 180;
   const c = Math.abs(Math.cos(a));
   const s = Math.abs(Math.sin(a));
   const width = r.width * c + r.height * s;
   const height = r.width * s + r.height * c;
-  return { x: r.x + (r.width - width) / 2, y: r.y + (r.height - height) / 2, width, height };
+  // the turned box stays centred on where the box's own middle lands
+  const mid = an.x === 0.5 && an.y === 0.5 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : placed(placement(r, deg, an), r.x + r.width / 2, r.y + r.height / 2);
+  return { x: mid.x - width / 2, y: mid.y - height / 2, width, height };
 }
 
 /** The upright box on the page that holds a thing as it is drawn, turned or not. */
 export function worldBounds(doc: Doc, id: string): Rect {
-  return turnedBox(worldRect(doc, id), turnOf(doc.elements[id]));
+  const el = doc.elements[id];
+  return turnedBox(worldRect(doc, id), turnOf(el), anchorOf(el));
 }
 
 /**
- * A turned thing spins around the middle of its box. When its box changes, the middle moves, and the
- * thing would jump. Given the old box and the new one (both as they sit before turning), this is where
- * the new box must go so that what you see stays put.
+ * A turned thing spins around its anchor. When its box changes, or its anchor moves, the point it turns
+ * around moves, and the thing would jump. Given the old box and the new one (both as they sit before
+ * turning), this is where the new box must go so that what you see stays put.
  */
-export function keepInPlace(before: Rect, after: Rect, deg: number): Rect {
+export function keepInPlace(before: Rect, after: Rect, deg: number, an: Anchor = MIDDLE, anBefore: Anchor = an): Rect {
   if (!deg) return after;
-  const c = turnPoint(after.x + after.width / 2, after.y + after.height / 2, before.x + before.width / 2, before.y + before.height / 2, deg);
-  return { x: c.x - after.width / 2, y: c.y - after.height / 2, width: after.width, height: after.height };
+  const was = pivotOf(before, anBefore);
+  const now = pivotOf(after, an);
+  // the old pivot, seen from the new one, swings with the turn; the box follows the difference
+  const v = turnVector(was.x - now.x, was.y - now.y, deg);
+  return { x: after.x + (was.x - now.x) - v.x, y: after.y + (was.y - now.y) - v.y, width: after.width, height: after.height };
 }
 
 /** Can this be turned? Frames and copies of components cannot, and neither can a group that holds one. */
@@ -79,19 +131,19 @@ export function canTurn(doc: Doc, id: string): boolean {
   return el.type !== "group" || descendants(doc, id).every((d) => doc.elements[d].type !== "frame" && doc.elements[d].type !== "instance");
 }
 
-/** The point a thing spins around, on the page. For a group it is the middle of the things inside it. */
+/** The point a thing spins around, on the page: its anchor. For a group it is the middle of the things inside it. */
 export function turnCentre(doc: Doc, id: string): { x: number; y: number } {
   const el = doc.elements[id];
   const parts = el.type === "group" ? descendants(doc, id).filter((d) => doc.elements[d].type !== "group") : [];
-  const of = parts.length ? parts : [id];
+  if (!parts.length) return pivotOf(worldRect(doc, id), anchorOf(el));
   let x = 0;
   let y = 0;
-  for (const p of of) {
+  for (const p of parts) {
     const r = worldRect(doc, p);
     x += r.x + r.width / 2;
     y += r.y + r.height / 2;
   }
-  return { x: x / of.length, y: y / of.length };
+  return { x: x / parts.length, y: y / parts.length };
 }
 
 /** Can this shape be used as a mask? A rectangle, an ellipse, or a closed drawn shape. */
@@ -117,7 +169,7 @@ function insideOutline(px: number, py: number, line: { x: number; y: number }[])
 
 /** Is a point on the page inside a shape, as the shape is drawn? x0 and y0 are where its box sits. */
 export function insideShape(el: El, x0: number, y0: number, px: number, py: number): boolean {
-  const p = turnPoint(px, py, x0 + el.width / 2, y0 + el.height / 2, -turnOf(el));
+  const p = unplaced(placementOf(el, x0, y0), px, py);
   if (!pointInRect(p.x, p.y, { x: x0, y: y0, width: el.width, height: el.height })) return false;
   if (el.type === "ellipse") {
     const dx = (p.x - (x0 + el.width / 2)) / (el.width / 2);
@@ -182,8 +234,7 @@ export function hitTest(doc: Doc, wx: number, wy: number, ignore: Set<string> = 
       if (!el || ignore.has(el.id) || el.type === "sound" || el.hidden) continue;
       const r = { x: ox + el.x, y: oy + el.y, width: el.width, height: el.height };
       // for a turned thing, turn the pointer back the other way and test it as if it were upright
-      const turn = turnOf(el);
-      const at = turn ? turnPoint(px, py, r.x + r.width / 2, r.y + r.height / 2, -turn) : null;
+      const at = turnOf(el) ? unplaced(placementOf(el, r.x, r.y), px, py) : null;
       const wx = at ? at.x : px;
       const wy = at ? at.y : py;
       if (el.type === "path" && !el.closed) {

@@ -1,4 +1,5 @@
-import { keepInPlace, turnVector } from "../document/geometry";
+import { MIDDLE, keepInPlace, turnVector } from "../document/geometry";
+import type { Anchor } from "../document/geometry";
 import type { Rect } from "../document/types";
 
 export type HandleKey = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -121,8 +122,8 @@ export function resizeRect(orig: Rect, key: HandleKey, dx: number, dy: number, o
 }
 
 /** The same, for a shape that is turned. The pointer's movement is read along the shape's own sides, and what you are not dragging stays put. */
-export function resizeTurned(orig: Rect, deg: number, key: HandleKey, dx: number, dy: number, opts: ResizeOptions = {}): Rect {
+export function resizeTurned(orig: Rect, deg: number, key: HandleKey, dx: number, dy: number, opts: ResizeOptions = {}, an: Anchor = MIDDLE): Rect {
   if (!deg) return resizeRect(orig, key, dx, dy, opts);
   const d = turnVector(dx, dy, -deg);
-  return keepInPlace(orig, resizeRect(orig, key, d.x, d.y, opts), deg);
+  return keepInPlace(orig, resizeRect(orig, key, d.x, d.y, opts), deg, an);
 }
