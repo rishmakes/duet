@@ -23,11 +23,12 @@ const ALL_TABS: { key: LeftTab; name: string; icon: IconName }[] = [
   { key: "layers", name: "Layers", icon: "layers" },
   { key: "assets", name: "Assets", icon: "assets" },
 ];
-const VIDEO_TABS: typeof ALL_TABS = [
+/** In Video: what it is made from, what is inside the open scene, what can be dropped in, then what is said (#523). */
+export const VIDEO_TABS: typeof ALL_TABS = [
   { key: "clips", name: "Media", icon: "media" },
-  { key: "captions", name: "Captions", icon: "captions" },
-  { key: "words", name: "Words", icon: "words" },
   ...ALL_TABS,
+  { key: "words", name: "Words", icon: "words" },
+  { key: "captions", name: "Captions", icon: "captions" },
 ];
 
 /**
