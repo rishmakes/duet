@@ -88,3 +88,11 @@ describe("fewer lines (#448)", () => {
     expect(b, sel).not.toMatch(/border\s*:[^;]*var\(--line\)/);
   });
 });
+
+describe("a picked gap (#525)", () => {
+  it("never wears a clip's colour", () => {
+    const body = rulesFor(".time-gap").join("");
+    expect(body).toContain("dashed");
+    expect(body).not.toMatch(/--accent/);
+  });
+});

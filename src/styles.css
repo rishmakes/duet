@@ -4960,14 +4960,15 @@ option {
 }
 
 /* an empty gap picked on a track in Edit: D closes it */
+/* a picked gap is empty space, so it never wears a clip's colour: faint stripes and a dashed edge (#525) */
 .time-gap {
   position: absolute;
   top: 2px;
   bottom: 2px;
   border-radius: 4px;
-  background: var(--accent-soft);
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text) 14%, transparent) 0 2px, transparent 2px 8px);
+  border: 1px dashed var(--muted);
+  box-sizing: border-box;
   pointer-events: none;
   z-index: 1;
 }
