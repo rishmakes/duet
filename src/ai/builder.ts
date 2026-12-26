@@ -21,6 +21,7 @@ import type { Info } from "../video/cut";
 import { busyOutside } from "./outside";
 import { bindAi } from "./tools";
 import type { ToolDef, ToolResult } from "./tools";
+import { handLines, handsSince, watchHands, whoseStep } from "./hands";
 
 /**
  * Tools for the people and AIs who build Duet, not for designers. They let an AI check the interface
@@ -48,7 +49,7 @@ How to check a change:
 4. dev_press presses something by its name or by its line number. dev_type writes in a box. dev_key presses a key. dev_slide drags a slider and times it. dev_hover puts the pointer on something without pressing (leave true takes it off). dev_clipboard presses Copy, Cut or Paste, after picking the words of something if named, and says what the clipboard got. dev_menu runs an item of the app menu by its words.
 5. Read the interface again to see what changed. Line numbers are only good until the next read.
 5b. dev_look_at_window gives a picture of the whole Duet window, drawn by Duet itself, without the DEV tag (so it looks like the real Duet; the tag stays on the real window). Use it to see how a change looks, and as the starting point of any mockup: start from what is really there, never from a guess.
-6. dev_history lists the last steps and who made each one. dev_errors lists what went wrong since the last look. dev_canvas says what a canvas that looks blank is doing.
+6. dev_hands says whose hand each recent press was: DESIGNER means the designer stepped in, so wait for them. dev_history lists the last steps and who made each one. dev_errors lists what went wrong since the last look. dev_canvas says what a canvas that looks blank is doing.
 7. After Duet's code changes, dev_reload loads the interface again. Wait three seconds after it: a call made while it loads is lost. The test design is lost too, so start a new one.
 8. dev_leave_test_design throws the test design away and brings the project back. Always finish with it.
 9. For mockups in a file: dev_keep_test_design saves a test design as a new file; dev_open_project opens a file that already exists, in its own tab.
@@ -243,6 +244,11 @@ export const BUILDER_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "dev_hands",
+    description: "Builder tool. Whose hand each recent press was: every click, double click, right click, key and drop in Duet, marked DESIGNER (a real mouse or keyboard: the designer stepped in) or tool (a dev_ tool). Check it before and during a test, so you never work over the designer. seconds: how far back, 120 if left out.",
+    inputSchema: { type: "object", properties: { seconds: { ...num, description: "How many seconds back. 120 if left out." } } },
+  },
+  {
     name: "dev_history",
     description: "Builder tool. The last steps in the history: what each one is called, who made it, and where the design is now.",
     inputSchema: { type: "object", properties: { last: { ...num, description: "How many steps, counting back from the newest. 12 if left out." } } },
@@ -333,6 +339,7 @@ function note(kind: string, parts: unknown[]) {
 export function watchErrors() {
   if (watching || typeof window === "undefined") return;
   watching = true;
+  watchHands();
   window.addEventListener("error", (e) => note("error", [e.error ?? e.message]));
   window.addEventListener("unhandledrejection", (e) => note("error", [e.reason]));
   for (const kind of ["error", "warn"] as const) {
@@ -1238,8 +1245,12 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   if (name === "dev_history") {
     const s = getState();
     const from = Math.max(0, s.timeline.length - (typeof a.last === "number" && a.last > 0 ? Math.floor(a.last) : 12));
-    return { text: s.timeline.slice(from).map((e, i) => `${from + i + 1} ${e.actor === "ai" ? (e.by ?? "an AI") : "you"}: ${e.label}${from + i === s.cursor ? "  <- now" : ""}`).join("\n") };
+    // a "you" step is the designer's or a dev_ tool's: whichever hand pressed just before it
+    const list = handsSince();
+    const whose = (e: { actor: string; by?: string; time: number }) => (e.actor === "ai" ? (e.by ?? "an AI") : whoseStep(e.time, list) === "test tool" ? "you (by a dev_ tool)" : whoseStep(e.time, list) === "designer" ? "you (the designer's own hand)" : "you");
+    return { text: s.timeline.slice(from).map((e, i) => `${from + i + 1} ${whose(e)}: ${e.label}${from + i === s.cursor ? "  <- now" : ""}`).join("\n") };
   }
+  if (name === "dev_hands") return { text: handLines(handsSince(Date.now() - (Number(a.seconds) > 0 ? Number(a.seconds) : 120) * 1000)) };
   if (name === "dev_video" && a.do === "sound") return { text: `${soundState()}\n${pictureGaps()}` };
   if (name === "dev_video" && a.do === "frame") {
     try {
