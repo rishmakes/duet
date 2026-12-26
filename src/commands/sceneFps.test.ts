@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { lastChoice, rememberExport } from "../video/exportPrefs";
 import { runCommand } from ".";
 import { parseDoc, serializeDoc } from "../document/serialize";
 import { emptyDoc } from "../document/types";
@@ -75,5 +76,21 @@ describe("stepping by frames", () => {
     // between frames it lands on the nearest one first, and never before the start
     expect(stepFrames(at24, 0.03, 1)).toBeCloseTo(2 / 24);
     expect(stepFrames(at24, 0, -1)).toBe(0);
+  });
+});
+
+// Export started at the last video's frame rate, or 30, whatever the scene worked at (#418)
+describe("export starts at the scene's speed", () => {
+  it("a 24 scene starts at 24 even after a 60 video was made", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
+    try {
+      rememberExport(null, { longSide: 0, fps: 60, quality: 20 });
+      const at24 = runCommand(scene(), "set_fps", { id: "f", fps: 24 }).elements.f;
+      expect(lastChoice(null, at24).fps).toBe(24);
+      expect(lastChoice(null, scene().elements.f).fps).toBe(30);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

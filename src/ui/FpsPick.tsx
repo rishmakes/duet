@@ -1,14 +1,12 @@
 import { useState } from "react";
 import Choose from "./Choose";
-
-/** Common frame rates; anything else is typed in as Custom. */
-const FPS_CHOICES = [24, 25, 30, 60];
+import { FPS_CHOICES } from "../document/time";
 
 const OPTIONS = [{ name: "", options: [...FPS_CHOICES.map((n) => ({ value: String(n), label: `${n} fps` })), { value: "custom", label: "Custom" }] }];
 
 /** The one place a video's frame rate is picked: the common ones in a list, or Custom to type any from 1 to 120. */
 export default function FpsPick({ fps, onChange, disabled }: { fps: number; onChange: (fps: number) => void; disabled?: boolean }) {
-  const [custom, setCustom] = useState(() => !FPS_CHOICES.includes(fps));
+  const [custom, setCustom] = useState(() => !(FPS_CHOICES as readonly number[]).includes(fps));
   return (
     <span className="fps-pick">
       <Choose

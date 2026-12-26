@@ -225,7 +225,7 @@ function VideoPart({ sceneId, setNote, close, busy }: { sceneId: string; setNote
   const projectFile = useStore((s) => s.project.file);
   const projectName = useStore((s) => s.project.name);
   const jobs = useJobs();
-  const [last, setLast] = useState(() => lastChoice(projectFile));
+  const [last, setLast] = useState(() => lastChoice(projectFile, doc.elements[sceneId]));
   const scene = doc.elements[sceneId];
   if (!scene?.duration) return <div className="hint2">Open a scene first.</div>;
   const locked = exportingJob([scene.id], jobs, projectName);

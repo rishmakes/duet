@@ -1,5 +1,7 @@
 import type { ExportChoice } from "./scene";
 import { defaultChoice } from "./scene";
+import { fpsOf } from "../document/time";
+import type { El } from "../document/types";
 import type { DesignFile } from "../project/designExport";
 
 /** How the last video and the last screens were made, and the folder each project last exported to. Kept on this computer. */
@@ -31,11 +33,14 @@ function write(p: Prefs) {
   }
 }
 
-/** The choice to start from for a project: the last settings used anywhere, and this project's own folder. */
-export function lastChoice(project: string | null): ExportChoice {
+/**
+ * The choice to start from for a project: the last settings used anywhere, and this project's own folder. The frame
+ * rate is the scene's own (#418), not the last video's: a 24 scene exports at 24 unless changed for that video.
+ */
+export function lastChoice(project: string | null, scene?: El | null): ExportChoice {
   const p = read();
   const dir = project ? p.dirs?.[project] : undefined;
-  return { ...defaultChoice(), ...p.choice, ...(dir ? { dir } : {}) };
+  return { ...defaultChoice(), ...p.choice, fps: fpsOf(scene), ...(dir ? { dir } : {}) };
 }
 
 /** Remember how a video was just made, and where, for the next one. */

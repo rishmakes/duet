@@ -282,7 +282,7 @@ function SetUpTab({ sceneId, onQueued }: { sceneId: string; onQueued: () => void
   const projectName = useStore((s) => s.project.name);
   const scene = doc.elements[sceneId];
   const jobs = useJobs();
-  const [base, setBase] = useState<ExportChoice>(() => lastChoice(projectFile));
+  const [base, setBase] = useState<ExportChoice>(() => lastChoice(projectFile, scene));
   const [rows, setRows] = useState<FileRow[]>(() => [{ master: !!base.master, quality: base.quality, mute: !!base.mute }]);
   const [problem, setProblem] = useState("");
   const [look, setLook] = useState<number | null>(null);

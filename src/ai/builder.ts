@@ -12,7 +12,7 @@ import { seek } from "../video/play";
 import { getLayout, setLayout } from "../ui/layout";
 import { menuList } from "../ui/menuList";
 import type { MenuEntry } from "../ui/menuList";
-import { fileTimeAt, spanOf } from "../document/time";
+import { fileTimeAt, fpsOf, spanOf } from "../document/time";
 import { trackRows } from "../document/tracks";
 import { CUT_MOVE_NAMES, shownSpanOf } from "../document/moves";
 import { defaultChoice, exportScene } from "../video/scene";
@@ -1244,7 +1244,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   if (name === "dev_video" && a.do === "frame") {
     try {
       const began = Date.now();
-      const file = await exportScene(String(a.id), () => {}, { ...defaultChoice(), to: String(a.path) });
+      const file = await exportScene(String(a.id), () => {}, { ...defaultChoice(), fps: fpsOf(currentDoc().elements[String(a.id)]), to: String(a.path) });
       return { text: `Made ${file} in ${Math.round((Date.now() - began) / 100) / 10} seconds.` };
     } catch (e) {
       return fail(String(e instanceof Error ? e.message : e));

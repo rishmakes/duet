@@ -13,7 +13,7 @@ import { extractPayload } from "../document/clipboard";
 import { canMask, canTurn, hasAnchor, worldBounds } from "../document/geometry";
 import { defaultLayout } from "../document/layout";
 import { outlineFromData } from "../document/path";
-import { ENTRANCES, sceneOf, spanOf, speedFromFootage } from "../document/time";
+import { ENTRANCES, FPS_CHOICES, fpsOf, sceneOf, spanOf, speedFromFootage } from "../document/time";
 import { dbText, dipKeys, loudnessMap } from "../document/sound";
 import { trackOf } from "../document/tracks";
 import { PEAK_SLICE, peaksOf, speechOf } from "../video/faces";
@@ -480,7 +480,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "export_video",
     description:
-      "Make an MP4 video of a frame that plays (one with a length), with its clips and sound, exactly as the designer's Export video does. When the frame has a work area marked, only that part is made. path is the full path of the new file and must end in .mp4, or .mov for a master (~ for the home folder works); leave it out to save in Documents, Duet, Exports. It never replaces a file that already exists. fps is 24, 25, 30 (the default) or 60. size is the longer side in pixels (for example 1080 or 3840); leave it out to keep the frame's own size. quality is best, good (the default) or small. master true makes a 10-bit ProRes .mov to keep editing or grading elsewhere instead of an MP4 to share. Clips that fill the frame are read from their own files at full quality and their colour is worked out in 32-bit. The project must be the one on screen. It answers at once: the video waits in a line with any others and is made on its own, and Duet tells the designer when it is done, so you keep working. The design as it is when you ask is the one made. Ask how it is going with jobs. The designer may be asked to allow it.",
+      "Make an MP4 video of a frame that plays (one with a length), with its clips and sound, exactly as the designer's Export video does. When the frame has a work area marked, only that part is made. path is the full path of the new file and must end in .mp4, or .mov for a master (~ for the home folder works); leave it out to save in Documents, Duet, Exports. It never replaces a file that already exists. fps is 24, 25, 30 or 60; leave it out to use the scene's own frames a second. size is the longer side in pixels (for example 1080 or 3840); leave it out to keep the frame's own size. quality is best, good (the default) or small. master true makes a 10-bit ProRes .mov to keep editing or grading elsewhere instead of an MP4 to share. Clips that fill the frame are read from their own files at full quality and their colour is worked out in 32-bit. The project must be the one on screen. It answers at once: the video waits in a line with any others and is made on its own, and Duet tells the designer when it is done, so you keep working. The design as it is when you ask is the one made. Ask how it is going with jobs. The designer may be asked to allow it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -1152,7 +1152,7 @@ function prepare(tool: string, raw: Args, doc = R.currentDoc()): { args: Args } 
       if (!el.duration) return { error: `${el.name} has no length, so there is no video to make. Give it one with set_duration first.` };
       const ext = a.master === true ? "mov" : "mp4";
       if (a.path !== undefined && (typeof a.path !== "string" || !new RegExp(`\\.${ext}$`, "i").test(a.path.trim()))) return { error: `path must be a full file path that ends in .${ext}.` };
-      if (a.fps !== undefined && ![24, 25, 30, 60].includes(Number(a.fps))) return { error: "fps must be 24, 25, 30 or 60." };
+      if (a.fps !== undefined && !(FPS_CHOICES as readonly number[]).includes(Number(a.fps))) return { error: "fps must be 24, 25, 30 or 60." };
       if (a.size !== undefined && !(Number(a.size) >= 16 && Number(a.size) <= 8192)) return { error: "size must be a number of pixels between 16 and 8192." };
       if (a.quality !== undefined && !["best", "good", "small"].includes(String(a.quality))) return { error: "quality must be best, good or small." };
       return { args: a };
@@ -2118,7 +2118,7 @@ async function exportVideo(args: Args, by?: string): Promise<ToolResult> {
   const path = R.file ?? R.getState().project.path;
   const where = said();
   const span = scene.workArea ? scene.workArea.end - scene.workArea.start : scene.duration;
-  const job = queueVideo(scene.id, { ...defaultChoice(), fps: Number(args.fps) || 30, longSide: Number(args.size) || 0, quality, master: args.master === true, ...(to ? { to } : {}) }, { project: path ? tabName(path) : "Untitled", by: by ?? "an AI" }, doc);
+  const job = queueVideo(scene.id, { ...defaultChoice(), fps: Number(args.fps) || fpsOf(scene), longSide: Number(args.size) || 0, quality, master: args.master === true, ...(to ? { to } : {}) }, { project: path ? tabName(path) : "Untitled", by: by ?? "an AI" }, doc);
   if (!("n" in job)) return fail(job.error);
   jobWhere.set(job.n, where);
   const left = secondsLeft(job);
