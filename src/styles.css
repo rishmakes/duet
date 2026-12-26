@@ -3660,11 +3660,45 @@ option {
   font-size: 11px;
 }
 .time-scene {
+  font: inherit;
   font-weight: 600;
+  color: inherit;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.time-scene:hover,
+.time-scene.open {
+  border-color: var(--edge);
+  background: var(--panel-2);
+}
+/* a scene's settings (#418), in the middle of Duet */
+.scene-card {
+  display: grid;
+  gap: 10px;
+}
+.scene-card .sheet-title {
+  margin-bottom: 2px;
+}
+.scene-card .scene-name input {
+  flex: 1;
+  min-width: 0;
+}
+.scene-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.scene-quiet {
+  color: var(--muted);
 }
 .time-now {
   font-variant-numeric: tabular-nums;
