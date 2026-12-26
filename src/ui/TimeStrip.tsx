@@ -32,7 +32,6 @@ import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getL
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
-import { toggleTimeFull } from "./tildeFull";
 import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC } from "./shortcuts";
@@ -110,7 +109,6 @@ export default function TimeStrip() {
   // footage that moved outside Duet shows as missing until it is found (#314)
   useSyncExternalStore(subscribeMoved, movedVersion);
   const mode = useLayout((d) => d.mode);
-  const timeFull = useLayout((d) => d.timeMax);
   const colorOpen = useLayout(isColorOpen);
   const look = useLayout((d) => d.timeLook ?? "layers");
   const snapping = useLayout((d) => d.snapping !== false);
@@ -1869,10 +1867,6 @@ export default function TimeStrip() {
             +
           </button>
         </div>
-        {/* the timeline fills the window and comes back, for those who never press ~ (the creator, 26 Dec) */}
-        <button className="time-quiet-btn" data-name="timeline-full" aria-label={timeFull ? "Back" : "Full screen"} title={timeFull ? "Back (~)" : "Full screen (~)"} onClick={toggleTimeFull}>
-          <Icon name={timeFull ? "unfull" : "full"} size={16} />
-        </button>
         {note && <span className="time-note">{note}</span>}
       </div>
 

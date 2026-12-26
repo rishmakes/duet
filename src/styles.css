@@ -8537,6 +8537,14 @@ input.chathome-name.rename {
 .app.panel-max .studio-bar {
   display: none;
 }
+/* the preview filling the window: the side panels go, and the chat with them, which otherwise floats onto the preview's corner and covers Back (#385) */
+.app.canvas-max .left,
+.app.canvas-max .right,
+.app.canvas-max .right-stack,
+.app.canvas-max .panel-strip,
+.app.canvas-max .chat {
+  display: none;
+}
 /* ~ over a side panel: that panel alone across the work area, every other part goes, as for the timeline */
 .app.panel-max .tabbar,
 .app.panel-max .panel-strip,

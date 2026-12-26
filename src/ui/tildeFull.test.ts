@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tildeChange, toggleTimeFull } from "./tildeFull";
+import { tildeChange, togglePreviewFull, toggleTimeFull } from "./tildeFull";
 import { getLayout } from "./layout";
 
 const none = { chatFull: false, timeMax: false, canvasMax: false, panelMax: null };
@@ -29,11 +29,15 @@ describe("tilde fills the window with the part under the pointer", () => {
     expect(tildeChange(none, "`", "time", true)).toBeNull();
     expect(tildeChange(none, "a", "time", false)).toBeNull();
   });
-  it("the timeline's own button fills the window and brings it back, as ~ does (#385)", () => {
+  it("the menu fills the window with the timeline, and the preview's own button with the preview, and both bring it back (#385)", () => {
     const was = getLayout().timeMax;
     toggleTimeFull();
     expect(getLayout().timeMax).toBe(!was);
     toggleTimeFull();
     expect(getLayout().timeMax).toBe(was);
+    togglePreviewFull();
+    expect(getLayout().canvasMax).toBe(true);
+    togglePreviewFull();
+    expect(getLayout().canvasMax).toBe(false);
   });
 });

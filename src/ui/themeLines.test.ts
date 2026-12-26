@@ -129,6 +129,10 @@ describe("a part filling the window by ~ (#385)", () => {
     const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.canvas-max .studio-bar")) ?? "";
     for (const sel of [".app.time-max .studio-bar", ".app.panel-max .studio-bar"]) expect(hidden).toContain(sel);
   });
+  it("the preview alone hides the side panels and the chat, which floated onto its corner and covered Back", () => {
+    const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.canvas-max .right-stack")) ?? "";
+    for (const sel of [".app.canvas-max .left", ".app.canvas-max .right", ".app.canvas-max .panel-strip", ".app.canvas-max .chat"]) expect(hidden).toContain(sel);
+  });
   it("a side panel alone hides the other parts, so none opens empty room", () => {
     const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.panel-max-right .left")) ?? "";
     for (const sel of [".app.panel-max main.canvas", ".app.panel-max .time", ".app.panel-max .panel-strip", ".app.panel-max-left .right-stack"]) expect(hidden).toContain(sel);

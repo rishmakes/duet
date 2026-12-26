@@ -37,8 +37,10 @@ export function tildeChange(d: Full, key: string, over: Part, typing: boolean): 
   return null;
 }
 
-/** The timeline fills the window, or comes back: one way for the ~ key's menu item and the timeline's own button (#385). */
+/** The timeline fills the window, or comes back, as View > Maximise the timeline does (#385). */
 export const toggleTimeFull = () => setLayout({ timeMax: !getLayout().timeMax });
+/** The preview fills the window, or comes back: one way for ~ over it and its own Full screen button (the creator, 26 Dec, #385). */
+export const togglePreviewFull = () => setLayout({ canvasMax: !getLayout().canvasMax });
 
 export function installTilde(): () => void {
   const move = (e: PointerEvent) => (under = e.target as Element);
