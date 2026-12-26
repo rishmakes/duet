@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
-import { clearSolo, getSolo, soloView, toggleSolo } from "./solo";
+import { clearSolo, getSolo, leftOut, soloView, toggleSolo } from "./solo";
 
 function scene() {
   let doc = runCommand(emptyDoc(), "create_element", { type: "frame", id: "f", x: 0, y: 0, width: 1920, height: 1080 });
@@ -32,5 +32,13 @@ describe("solo (#509)", () => {
     expect([...getSolo()]).toEqual(["b"]);
     clearSolo();
     expect(getSolo().size).toBe(0);
+  });
+
+  it("dims in the timeline only the layers left out of solo", () => {
+    const f = scene().elements.f;
+    expect(leftOut(f, ["a"], new Set(["b"]))).toBe(true);
+    expect(leftOut(f, ["b"], new Set(["b"]))).toBe(false);
+    expect(leftOut(f, ["a"], new Set())).toBe(false);
+    expect(leftOut(f, ["a"], new Set(["elsewhere"]))).toBe(false);
   });
 });

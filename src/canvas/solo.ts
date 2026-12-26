@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Doc } from "../document/types";
+import type { Doc, El } from "../document/types";
 
 /**
  * Solo (#509): the layers of a scene picked to be seen by themselves while animating. It is only a way of
@@ -38,6 +38,11 @@ export function useSolo(): ReadonlySet<string> {
     },
     () => soloed,
   );
+}
+
+/** Whether these layers are left out of solo: something else in their scene is soloed and they are not. */
+export function leftOut(scene: El | null | undefined, ids: string[], solo: ReadonlySet<string> = soloed): boolean {
+  return !!scene && ids.length > 0 && scene.childIds.some((id) => solo.has(id)) && !ids.every((id) => solo.has(id));
 }
 
 let cache: { doc: Doc; solo: ReadonlySet<string>; out: Doc } | null = null;

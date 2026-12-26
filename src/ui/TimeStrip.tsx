@@ -16,7 +16,7 @@ import Icon from "./Icons";
 import { NumField, fieldValue, setField } from "./NumField";
 import type { FieldProp } from "./NumField";
 import { canTurn } from "../document/geometry";
-import { toggleSolo, useSolo } from "../canvas/solo";
+import { leftOut, toggleSolo, useSolo } from "../canvas/solo";
 import ClipFace from "./ClipFace";
 import VolumeLine from "./VolumeLine";
 import { fromLevel, levelText, soundChanged, toLevel } from "../document/sound";
@@ -122,6 +122,8 @@ export default function TimeStrip() {
   // the design as it is at the playhead, for the numbers beside each kind of change
   const posed = useStore((s) => workDoc(s));
   const solo = useSolo();
+  // with a layer of this scene soloed, the others are dimmed in the timeline, a little less than outside the work area (#509)
+  const soloDims = (items: El[]) => leftOut(sceneId ? doc.elements[sceneId] : null, items.map((el) => el.id), solo);
   const selection = useStore((s) => s.selection);
   // comments still open on this board, numbered as on their pins; the ones made at a moment of a video stand on its timeline
   const liveComments = (doc.comments ?? []).filter((c) => pinnedOn(c, openBoard(doc)) && !c.resolved).map((c, i) => ({ c, n: i + 1 }));
@@ -1632,7 +1634,7 @@ export default function TimeStrip() {
       const now = Math.round(clock.t * 1000) / 1000;
       const here = times.some((k) => Math.abs(k - now) < 0.004);
       return (
-        <div key={`${el.id}-${g.name}`} className={`time-row kind ${selection.includes(el.id) ? "on" : ""}`} data-name={`kind-${g.name}`}>
+        <div key={`${el.id}-${g.name}`} className={`time-row kind ${selection.includes(el.id) ? "on" : ""} ${soloDims([el]) ? "solo-dim" : ""}`} data-name={`kind-${g.name}`}>
           <span className="time-name" onClick={() => select([el.id])} title={`${el.name}, ${g.name}`}>
             <button
               className={`time-key ${here ? "on" : ""}`}
@@ -2024,7 +2026,7 @@ export default function TimeStrip() {
                 data-row={ri}
                 data-kind={rowTrackKind}
                 data-track-key={row.track ? row.key : undefined}
-                className={`time-row ${rowH !== undefined && rowH <= 16 ? "row-compact" : ""} ${row.items.some((el) => selection.includes(el.id)) ? "on" : ""} ${look === "cut" && (row.track || row.items.some(playsFile)) ? "footage" : ""} ${look === "cut" && row.items.some((el) => el.type === "video") ? "has-video" : ""} ${allHidden(row) ? "is-hidden" : ""} ${trackPicked(row) ? "picked" : ""} ${rowDrop === ri ? "drop-above" : ""} ${rowDrop === displayRows.length && ri === displayRows.length - 1 ? "drop-below" : ""}`}
+                className={`time-row ${rowH !== undefined && rowH <= 16 ? "row-compact" : ""} ${row.items.some((el) => selection.includes(el.id)) ? "on" : ""} ${look === "cut" && (row.track || row.items.some(playsFile)) ? "footage" : ""} ${look === "cut" && row.items.some((el) => el.type === "video") ? "has-video" : ""} ${allHidden(row) ? "is-hidden" : ""} ${look === "layers" && soloDims(row.items) ? "solo-dim" : ""} ${trackPicked(row) ? "picked" : ""} ${rowDrop === ri ? "drop-above" : ""} ${rowDrop === displayRows.length && ri === displayRows.length - 1 ? "drop-below" : ""}`}
                 style={rowH !== undefined ? { height: rowH } : undefined}
               >
               <span

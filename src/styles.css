@@ -6169,6 +6169,11 @@ button.agent-perm {
 .time-row:not(.ruler):not(.time-fill):not(.kind) > .time-name {
   background: linear-gradient(var(--track), var(--track)) 0 1px / 100% calc(100% - 2px) no-repeat, var(--panel-2);
 }
+/* layers left out of solo: dimmer than normal, less than outside the work area, so both read when they stack */
+.time-row.solo-dim > .time-lane > *,
+.time-row.solo-dim > .time-name > * {
+  opacity: 0.55;
+}
 .time-solo.on {
   opacity: 1;
   color: var(--accent);
