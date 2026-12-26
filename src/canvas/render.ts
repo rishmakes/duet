@@ -1013,8 +1013,10 @@ function dotColour(bg?: string): string {
   return lum > 0.5 ? "rgba(0,0,0,0.14)" : "rgba(255,255,255,0.14)";
 }
 
-function drawGrid(ctx: CanvasRenderingContext2D, s: State, w: number, h: number, bg?: string) {
+export function drawGrid(ctx: CanvasRenderingContext2D, s: State, w: number, h: number, bg?: string) {
   const { zoom, x, y } = s.viewport;
+  // a zoom of nothing or less has no grid; the spacing below would never grow and the canvas would freeze (#518)
+  if (!(zoom > 0)) return;
   let step = 24;
   while (step * zoom < 14) step *= 2;
   const sp = step * zoom;

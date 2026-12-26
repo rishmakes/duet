@@ -335,8 +335,9 @@ export function glideTo(target: { x: number; y: number; zoom: number; zoomIn?: b
   const startTime = nowFn();
 
   const tick = (now: number) => {
-    const elapsed = now - startTime;
-    const progress = Math.min(1, elapsed / GLIDE_MS);
+    // a frame's time can be from just before the glide began (seen on Windows); it never runs backwards,
+    // which took the zoom below nothing and froze the canvas (#518)
+    const progress = Math.max(0, Math.min(1, (now - startTime) / GLIDE_MS));
     const t = easeOut(progress);
 
     if (progress >= 1) {
