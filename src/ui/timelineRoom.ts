@@ -88,4 +88,12 @@ export function letGoInTimeline(frameId: string) {
   if (getState().selection.length) select([]);
   if (getPickedTrack()?.frameId === frameId) pickTrack(null);
   if (getPickedCut()) pickCut(null);
+  letGoes.forEach((f) => f());
 }
+
+/** What else lets go with a click on empty room, such as a picked gap the timeline keeps itself (#525). */
+const letGoes = new Set<() => void>();
+export const onLetGoInTimeline = (f: () => void) => {
+  letGoes.add(f);
+  return () => void letGoes.delete(f);
+};

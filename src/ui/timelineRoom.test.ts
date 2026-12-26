@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { El, Track } from "../document/types";
 import type { TrackRow } from "../document/tracks";
-import { freezeDragRows, letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import { freezeDragRows, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
@@ -35,6 +35,13 @@ describe("a click on empty room", () => {
     pickCut("clip-b");
     letGoInTimeline("frame");
     expect(getPickedCut()).toBeNull();
+  });
+  it("lets go of a picked gap too: it stayed striped after a click on blank room (#525)", () => {
+    let gone = false;
+    const stop = onLetGoInTimeline(() => (gone = true));
+    letGoInTimeline("frame");
+    stop();
+    expect(gone).toBe(true);
   });
 });
 
