@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runCommand } from ".";
 import { parseDoc, serializeDoc } from "../document/serialize";
 import { emptyDoc } from "../document/types";
-import { fpsOf, nearestFps, speedFromFootage } from "../document/time";
+import { fpsOf, nearestFps, speedFromFootage, stepFrames } from "../document/time";
 
 /** A frame that plays for 5 seconds. */
 function scene() {
@@ -61,5 +61,19 @@ describe("the first clip sets a scene's speed", () => {
     expect(speedFromFootage(scene(), "f", 0)).toBe(null);
     expect(speedFromFootage(runCommand(scene(), "set_fps", { id: "f", fps: 25 }), "f", 60)).toBe(null);
     expect(speedFromFootage(runCommand(scene(), "create_element", clip), "f", 60)).toBe(null);
+  });
+});
+
+// stepping one frame always moved 1/30 of a second, whatever the scene's speed (#418, #68)
+describe("stepping by frames", () => {
+  it("moves by the scene's own frames and lands on one", () => {
+    const at24 = runCommand(scene(), "set_fps", { id: "f", fps: 24 }).elements.f;
+    const at60 = runCommand(scene(), "set_fps", { id: "f", fps: 60 }).elements.f;
+    expect(stepFrames(at24, 0, 1)).toBeCloseTo(1 / 24);
+    expect(stepFrames(at60, 1, 1)).toBeCloseTo(61 / 60);
+    expect(stepFrames(scene().elements.f, 0.5, 10)).toBeCloseTo(25 / 30);
+    // between frames it lands on the nearest one first, and never before the start
+    expect(stepFrames(at24, 0.03, 1)).toBeCloseTo(2 / 24);
+    expect(stepFrames(at24, 0, -1)).toBe(0);
   });
 });

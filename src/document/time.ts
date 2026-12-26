@@ -87,6 +87,11 @@ export function withKey(keys: Key[], key: Key, keepShape = false): Key[] {
 export const FPS_CHOICES = [24, 25, 30, 60] as const;
 /** A scene's frames a second: 30 unless it was set. */
 export const fpsOf = (scene: El | null | undefined): number => scene?.fps ?? 30;
+/** The moment some frames on from t, at a scene's speed, landing on a frame (#418, #68). */
+export const stepFrames = (scene: El | null | undefined, t: number, frames: number): number => {
+  const fps = fpsOf(scene);
+  return Math.max(0, (Math.round(t * fps) + frames) / fps);
+};
 /** The choice closest to what a clip was filmed at: 23.976 is 24, 29.97 is 30, 59.94 is 60. */
 export const nearestFps = (filmed: number): number => FPS_CHOICES.reduce((a, b) => (Math.abs(b - filmed) < Math.abs(a - filmed) ? b : a));
 /**

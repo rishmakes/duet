@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { runCommand } from "../commands";
-import { KEY_GROUPS, fileTimeAt, frameTimeAt, sceneOf, spanOf } from "../document/time";
+import { KEY_GROUPS, fileTimeAt, frameTimeAt, sceneOf, spanOf, stepFrames } from "../document/time";
 import { trimPoints } from "../document/words";
 import { MOVING, playsFile } from "../document/types";
 import type { Doc, El, Marker, Moving, Track } from "../document/types";
@@ -392,10 +392,10 @@ export default function TimeStrip() {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      const FPS = 30;
       const frames = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1);
       pause();
-      seek((Math.round(getState().clock.t * FPS) + frames) / FPS);
+      // a frame is a frame of this scene: a 24 scene steps by 1/24 of a second, a 60 one by 1/60 (#418)
+      seek(stepFrames(currentDoc().elements[sceneId], getState().clock.t, frames));
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
@@ -541,7 +541,8 @@ export default function TimeStrip() {
       if (k === "j" || k === "l") {
         if (kDown) {
           pause();
-          return seek((Math.round(getState().clock.t * 30) + (k === "j" ? -1 : 1)) / 30);
+          const scene = getState().clock.scene;
+          return seek(stepFrames(scene ? currentDoc().elements[scene] : null, getState().clock.t, k === "j" ? -1 : 1));
         }
         return shuttle(k === "j" ? -1 : 1);
       }
