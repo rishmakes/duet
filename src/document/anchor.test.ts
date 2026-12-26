@@ -51,7 +51,11 @@ describe("the anchor point (#60)", () => {
     const before = turnedBoxDoc(37);
     const after = runCommand(before, "set_anchor", { ids: ["r"], x: 0.1, y: 0.9 });
     expect(anchorOf(after.elements.r)).toEqual({ x: 0.1, y: 0.9 });
-    expect(corners(after, "r")).toEqual(corners(before, "r"));
+    // to the hundredth of a pixel, as a box's place is kept
+    corners(after, "r").forEach(([x, y], i) => {
+      expect(Math.abs(x - corners(before, "r")[i][0])).toBeLessThan(0.01);
+      expect(Math.abs(y - corners(before, "r")[i][1])).toBeLessThan(0.01);
+    });
     // its box moved to make up for it
     expect(after.elements.r.x).not.toBe(before.elements.r.x);
   });

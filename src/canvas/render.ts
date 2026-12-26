@@ -1,5 +1,5 @@
 import { soloView } from "./solo";
-import { anchorOf, ancestors, maskOf, placed, placement, placementOf, turnOf, turnVector, worldBounds, worldRect } from "../document/geometry";
+import { anchorOf, ancestors, canTurn, maskOf, pivotOf, placed, placement, placementOf, turnOf, turnVector, worldBounds, worldRect } from "../document/geometry";
 import type { Placement } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
@@ -75,6 +75,19 @@ export function screenRect(s: State, r: Rect): Rect {
   const p = toScreen(s, r.x, r.y);
   return { x: p.x, y: p.y, width: r.width * s.viewport.zoom, height: r.height * s.viewport.zoom };
 }
+
+/**
+ * The anchor point of the one picked layer, in screen pixels, while working in Motion (#60). Dragging it
+ * moves the anchor point and leaves the layer where it is, like After Effects' Pan Behind.
+ */
+export function anchorSpot(s: State, doc: Doc): { x: number; y: number; id: string } | null {
+  if (getLayout().mode !== "motion" || s.tool !== "move" || s.selection.length !== 1 || s.editingId || s.overlay.nodeEdit) return null;
+  const id = s.selection[0];
+  const el = doc.elements[id];
+  if (!el || el.type === "group" || !canTurn(doc, id)) return null;
+  return { ...pivotOf(screenRect(s, worldRect(doc, id)), anchorOf(el)), id };
+}
+export const ANCHOR_REACH = 8;
 
 /** What is written above a screen on the canvas. A diamond marks components and their copies. */
 export const labelText = (el: El) =>
@@ -1347,6 +1360,23 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
       }
     };
     turned(ctx, r, doc.elements[sel[0]], paintHandles, rect);
+  }
+  const spot = anchorSpot(s, doc);
+  if (spot) {
+    // a ring with a cross through it, the way motion designers know the anchor point
+    ctx.strokeStyle = COLORS.accent;
+    ctx.fillStyle = COLORS.white;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(spot.x, spot.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(spot.x - 9, spot.y);
+    ctx.lineTo(spot.x + 9, spot.y);
+    ctx.moveTo(spot.x, spot.y - 9);
+    ctx.lineTo(spot.x, spot.y + 9);
+    ctx.stroke();
   }
   if (sel.length > 1 && !s.overlay.nodeEdit) {
     // several picked things share one set of handles, on the box around them all

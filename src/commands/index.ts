@@ -427,7 +427,8 @@ const setAnchor: CommandDef<SetAnchorArgs> = {
       const now = { x: Number.isFinite(a.x) ? a.x! : was.x, y: Number.isFinite(a.y) ? a.y! : was.y };
       const box = { x: el.x, y: el.y, width: el.width, height: el.height };
       const kept = keepInPlace(box, box, turnOf(el), now, was);
-      Object.assign(el, { anchorX: now.x, anchorY: now.y, x: kept.x, y: kept.y });
+      const r2 = (v: number) => Math.round(v * 100) / 100;
+      Object.assign(el, { anchorX: now.x, anchorY: now.y, x: r2(kept.x), y: r2(kept.y) });
     }
     return next;
   },

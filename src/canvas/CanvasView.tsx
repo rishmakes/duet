@@ -29,6 +29,7 @@ import {
   turnPoint,
   pivotOf,
   placementIn,
+  placementOf,
   pointInRect,
   unionRect,
   unplaced,
@@ -107,7 +108,7 @@ import {
   useBrushSettings,
   type BrushSettings,
 } from "./brushSettings";
-import { draw, getAlphaMask, labelRect, screenRect, setLiveMask, setOnlyFrame, setQuietCanvas, setSceneOnly, shownOn } from "./render";
+import { ANCHOR_REACH, anchorSpot, draw, getAlphaMask, labelRect, screenRect, setLiveMask, setOnlyFrame, setQuietCanvas, setSceneOnly, shownOn } from "./render";
 import { savePaintedMask } from "./maskPaint";
 import { openPage, usePageFocus } from "../ui/pageFocus";
 import { flipPageView } from "../ui/PageFlip";
@@ -145,6 +146,7 @@ type Drag =
   | { kind: "create"; type: ElementType; start: { x: number; y: number }; parentId: string | null; sx: number; sy: number }
   | { kind: "move"; start: { x: number; y: number }; ids: string[]; base: Doc; moved: boolean; sx: number; sy: number; duplicate?: boolean; labelId?: string | null }
   | { kind: "resize"; handle: HandleKey; id: string; orig: Rect; turn: number; sx: number; sy: number; start: { x: number; y: number }; many?: { id: string; r: Rect }[] }
+  | { kind: "anchor"; id: string; sx: number; sy: number; moved: boolean }
   | { kind: "turn"; id: string; centre: { x: number; y: number }; from: number; base: number; sx: number; sy: number; moved: boolean; spun: number; free: boolean; many?: { id: string; r: Rect; rot: number }[] }
   | { kind: "zoom"; sx: number; sy: number; startZoom: number; vx: number; vy: number; moved: boolean; priorGlide: { zoom: number; zoomIn?: boolean } | null }
   | { kind: "marquee"; start: { x: number; y: number }; prev: string[]; additive: boolean; scope: string[] }
@@ -1226,6 +1228,12 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         return;
       }
     }
+    // the anchor point sits on top of everything else of the picked layer
+    const spot = anchorSpot(s, doc);
+    if (spot && Math.hypot(p.sx - spot.x, p.sy - spot.y) <= ANCHOR_REACH) {
+      dragRef.current = { kind: "anchor", id: spot.id, sx: p.sx, sy: p.sy, moved: false };
+      return;
+    }
     const handle = handleAt(p.sx, p.sy);
     if (handle) {
       const id = s.selection[0];
@@ -1370,6 +1378,8 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         if (p.sy < RULER || p.sx < RULER) return setCursor("default");
       }
       if (onLinkDot(linkDot(s, workDoc()), p.sx, p.sy)) return setCursor("crosshair");
+      const spot = anchorSpot(s, workDoc(s));
+      if (spot && Math.hypot(p.sx - spot.x, p.sy - spot.y) <= ANCHOR_REACH) return setCursor("move");
       const h = handleAt(p.sx, p.sy);
       if (h) {
         if (s.overlay.hoverId) setOverlay({ hoverId: null });
@@ -1520,6 +1530,19 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         doc = runCommand(doc, "resize_element", { id: m.id, x: x - parent.x, y: y - parent.y, width: Math.max(1, m.r.width * fx), height: Math.max(1, m.r.height * fy) });
       }
       dragPreviewDoc(doc);
+      return;
+    }
+    if (d.kind === "anchor") {
+      const doc = dragBase();
+      const el = doc.elements[d.id];
+      const at = worldPos(doc, d.id);
+      // the pointer, turned back into the layer's own upright box, as a share of each side
+      const u = unplaced(placementOf(el, at.x, at.y), p.x, p.y);
+      // it snaps to the corners, the middles of the sides and the middle when close to one
+      const near = ANCHOR_REACH / getState().viewport.zoom;
+      const snap = (f: number, size: number) => [0, 0.5, 1].find((k) => Math.abs((f - k) * size) <= near) ?? f;
+      d.moved = true;
+      dragPreview("set_anchor", { ids: [d.id], x: snap((u.x - at.x) / el.width, el.width), y: snap((u.y - at.y) / el.height, el.height) });
       return;
     }
     if (d.kind === "resize") {
@@ -1762,6 +1785,12 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
 
     if (d.kind === "resize") {
       dragCommit("Resize element");
+      return;
+    }
+
+    if (d.kind === "anchor") {
+      if (d.moved) dragCommit("Move anchor point");
+      else dragCancel();
       return;
     }
 
