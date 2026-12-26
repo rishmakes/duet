@@ -34,5 +34,7 @@ get "$BASE/$FILE" "$DIR/$FILE" "$SUM"
 chmod +x "$DIR/$FILE"
 get "$BASE/ffmpeg-licences.zip" "$DIR/ffmpeg-licences.zip" "$LICENCES_SUM"
 rm -rf "$DIR/ffmpeg-licences" && mkdir -p "$DIR/ffmpeg-licences"
-unzip -q -o "$DIR/ffmpeg-licences.zip" -d "$DIR/ffmpeg-licences"
+# GitHub's Windows build machines stopped carrying unzip (26 Dec 2026); every Windows has PowerShell's
+if command -v unzip >/dev/null; then unzip -q -o "$DIR/ffmpeg-licences.zip" -d "$DIR/ffmpeg-licences"
+else powershell -NoProfile -Command "Expand-Archive -Force -Path '$DIR/ffmpeg-licences.zip' -DestinationPath '$DIR/ffmpeg-licences'"; fi
 echo "ffmpeg for $TARGET is ready."
