@@ -31,7 +31,7 @@ import type { TimeTool } from "./layout";
 import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
-import { clipMenu, gapMenu, markerMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
+import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
 import { freezeDragRows, letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC } from "./shortcuts";
@@ -65,6 +65,8 @@ export const HEAD_WINDOW = "inset(0 0 0 calc(var(--sl, 0px) + var(--names, 150px
 /** Time under the canvas: a row for each thing in a frame that plays, when it shows, and where the clock is. */
 
 const SHORTEST = 0.1;
+/** Seconds a text, solid or shape made in Edit plays when it is not made in a gap, which it fills (#526). */
+const NEW_SECONDS = 5;
 
 /** An empty gap between clips on one track in Edit, picked to be closed. */
 interface Gap {
@@ -1882,6 +1884,13 @@ export default function TimeStrip() {
           if (room === "outside" && look === "cut") sweepClips(e);
           letGoInTimeline(frame.id);
         }}
+        // a right click on the empty room under the tracks makes a text, a solid or a shape: in Edit on a new track on top (#526)
+        onContextMenu={(e) => {
+          if (roomUnder(e.target as HTMLElement, e.target === e.currentTarget) !== "outside") return;
+          if (look !== "cut") return rightClick(e, newMenu(frame.id));
+          const t = Math.max(0, dropTime(e.clientX));
+          rightClick(e, newMenu(frame.id, { start: t, end: t + NEW_SECONDS }));
+        }}
         // video and sound dropped from the computer land at the moment under the pointer
         onDragOver={(e) => {
           const types = Array.from(e.dataTransfer.types);
@@ -2172,12 +2181,16 @@ export default function TimeStrip() {
                 style={{ width: laneWidth }}
                 onPointerDown={(e) => (look === "layers" ? sweep(e) : sweepClips(e, row))}
                 onContextMenu={(e) => {
-                  if (look !== "cut") return;
-                  const g = gapAt(row, (e.clientX - e.currentTarget.getBoundingClientRect().left) / pps);
-                  if (!g) return;
+                  // only the lane's own empty room: a clip or a bar has its own menu
+                  if (e.target !== e.currentTarget) return;
+                  if (look !== "cut") return rightClick(e, newMenu(frame.id));
+                  const t = (e.clientX - e.currentTarget.getBoundingClientRect().left) / pps;
+                  const g = gapAt(row, t);
+                  if (!g) return rightClick(e, newMenu(frame.id, { start: t, end: t + NEW_SECONDS, track: row.track }));
                   setGap(g);
                   select([]);
-                  rightClick(e, gapMenu(closeGapNow));
+                  // made in a gap, it fills the gap
+                  rightClick(e, [...gapMenu(closeGapNow), "line", ...newMenu(frame.id, { start: g.start, end: g.end, track: row.track })]);
                 }}
               >
                 {gap && row.saved?.id === gap.track && (rowLook(row.items) === "sound") === gap.sound && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardMenu, choiceMenu, gapMenu, markerMenu, mediaMenu, pickedOnRightClick, styleMenu, trackMenu, workAreaMenu } from "./popMenus";
+import { boardMenu, choiceMenu, gapMenu, markerMenu, mediaMenu, newMenu, pickedOnRightClick, styleMenu, trackMenu, workAreaMenu } from "./popMenus";
 import type { MenuEntry } from "./PopMenu";
 
 /** A menu as words: labels, "-" for a line, "colours" for a row of colours. */
@@ -43,5 +43,11 @@ describe("a right click on a clip", () => {
   });
   it("picks only what it lands on when that was not picked", () => {
     expect(pickedOnRightClick(["a", "b"], "c")).toEqual(["c"]);
+  });
+});
+
+describe("empty room on the timeline (#526)", () => {
+  it("offers a new text, solid and shape", () => {
+    expect(words(newMenu("s"))).toEqual(["New text", "New solid", "New shape"]);
   });
 });

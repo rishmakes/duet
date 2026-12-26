@@ -82,6 +82,14 @@ function nextName(doc: Doc, type: ElementType): string {
   return `${typeName[type]} ${n}`;
 }
 
+/** The first of "base 1", "base 2" and on that nothing in the design is called yet, such as Nested Scene 1 or Solid 2. */
+export function numberedName(doc: Doc, base: string): string {
+  const taken = new Set(Object.values(doc.elements).map((e) => e.name));
+  let i = 1;
+  while (taken.has(`${base} ${i}`)) i++;
+  return `${base} ${i}`;
+}
+
 // ---- create_element ----
 export interface CreateArgs {
   type: ElementType;
@@ -1185,6 +1193,20 @@ export interface PlaceMediaArgs {
   layers?: boolean;
 }
 
+/**
+ * In Edit, the track something new goes on: the one picked, or a new track, on top or just above the one picked when
+ * it goes aside. Saves the rows as tracks first. Changes the copy it is given.
+ */
+function trackFor(next: Doc, sceneId: string, ref?: TrackRef, aside?: boolean): string {
+  const tracks = keepTracks(next, sceneId);
+  const target = ref ? tracks[ref.index] : undefined;
+  if (target && !aside) return target.id;
+  const made = { id: newTrackId(), name: freshName(tracks) };
+  const index = target ? tracks.indexOf(target) : 0;
+  next.elements[sceneId].tracks = [...tracks.slice(0, index), made, ...tracks.slice(index)];
+  return made.id;
+}
+
 /** Move a thing later or earlier in time, with its moving points. Changes the thing it is given. */
 function shiftTime(el: El, by: number) {
   el.start = round(el.start + by);
@@ -1213,18 +1235,8 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
     let next = clone(doc);
     let at = round(Math.max(0, a.at || 0));
 
-    // Edit: the track the pictures and clips go on, and the moment they start
-    let trackId: string | null = null;
-    if (!motion && pictures.length) {
-      const tracks = keepTracks(next, a.id);
-      const target = a.track ? tracks[a.track.index] : undefined;
-      if (!target || a.aside) {
-        const made = { id: newTrackId(), name: freshName(tracks) };
-        const index = target ? tracks.indexOf(target) : 0;
-        next.elements[a.id].tracks = [...tracks.slice(0, index), made, ...tracks.slice(index)];
-        trackId = made.id;
-      } else trackId = target.id;
-    }
+    // Edit: the track the pictures and clips go on
+    const trackId = !motion && pictures.length ? trackFor(next, a.id, a.track, a.aside) : null;
 
     // the sound track: the lowest one that holds only sound, or a new one at the bottom
     let soundTrack: string | null = null;
@@ -1293,6 +1305,65 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
     // sound dropped on a track of its own covers the sound under it, or pushes it along, the same way
     if (!motion && a.track && !a.aside && !pictures.length) next = makeRoom.run(next, { ids: sounds.map((it) => it.id), push: a.push });
     if (!motion) stackByTrack(next, a.id, made);
+    return next;
+  },
+};
+
+// ---- a text, a solid or a shape from the timeline ----
+export type MadeKind = "text" | "solid" | "shape";
+
+export interface AddMadeArgs {
+  /** The scene. */
+  id: string;
+  /** A text, a solid that fills the scene with one colour, or a shape. */
+  kind: MadeKind;
+  /** The new thing's id. */
+  newId: string;
+  /** Edit: the second it starts and the second it ends, on a track. Left out (Motion): it plays the whole scene, on top of the layers, like a new layer in a comp. */
+  start?: number;
+  end?: number;
+  /** Edit: the track it goes on. Left out, a new track on top. */
+  track?: TrackRef;
+}
+
+/** The colour a new solid takes: a middle grey, so it reads on light and dark alike. */
+export const SOLID_FILL = "#7f7f7f";
+
+/**
+ * A text, a solid or a shape made from a right click on the timeline (#526). It goes in the scene open there, on top
+ * of the layers, and shows in Layers and on the timeline at once. In Motion it plays the whole scene; in Edit it plays
+ * from start to end on a track, covering what is under it, and a scene that follows its footage grows to hold it.
+ */
+const addMade: CommandDef<AddMadeArgs> = {
+  label: (a) => (a.kind === "text" ? "Add a text" : a.kind === "solid" ? "Add a solid" : "Add a shape"),
+  run: (doc, a) => {
+    const f = scene(doc, a.id);
+    if (!f || !a.newId || doc.elements[a.newId] || !["text", "solid", "shape"].includes(a.kind)) return doc;
+    const edit = a.start !== undefined;
+    const start = edit ? round(Math.max(0, a.start!)) : 0;
+    const end = edit ? round(Math.max(start + 0.1, a.end ?? start + 5)) : 0;
+    let next = clone(doc);
+    const track = edit ? trackFor(next, a.id, a.track) : null;
+    const { width: W, height: H } = f;
+    const side = Math.round(Math.min(W, H) / 3);
+    const look =
+      a.kind === "solid"
+        ? { type: "rect" as const, x: 0, y: 0, width: W, height: H, props: { name: numberedName(next, "Solid"), fill: SOLID_FILL } }
+        : a.kind === "shape"
+          ? { type: "rect" as const, x: Math.round((W - side) / 2), y: Math.round((H - side) / 2), width: side, height: side, props: { name: numberedName(next, "Shape"), fill: "#ffffff" } }
+          : { type: "text" as const, x: 0, y: 0, width: 1, height: 1, props: { name: numberedName(next, "Text"), text: "Text", fill: "#ffffff", fontSize: Math.max(12, Math.round(H / 10)), fontWeight: 700 } };
+    next = createElement.run(next, { ...look, id: a.newId, parentId: a.id, keepOrder: true, props: { ...look.props, start, end, ...(track ? { track } : {}) } });
+    const made = next.elements[a.newId];
+    // a text takes the size of its words, then sits in the middle
+    if (a.kind === "text") {
+      made.x = Math.round((W - made.width) / 2);
+      made.y = Math.round((H - made.height) / 2);
+    }
+    if (track) {
+      next = makeRoom.run(next, { ids: [a.newId] });
+      stackByTrack(next, a.id, [a.newId]);
+      if (f.followsFootage && end > next.elements[a.id].duration) next.elements[a.id].duration = end;
+    }
     return next;
   },
 };
@@ -2023,9 +2094,7 @@ const nestIntoScene: CommandDef<NestArgs> = {
     if (!(to - from > 0)) return doc;
     const round = (n: number) => Math.round(n * 1000) / 1000;
     const next = clone(doc);
-    const taken = (n: string) => Object.values(next.elements).some((e) => e.name === n && e.type === "frame" && !e.parentId);
-    let name = a.name?.trim() || "Nested Scene 1";
-    for (let i = 2; !a.name?.trim() && taken(name); i++) name = `Nested Scene ${i}`;
+    const name = a.name?.trim() || numberedName(next, "Nested Scene");
     // the new scene: as big as the one the layers came from, as long as they last, see-through so what is under shows
     next.elements[a.sceneId] = {
       ...structuredClone(outer),
@@ -3711,6 +3780,7 @@ export const commands = {
   follow_footage: followFootage,
   set_fps: setFps,
   nest_into_scene: nestIntoScene,
+  add_made: addMade,
   set_timing: setTiming,
   set_speed: setSpeed,
   stretch_clip: stretchClip,

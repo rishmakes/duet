@@ -7,6 +7,7 @@ import { getPickedTrack, pickTrack } from "./pickedTrack";
 import { logError } from "../errorLog";
 import { pastePayload } from "../canvas/CanvasView";
 import { MARKER_COLORS, newId } from "../commands";
+import type { MadeKind } from "../commands";
 import { defaultLayout } from "../document/layout";
 import { extractPayload } from "../document/clipboard";
 import { currentDoc, dispatch, getState, select } from "../state/store";
@@ -250,6 +251,23 @@ export function markerMenu(sceneId: string, markerId: string, rename: () => void
 /** The work area's bar on the ruler. */
 export function workAreaMenu(sceneId: string): MenuEntry[] {
   return [{ label: "Clear the work area", name: "clear-work-area", run: () => dispatch("set_work_area", { id: sceneId, clear: true }) }];
+}
+
+/**
+ * Empty room on the timeline: make a text, a solid or a shape in the scene open there, and pick it (#526). In Edit
+ * `place` says when it plays and on which track; left out (Motion), it plays the whole scene on top of the layers.
+ */
+export function newMenu(sceneId: string, place?: { start: number; end: number; track?: { index: number } }): MenuEntry[] {
+  const make = (kind: MadeKind) => () => {
+    const id = newId(kind === "text" ? "text" : "rect");
+    dispatch("add_made", { id: sceneId, kind, newId: id, ...place });
+    if (currentDoc().elements[id]) select([id]);
+  };
+  return [
+    { label: "New text", name: "menu-new-text", run: make("text") },
+    { label: "New solid", name: "menu-new-solid", run: make("solid") },
+    { label: "New shape", name: "menu-new-shape", run: make("shape") },
+  ];
 }
 
 /** An empty gap picked on a track in Edit (#236). */
