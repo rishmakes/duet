@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { tildeChange } from "./tildeFull";
+import { tildeChange, toggleTimeFull } from "./tildeFull";
+import { getLayout } from "./layout";
 
 const none = { chatFull: false, timeMax: false, canvasMax: false, panelMax: null };
 
@@ -27,5 +28,12 @@ describe("tilde fills the window with the part under the pointer", () => {
   it("keeps the key while typing in a box, and ignores other keys", () => {
     expect(tildeChange(none, "`", "time", true)).toBeNull();
     expect(tildeChange(none, "a", "time", false)).toBeNull();
+  });
+  it("the timeline's own button fills the window and brings it back, as ~ does (#385)", () => {
+    const was = getLayout().timeMax;
+    toggleTimeFull();
+    expect(getLayout().timeMax).toBe(!was);
+    toggleTimeFull();
+    expect(getLayout().timeMax).toBe(was);
   });
 });

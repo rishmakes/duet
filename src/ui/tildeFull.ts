@@ -37,6 +37,9 @@ export function tildeChange(d: Full, key: string, over: Part, typing: boolean): 
   return null;
 }
 
+/** The timeline fills the window, or comes back: one way for the ~ key's menu item and the timeline's own button (#385). */
+export const toggleTimeFull = () => setLayout({ timeMax: !getLayout().timeMax });
+
 export function installTilde(): () => void {
   const move = (e: PointerEvent) => (under = e.target as Element);
   const key = (e: KeyboardEvent) => {

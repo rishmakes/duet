@@ -6,6 +6,7 @@ import type { Recent } from "../project/project";
 import { getState, redo, undo } from "../state/store";
 import { getLayout, resetLayout, setLayout } from "./layout";
 import { askToFindProject } from "./findProject";
+import { toggleTimeFull } from "./tildeFull";
 import { deleteSelection, detachSelection, duplicateSelection, groupSelection, makeComponent, maskSelection, toggleAutoLayout, traceSelection, toggleLock, ungroupSelection } from "./actions";
 import { goHome, openExport } from "./pages";
 
@@ -116,7 +117,7 @@ export function menuList(recents: Pick<Recent, "name" | "path">[], hasFrames: bo
         item("Video", () => setLayout({ mode: "motion" }), "CmdOrCtrl+2"),
         item("Photo", () => setLayout({ mode: "photo" }), "CmdOrCtrl+3"),
         line,
-        item("Maximise the timeline", () => setLayout({ timeMax: !getLayout().timeMax }), "`"),
+        item("Maximise the timeline", toggleTimeFull, "`"),
         item("Rulers and guides", () => setLayout({ rulers: !getLayout().rulers }), "Shift+R"),
         item("Zoom in", () => zoomBy(1.25), "CmdOrCtrl+="),
         item("Zoom out", () => zoomBy(0.8), "CmdOrCtrl+-"),
