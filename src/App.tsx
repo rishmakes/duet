@@ -14,6 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import ContextMenu from "./ui/ContextMenu";
+import { MenuHost } from "./ui/PopMenu";
 import { installMenu } from "./ui/menu";
 import { setMinimized } from "./ai/chat";
 import { clampW, fitStudio, getLayout, isColorOpen, openingView, setLayout, STRIP_W, useLayout, useWindowWidth, viewOf } from "./ui/layout";
@@ -453,6 +454,7 @@ export default function App() {
       <Versions />
       {presenting && <PresentView onClose={() => setPresenting(false)} />}
       <ContextMenu />
+      <MenuHost />
       {videoCut && <VideoCut onClose={() => setVideoCut(false)} />}
       {sending && <SendCopy onClose={() => setSending(false)} />}
       <RestWarning />

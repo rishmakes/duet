@@ -4932,8 +4932,24 @@ option {
   border-radius: var(--r-sm);
   cursor: default;
 }
-.ctx-item:hover {
+.ctx-item:hover,
+.ctx-item.active {
   background: var(--accent-soft);
+}
+/* the one menu (#513): taller than the window, it scrolls; an icon sits before the words, the shortcut after */
+.ctx[role="menu"] {
+  overflow-y: auto;
+}
+.ctx[role="menu"] .ctx-item {
+  align-items: center;
+}
+.ctx[role="menu"] .ctx-item > span {
+  flex: 1;
+}
+.ctx[role="menu"] .ctx-item > svg {
+  flex: none;
+  margin-right: -8px;
+  color: var(--muted);
 }
 .ctx-item kbd {
   color: var(--muted);
