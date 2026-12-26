@@ -107,6 +107,7 @@ import { draw, getAlphaMask, labelRect, screenRect, setLiveMask, setOnlyFrame, s
 import { savePaintedMask } from "./maskPaint";
 import { openPage, usePageFocus } from "../ui/pageFocus";
 import { flipPageView } from "../ui/PageFlip";
+import { toolForKey } from "./toolKeys";
 import { fontCss, layoutText, lineStep, textLift } from "./text";
 import { getPickedTrack } from "../ui/pickedTrack";
 import { maskSelection } from "../ui/actions";
@@ -2148,15 +2149,11 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         setLayout({ rulers: !getLayout().rulers });
         return;
       }
-      const tools: Record<string, Tool> = { v: "move", f: "frame", r: "rect", o: "ellipse", t: "text", h: "hand", p: "pen", z: "zoom", c: "comment" };
-      if (getLayout().mode === "photo") {
-        tools.b = "brush";
-        tools.e = "eraser";
-      }
-      if (tools[key]) {
+      const picked = toolForKey(key, { shift: e.shiftKey, alt: e.altKey, mod }, getLayout().mode === "photo");
+      if (picked) {
         e.preventDefault();
-        setTool(tools[key]);
-        setCursor(tools[key] === "hand" ? "grab" : tools[key] === "zoom" ? "zoom-in" : tools[key] === "brush" || tools[key] === "eraser" ? "none" : tools[key] === "move" ? "default" : tools[key] === "pen" ? "pen" : "crosshair");
+        setTool(picked);
+        setCursor(picked === "hand" ? "grab" : picked === "zoom" ? "zoom-in" : picked === "brush" || picked === "eraser" ? "none" : picked === "move" ? "default" : picked === "pen" ? "pen" : "crosshair");
         return;
       }
       if (!mod && !e.altKey && !e.shiftKey && (s.tool === "brush" || s.tool === "eraser") && (e.code === "BracketLeft" || e.code === "BracketRight" || e.key === "[" || e.key === "]")) {

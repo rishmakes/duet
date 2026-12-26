@@ -1,20 +1,27 @@
-import { currentDoc, dispatch, getState } from "../state/store";
+import { currentDoc, getState } from "../state/store";
 import { sceneOf } from "../document/time";
-import type { Moving } from "../document/types";
-import { getLayout, setLayout } from "../ui/layout";
+import { getLayout, setLayout, type Dock } from "../ui/layout";
 
 /**
- * The After Effects habits, with Option because the letters alone pick tools. Option and P, S, T or R shows
- * only position, size, opacity or rotation in the timeline, for the picked layers (every layer when none is
- * picked); pressed again it hides it. Option Shift and the letter marks that property at the playhead, or
- * takes the mark away when one is there. Option U opens every layer that moves, one row for each kind of change.
+ * The After Effects habits, with Option (Alt on Windows) because the letters alone pick tools and S splits.
+ * Option and P, S, T or R shows only position, size, opacity or rotation in the timeline, for the picked layers
+ * (every layer when none is picked); pressed again it hides it. Option Shift and the letter adds that property to
+ * what shows, or takes it away, as Shift P does in After Effects (#69). Option U opens every layer that moves,
+ * one row for each kind of change. Keyframes are added by hand.
  */
-const MARKS: Record<string, { group: string; props: Moving[] }> = {
-  KeyP: { group: "Position", props: ["x", "y"] },
-  KeyS: { group: "Size", props: ["width", "height"] },
-  KeyT: { group: "Opacity", props: ["opacity"] },
-  KeyR: { group: "Rotation", props: ["rotation"] },
-};
+const GROUPS: Record<string, string> = { KeyP: "Position", KeyS: "Size", KeyT: "Opacity", KeyR: "Rotation" };
+
+type Reveal = Dock["keyReveal"];
+
+/** What shows after Option (and Shift, when `adding`) with a letter for `group`, on `ids` (empty for every layer). */
+export function nextReveal(was: Reveal, group: string, ids: string[], adding: boolean): Reveal {
+  const on = ids.length ? ids : null;
+  const sameLayers = !!was && (was.ids ?? []).join() === ids.join();
+  if (!adding) return sameLayers && was!.groups.length === 1 && was!.groups[0] === group ? null : { groups: [group], ids: on };
+  const groups = sameLayers ? was!.groups : [];
+  const next = groups.includes(group) ? groups.filter((g) => g !== group) : [...groups, group];
+  return next.length ? { groups: next, ids: on } : null;
+}
 
 let wired = false;
 export function wireKeys() {
@@ -33,23 +40,13 @@ export function wireKeys() {
         setLayout({ keysOpen: !getLayout().keysOpen, keyReveal: null });
         return;
       }
-      const mark = MARKS[e.code];
-      if (!mark) return;
-      const doc = currentDoc(s);
-      const ids = s.selection.filter((id) => id !== scene && sceneOf(doc, id)?.id === scene);
+      const group = GROUPS[e.code];
+      if (!group) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!e.shiftKey) {
-        const was = getLayout().keyReveal;
-        const same = was && was.group === mark.group && (was.ids ?? []).join() === ids.join();
-        setLayout({ keyReveal: same ? null : { group: mark.group, ids: ids.length ? ids : null } });
-        return;
-      }
-      if (!ids.length) return;
-      const t = Math.round(s.clock.t * 1000) / 1000;
-      const marked = ids.every((id) => mark.props.every((p) => doc.elements[id].keys[p]?.some((k) => Math.abs(k.t - t) < 0.004)));
-      if (marked) dispatch("remove_key", { ids, props: mark.props, t });
-      else dispatch("key_now", { ids, props: mark.props, t });
+      const doc = currentDoc(s);
+      const ids = s.selection.filter((id) => id !== scene && sceneOf(doc, id)?.id === scene);
+      setLayout({ keyReveal: nextReveal(getLayout().keyReveal, group, ids, e.shiftKey) });
     },
     true,
   );

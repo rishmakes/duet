@@ -40,8 +40,8 @@ export interface Dock {
   timeLook: TimeLook;
   /** In the timeline, every thing that moves is opened into a row for each kind of change. */
   keysOpen: boolean;
-  /** Option and a letter: only that kind of change shows, on the picked layers (every layer when none is picked). Never kept between sessions. */
-  keyReveal: { group: string; ids: string[] | null } | null;
+  /** Option and a letter: only those kinds of change show, on the picked layers (every layer when none is picked). Never kept between sessions. */
+  keyReveal: { groups: string[]; ids: string[] | null } | null;
   /** On the timeline, what is dragged snaps to clip edges, markers and the playhead. The magnet turns it off. */
   snapping: boolean;
   /** The Edit tool in hand, picked in the toolbar over the canvas. Never kept between sessions. */

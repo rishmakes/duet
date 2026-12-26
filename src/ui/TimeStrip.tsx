@@ -1615,7 +1615,7 @@ export default function TimeStrip() {
   const renderKindRows = (el: El) => {
     // its numbers where the playhead is, to read and change without the right panel (#503)
     const seen = posed.elements[el.id] ?? el;
-    return KEY_GROUPS.filter((g) => !revealed(el) || g.name === keyReveal?.group).map((g) => {
+    return KEY_GROUPS.filter((g) => !revealed(el) || !!keyReveal?.groups.includes(g.name)).map((g) => {
       const times = [...new Set(g.props.flatMap((p) => (el.keys[p] ?? []).map((k) => k.t)))].sort((a, b) => a - b);
       const first = times[0] ?? 0;
       const last = times[times.length - 1] ?? 0;

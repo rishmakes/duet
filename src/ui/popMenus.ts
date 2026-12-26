@@ -212,13 +212,13 @@ export function clipMenu(el: El, opt: { mark?: KeyMark; unpick: () => void; tran
   ] as const)
     out.push({ label, hint, run: () => dispatch("arrange_elements", { ids: withPicked(el), to }) });
   out.push("line");
-  for (const [props, label, hint] of [
-    [["x", "y"], "Keyframe position", "Option Shift P"],
-    [["width", "height"], "Keyframe size", "Option Shift S"],
-    [["opacity"], "Keyframe opacity", "Option Shift T"],
-    [["rotation"], "Keyframe rotation", "Option Shift R"],
+  for (const [props, label] of [
+    [["x", "y"], "Keyframe position"],
+    [["width", "height"], "Keyframe size"],
+    [["opacity"], "Keyframe opacity"],
+    [["rotation"], "Keyframe rotation"],
   ] as const)
-    out.push({ label, hint, run: () => dispatch("key_now", { ids: [el.id], props: [...props], t: t() }) });
+    out.push({ label, run: () => dispatch("key_now", { ids: [el.id], props: [...props], t: t() }) });
   out.push("line", { label: "Remove all keyframes", run: () => dispatch("remove_key", { ids: [el.id] }) });
   return out;
 }
