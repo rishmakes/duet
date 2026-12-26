@@ -17,9 +17,9 @@ import { ask } from "./dialog";
 import { boardMenu, rightClick, selectionMenu } from "./popMenus";
 import SidePanel from "./SidePanel";
 
-type LeftTab = "clips" | "captions" | "words" | "layers" | "assets";
+export type LeftTab = "clips" | "captions" | "words" | "layers" | "assets";
 /** The left panel's tabs, the same in every space: Video adds what a video is made from and what is said in it. */
-const ALL_TABS: { key: LeftTab; name: string; icon: IconName }[] = [
+export const ALL_TABS: { key: LeftTab; name: string; icon: IconName }[] = [
   { key: "layers", name: "Layers", icon: "layers" },
   { key: "assets", name: "Assets", icon: "assets" },
 ];
@@ -30,6 +30,13 @@ export const VIDEO_TABS: typeof ALL_TABS = [
   { key: "words", name: "Words", icon: "words" },
   { key: "captions", name: "Captions", icon: "captions" },
 ];
+
+/** The tabs for this space, open or folded into a strip: one list, so both read the same. */
+export const leftTabs = (video: boolean) => (video ? VIDEO_TABS : ALL_TABS);
+
+/** The tab shown: a video opens on its clips; Media, Captions and Words are only there in Video. */
+export const shownTab = (leftTab: LeftTab | null | undefined, video: boolean): LeftTab =>
+  (leftTab === "clips" || leftTab === "captions" || leftTab === "words") && !video ? "layers" : leftTab ?? (video ? "clips" : "layers");
 
 /** Where the boards sit in Layers: on top in Design, below the scenes in Video, so the scenes come first (#524). */
 export const boardsPlace = (video: boolean): "top" | "bottom" => (video ? "bottom" : "top");
@@ -401,7 +408,7 @@ export default function LayersPanel() {
   const leftTab = useLayout((d) => d.leftTab);
   const swapped = useLayout((d) => d.swapped);
   // a video opens on its clips; Clips is only there in Video. The tab is kept in the layout so the folded strip can pick it too.
-  const tab: "clips" | "captions" | "words" | "layers" | "assets" = (leftTab === "clips" || leftTab === "captions" || leftTab === "words") && !video ? "layers" : leftTab ?? (video ? "clips" : "layers");
+  const tab = shownTab(leftTab, video);
   const setTab = (t: LeftTab) => setLayout({ leftTab: t });
   // only when the kind of work changes after the panel is open: opening it from the strip on Assets must stay on Assets
   const lastVideo = useRef(video);
@@ -500,7 +507,7 @@ export default function LayersPanel() {
         // the tabs and the hint stay put while the list under them scrolls
         <div>
       <div className="tabs">
-        {(video ? VIDEO_TABS : ALL_TABS).map((t) => (
+        {leftTabs(video).map((t) => (
           <button key={t.key} type="button" className={`tab ${tab === t.key ? "on" : ""}`} data-name={`tab-${t.name.toLowerCase()}`} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>
             <Icon name={t.icon} size={18} />
             <span>{t.name}</span>

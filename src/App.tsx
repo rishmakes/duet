@@ -47,7 +47,8 @@ import RestWarning from "./ui/RestWarning";
 import { closeIf, closePage, getPage, goHome, leaveForWork, usePage } from "./ui/pages";
 import SpaceSwitch from "./ui/SpaceSwitch";
 import Kitchen, { RecipesPage } from "./ui/Kitchen";
-import LayersPanel from "./ui/LayersPanel";
+import LayersPanel, { leftTabs, shownTab } from "./ui/LayersPanel";
+import type { LeftTab } from "./ui/LayersPanel";
 import PropertiesPanel from "./ui/PropertiesPanel";
 import Toolbar from "./ui/Toolbar";
 import PageStrip from "./ui/PageStrip";
@@ -400,9 +401,9 @@ export default function App() {
             <PanelStrip
               side={dock.swapped ? "r" : "l"}
               label="the layers panel"
-              items={(dock.mode === "motion" ? [{ key: "clips", name: "Media" }, { key: "captions", name: "Captions" }, { key: "words", name: "Words" }] : []).concat([{ key: "layers", name: "Layers" }, { key: "assets", name: "Assets" }]).map((t) => ({ ...t, on: ((dock.leftTab === "clips" || dock.leftTab === "captions" || dock.leftTab === "words") && dock.mode !== "motion" ? "layers" : dock.leftTab ?? (dock.mode === "motion" ? "clips" : "layers")) === t.key }))}
+              items={leftTabs(dock.mode === "motion").map((t) => ({ key: t.key, name: t.name, on: shownTab(dock.leftTab, dock.mode === "motion") === t.key }))}
               onPick={(k) => {
-                setLayout({ leftTab: k as "clips" | "captions" | "words" | "layers" | "assets" });
+                setLayout({ leftTab: k as LeftTab });
                 openLeft();
               }}
               onOpen={openLeft}

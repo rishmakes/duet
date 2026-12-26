@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
-import { idsToUnfoldForSelection, rowsBetween, rowsInOrder, toggleFold, VIDEO_TABS, boardsPlace } from "./LayersPanel";
+import { idsToUnfoldForSelection, rowsBetween, rowsInOrder, toggleFold, VIDEO_TABS, boardsPlace, leftTabs, shownTab } from "./LayersPanel";
 
 function sampleDoc() {
   let doc = emptyDoc();
@@ -118,5 +118,13 @@ describe("where the boards sit (#524)", () => {
   it("on top in Design, below the scenes in Video", () => {
     expect(boardsPlace(false)).toBe("top");
     expect(boardsPlace(true)).toBe("bottom");
+  });
+});
+
+describe("the folded strip and the panel share one tab list (#523)", () => {
+  it("lists the same tabs in the same order, and shows Layers in Design when a Video tab was left open", () => {
+    expect(leftTabs(true)).toBe(VIDEO_TABS);
+    expect(shownTab("captions", false)).toBe("layers");
+    expect(shownTab(null, true)).toBe("clips");
   });
 });
