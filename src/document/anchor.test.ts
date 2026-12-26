@@ -137,4 +137,18 @@ describe("the anchor point (#60)", () => {
       expect(after[i][1]).toBeCloseTo(g.y + (x - g.x));
     });
   });
+
+  it("set_props moves it the same way, so an AI's change never makes a layer jump", () => {
+    const before = turnedBoxDoc(37);
+    const a = runCommand(before, "set_anchor", { ids: ["r"], x: 0.1, y: 0.9 });
+    const b = runCommand(before, "set_props", { ids: ["r"], props: { anchorX: 0.1, anchorY: 0.9 } });
+    expect([b.elements.r.x, b.elements.r.y, b.elements.r.anchorX, b.elements.r.anchorY]).toEqual([a.elements.r.x, a.elements.r.y, 0.1, 0.9]);
+  });
+
+  it("set_props leaves a frame's middle alone", () => {
+    let doc = runCommand(emptyDoc(), "create_element", { type: "frame", id: "f", x: 0, y: 0, width: 400, height: 400 });
+    doc = runCommand(doc, "set_props", { ids: ["f"], props: { anchorX: 0 } });
+    expect(anchorOf(doc.elements.f)).toEqual({ x: 0.5, y: 0.5 });
+  });
 });
+

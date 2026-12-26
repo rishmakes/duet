@@ -43,6 +43,7 @@ function describe(doc: Doc, el: El): string {
   for (const [prop, keys] of Object.entries(el.keys)) if (keys?.length) bits.push(`${prop} over time ${keys.map((k) => `${k.t}s:${Math.round(k.v * 100) / 100}`).join(" ")}`);
   if (el.opacity < 1) bits.push(`opacity ${el.opacity}`);
   if (el.rotation && el.type !== "frame" && el.type !== "instance") bits.push(`turned ${el.rotation}°`);
+  if ((el.anchorX ?? 0.5) !== 0.5 || (el.anchorY ?? 0.5) !== 0.5) bits.push(`anchor point ${el.anchorX ?? 0.5},${el.anchorY ?? 0.5} of its box`);
   if (el.layout) bits.push(`layout ${el.layout.dir} gap ${el.layout.gap} pad ${el.layout.padX}/${el.layout.padY} ${el.layout.align}/${el.layout.justify}${el.layout.hug ? " hug" : ""}`);
   if (el.grow) bits.push("fills space");
   if (el.mask && el.type === "group") bits.push("mask: the rest shows only inside its first thing, which is not drawn");

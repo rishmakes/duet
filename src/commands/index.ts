@@ -413,23 +413,24 @@ export interface SetAnchorArgs {
 }
 
 /**
- * Move the anchor point (#60). What you see stays put: a turned thing's box shifts so the picture does not
- * jump, as After Effects' Pan Behind does. Groups keep turning around their middle for now.
+ * Move a layer's anchor point (#60). What you see stays put: a turned layer's box shifts so the picture
+ * does not jump, as After Effects' Pan Behind does. Left out, a way keeps where it was.
  */
+function moveAnchor(el: El, to: { x?: number; y?: number }) {
+  const was = anchorOf(el);
+  const now = { x: Number.isFinite(to.x) ? to.x! : was.x, y: Number.isFinite(to.y) ? to.y! : was.y };
+  const box = { x: el.x, y: el.y, width: el.width, height: el.height };
+  const kept = keepInPlace(box, box, turnOf(el), now, was);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  Object.assign(el, { anchorX: now.x, anchorY: now.y, x: r2(kept.x), y: r2(kept.y) });
+}
+
+/** Move the anchor point of layers. Groups and frames keep their middle for now. */
 const setAnchor: CommandDef<SetAnchorArgs> = {
   label: () => "Move anchor point",
   run: (doc, a) => {
     const next = clone(doc);
-    for (const id of a.ids) {
-      const el = next.elements[id];
-      if (!el || !hasAnchor(next, id)) continue;
-      const was = anchorOf(el);
-      const now = { x: Number.isFinite(a.x) ? a.x! : was.x, y: Number.isFinite(a.y) ? a.y! : was.y };
-      const box = { x: el.x, y: el.y, width: el.width, height: el.height };
-      const kept = keepInPlace(box, box, turnOf(el), now, was);
-      const r2 = (v: number) => Math.round(v * 100) / 100;
-      Object.assign(el, { anchorX: now.x, anchorY: now.y, x: r2(kept.x), y: r2(kept.y) });
-    }
+    for (const id of a.ids) if (next.elements[id] && hasAnchor(next, id)) moveAnchor(next.elements[id], a);
     return next;
   },
 };
@@ -447,7 +448,10 @@ const setProps: CommandDef<SetPropsArgs> = {
         const { width = el.width, height = el.height } = a.props;
         scaleGroup(next, id, Number(width) || el.width, Number(height) || el.height);
       }
-      Object.assign(el, a.props);
+      // the anchor point moves the way set_anchor moves it, before any new turn, so nothing jumps
+      const { anchorX, anchorY, ...props } = a.props;
+      if ((anchorX !== undefined || anchorY !== undefined) && hasAnchor(next, id)) moveAnchor(el, { x: anchorX, y: anchorY });
+      Object.assign(el, props);
       if ("rotation" in a.props) {
         // a rotation that changes over time keeps whole turns: 360 is one full spin, and minus turns the other way
         const turn = Number(a.props.rotation) || 0;
