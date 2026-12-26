@@ -115,7 +115,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   {
     name: "dev_slide",
-    description: "Builder tool. Drag a slider as a hand would: from where it is to `to`, about 60 moves a second for `ms` milliseconds (600 if left out), then let go. Answers how long each move took to handle and to reach the screen, so a lag can be measured. On a round angle dial, `to` is in degrees (0 points right, 90 down) and the hand goes round the short way.",
+    description: "Builder tool. Drag a slider as a hand would: from where it is to `to`, about 60 moves a second for `ms` milliseconds (600 if left out), then let go. Answers how long each move took to handle and to reach the screen, so a lag can be measured. On a round angle dial, `to` is in degrees (0 points right, 90 down) and the hand goes round the short way. On a number box's letter (the X beside a number), drags the letter sideways until the number reads `to`, and says what the picked thing looked like halfway, so a number that only changes on letting go shows.",
     inputSchema: { type: "object", properties: { ...which, to: num, ms: num }, required: ["to"] },
   },
   {
@@ -635,6 +635,8 @@ async function slide(a: Args): Promise<ToolResult> {
   const el = find(a);
   if (typeof el === "string") return fail(el);
   if (el.classList.contains("angle-dial")) return turnDial(el, a);
+  const letter = el.classList.contains("num-label") ? el : el.closest("label.f")?.querySelector<HTMLElement>(".num-label");
+  if (letter) return scrubNumber(letter, a);
   if (!(el instanceof HTMLInputElement) || el.type !== "range") return fail(`"${nameOf(el)}" is not a slider.`);
   const from = Number(el.value);
   const to = Number(a.to);
@@ -684,6 +686,42 @@ async function slide(a: Args): Promise<ToolResult> {
   return {
     text: `Slid "${nameOf(el)}" from ${from} to ${el.value} in ${steps} moves. Work per move: ${avg(work)} ms on average, ${most(work)} ms at most. Move to screen: ${avg(paint)} ms on average, ${most(paint)} ms at most; ${slow} of ${steps} took over 50 ms (smooth is under 17). Style and layout per move: ${avg(layout)} ms on average, ${most(layout)} ms at most. Longest the page was busy: ${Math.round(busy)} ms.`,
   };
+}
+
+/** Drag a number box's letter sideways as a hand would (#503), one pixel for each step of the number, and see the design halfway. */
+async function scrubNumber(letter: HTMLElement, a: Args): Promise<ToolResult> {
+  const box = letter.closest("label.f")?.querySelector("input");
+  if (!box) return fail("That letter has no number beside it.");
+  const from = Number(box.value);
+  const to = Number(a.to);
+  if (!Number.isFinite(to)) return fail("Say which number to drag to.");
+  const steps = Math.max(2, Math.round((typeof a.ms === "number" && a.ms > 0 ? a.ms : 600) / 16));
+  const r = letter.getBoundingClientRect();
+  const x0 = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  // a made-up pointer cannot be held by the page, so holding it is skipped for this drag
+  letter.setPointerCapture = () => {};
+  letter.releasePointerCapture = () => {};
+  const at = (x: number) => ({ clientX: x, clientY: y, button: 0, pointerId: 1, bubbles: true });
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const picked = () => {
+    const id = getState().selection[0];
+    const el = id ? seenDoc().elements[id] : undefined;
+    return el ? `x ${round(el.x)}, y ${round(el.y)}, ${round(el.width)} by ${round(el.height)}, scale ${el.scaleX ?? 100}% by ${el.scaleY ?? 100}%` : "nothing picked";
+  };
+  const before = picked();
+  let halfway = "";
+  letter.dispatchEvent(new PointerEvent("pointerdown", at(x0)));
+  for (let i = 1; i <= steps; i++) {
+    letter.dispatchEvent(new PointerEvent("pointermove", at(x0 + ((to - from) * i) / steps)));
+    await new Promise((done) => requestAnimationFrame(() => done(null)));
+    if (i === Math.round(steps / 2)) halfway = `${box.value} in the box; the picked thing: ${picked()}`;
+  }
+  letter.dispatchEvent(new PointerEvent("pointerup", at(x0 + (to - from))));
+  delete (letter as Partial<HTMLElement>).setPointerCapture;
+  delete (letter as Partial<HTMLElement>).releasePointerCapture;
+  await settle();
+  return { text: `Dragged the "${letter.textContent}" letter from ${from} to ${box.value}. Before: ${before}. Halfway: ${halfway}. After letting go: ${picked()}.` };
 }
 
 /** Turn a round angle dial (#478) as a hand would: press on its hand, go round the short way to `to`, let go. */

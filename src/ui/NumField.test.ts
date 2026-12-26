@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
-import { currentDoc, loadDoc, resetStore, setClock, workDoc } from "../state/store";
+import { currentDoc, dragCancel, loadDoc, resetStore, setClock, workDoc } from "../state/store";
 import { fieldValue, setField } from "./NumField";
 
 /** A scene with one square that fades out over its first two seconds, the clock at one second. */
@@ -33,5 +33,18 @@ describe("the numbers beside each kind of change in the timeline (#503)", () => 
     fading();
     setField(["a"], workDoc().elements.a, "x", 300);
     expect(currentDoc().elements.a.x).toBe(300);
+  });
+
+  it("show a move or a size at once while its number is dragged, and each step counts from where it began", () => {
+    fading();
+    setField(["a"], workDoc().elements.a, "x", 120, true);
+    expect(workDoc().elements.a.x).toBe(120);
+    // the panel hands back what it sees, already moved: the next step still lands where the number says
+    setField(["a"], workDoc().elements.a, "x", 140, true);
+    expect(workDoc().elements.a.x).toBe(140);
+    setField(["a"], workDoc().elements.a, "width", 80, true);
+    expect(workDoc().elements.a.width).toBe(80);
+    dragCancel();
+    expect(currentDoc().elements.a.x).toBe(100);
   });
 });

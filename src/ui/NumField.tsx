@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { dispatch, dragCancel, dragPreview, workDoc } from "../state/store";
+import { dispatch, dragBase, dragCancel, dragPreview, workDoc } from "../state/store";
 import type { El, Moving } from "../document/types";
 import { captionMates } from "../document/captions";
 
@@ -256,12 +256,18 @@ export function fieldValue(el: El, prop: FieldProp): number {
  * store keys it at the playhead. With drag, only shows it while the number is being dragged.
  */
 export function setField(ids: string[], el: El, prop: FieldProp, n: number, drag = false) {
+  // moves and sizes are worked out from the thing as it was before the drag, so each step of a drag shows at once
+  const base = dragBase().elements[el.id] ?? el;
   if (prop === "x" || prop === "y") {
-    if (!drag) dispatch("move_elements", { ids, dx: prop === "x" ? n - el.x : 0, dy: prop === "y" ? n - el.y : 0 });
+    const args = { ids, dx: prop === "x" ? n - base.x : 0, dy: prop === "y" ? n - base.y : 0 };
+    if (drag) dragPreview("move_elements", args);
+    else dispatch("move_elements", args);
     return;
   }
   if (prop === "width" || prop === "height") {
-    if (!drag) dispatch("resize_element", { id: el.id, x: el.x, y: el.y, width: prop === "width" ? n : el.width, height: prop === "height" ? n : el.height });
+    const args = { id: el.id, x: base.x, y: base.y, width: prop === "width" ? n : base.width, height: prop === "height" ? n : base.height };
+    if (drag) dragPreview("resize_element", args);
+    else dispatch("resize_element", args);
     return;
   }
   if (prop === "anchorX" || prop === "anchorY") {
