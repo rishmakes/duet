@@ -22,10 +22,15 @@ initTheme();
 // In development only: lets a developer look at the app's state from the console.
 if (import.meta.env.DEV) void import("./state/store").then((m) => ((window as unknown as { __duet: unknown }).__duet = m));
 
-// In the app people download, Duet is never a web page: the system's own right click menu, with
-// Reload and Inspect, does not show, and the reload keys do nothing. Reload would throw away unsaved work.
+// Duet is never a web page: the system's own right click menu, with Reload and Inspect, never shows (#513).
+// A place with something to offer opens Duet's own menu (popMenus.ts); everywhere else a right click does
+// nothing. In Duet dev only, Shift and right click still gives the system menu, to inspect the page.
+window.addEventListener("contextmenu", (e) => {
+  if (import.meta.env.DEV && e.shiftKey) return;
+  e.preventDefault();
+});
+// In the app people download, the reload keys do nothing: reload would throw away unsaved work.
 if (import.meta.env.PROD) {
-  window.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener(
     "keydown",
     (e) => {
