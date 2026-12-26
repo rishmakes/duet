@@ -1285,9 +1285,6 @@ body.eyedropping * {
 .tab.on svg {
   color: var(--accent);
 }
-.tabs .fold-btn {
-  align-self: center;
-}
 .skills {
   padding: 4px 10px 14px;
 }
@@ -12817,9 +12814,8 @@ button.ctx-item.store-make-option:hover {
   border-radius: 6px;
   background: var(--panel-2);
   color: var(--text);
-  font: inherit;
-  font-size: 15px;
-  line-height: 20px;
+  display: grid;
+  place-items: center;
   cursor: pointer;
   align-self: center;
 }

@@ -10,7 +10,10 @@ export function FoldButton({ side, folding, title, onClick }: { side: "l" | "r";
   const toLeft = (side === "l") === folding;
   return (
     <button type="button" className="fold-btn" title={title} aria-label={title} onClick={onClick}>
-      {toLeft ? "‹" : "›"}
+      {/* drawn, not typed: a typed arrow sits on the line of text and looked low in its box (#520) */}
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={toLeft ? "M6.5 2 3.5 5l3 3" : "M3.5 2l3 3-3 3"} />
+      </svg>
     </button>
   );
 }
