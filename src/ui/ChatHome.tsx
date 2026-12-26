@@ -1,16 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { Recent } from "../project/project";
 import { ask, message } from "./dialog";
 import type { Trashed } from "../project/project";
-import { checkListed, closeProject, closeTab, closeUntitled, copyProject, getTabs, getUntitled, liveKey, tabTitle, listedProjects, moveProjectTo, renameProject, inTauri, openProjectAt, removeRecent, TRASH_DAYS, trashDelete, trashList, trashProject, trashRestore } from "../project/project";
+import { checkListed, closeProject, closeTab, closeUntitled, getTabs, getUntitled, liveKey, tabTitle, listedProjects, renameProject, inTauri, openProjectAt, removeRecent, TRASH_DAYS, trashDelete, trashList, trashRestore } from "../project/project";
 import { currentDoc, getState, isParked, useStore } from "../state/store";
 import { closeTask, readyToLeave } from "../ai/agent";
 import { AGENTS, showThread, useChat } from "../ai/chat";
 import { agentColour } from "../ai/colours";
 import Icon from "./Icons";
-import { useOnScreen } from "./useOnScreen";
+import { openMenu } from "./PopMenu";
+import { projectMenu } from "./popMenus";
 import { getLayout, setLayout, useLayout } from "./layout";
 import { askToFindProject, takeFindProject } from "./findProject";
 import { useAiSign } from "../ai/activity";
@@ -408,91 +408,6 @@ export async function leaveProject(path: string): Promise<boolean> {
 }
 
 /** What can be done with a project, on a right click in a list of them: here and on Home. */
-export function ProjectMenu({ at, onDone, onRename }: { at: { x: number; y: number; r: Recent }; onDone: () => void; onRename?: (path: string) => void }) {
-  const warn = (title: string) => (why: string | null) => void (why && message(why, { title, kind: "warning" }));
-  useEffect(() => {
-    window.addEventListener("pointerdown", onDone);
-    window.addEventListener("blur", onDone);
-    return () => {
-      window.removeEventListener("pointerdown", onDone);
-      window.removeEventListener("blur", onDone);
-    };
-  }, [onDone]);
-  const place = useOnScreen<HTMLDivElement>(at.x, at.y);
-  return (
-    <div className="chathome-menu" ref={place.ref} style={place.style} onPointerDown={(e) => e.stopPropagation()}>
-      <div
-        onClick={() => {
-          void revealItemInDir(at.r.path);
-          onDone();
-        }}
-      >
-        <Icon name="folder" size={15} /> Show in Finder
-      </div>
-      {onRename && (
-        <div
-          onClick={() => {
-            onRename(at.r.path);
-            onDone();
-          }}
-        >
-          <Icon name="pen" size={15} /> Rename
-        </div>
-      )}
-      <div
-        onClick={() => {
-          const r = at.r;
-          onDone();
-          void moveProjectTo(r.path).then(warn("Move to"));
-        }}
-        title="Move the file to another folder. Its history and conversation go with it."
-      >
-        <Icon name="move-to" size={15} /> Move to…
-      </div>
-      <div
-        onClick={() => {
-          const r = at.r;
-          onDone();
-          void copyProject(r.path).then(warn("Save a copy"));
-        }}
-        title="Save a second file somewhere else. This one stays as it is."
-      >
-        <Icon name="copy" size={15} /> Save a copy…
-      </div>
-      {isProjectOpen(at.r.path) && (
-        <div
-          onClick={() => {
-            void leaveProject(at.r.path);
-            onDone();
-          }}
-          title="Your work is saved."
-        >
-          <Icon name="close" size={15} /> Close
-        </div>
-      )}
-      <div
-        onClick={() => {
-          removeRecent(at.r.path);
-          onDone();
-        }}
-        title="Takes it off this list. The file is not deleted."
-      >
-        <Icon name="unlist" size={15} /> Remove from list
-      </div>
-      <div
-        onClick={async () => {
-          const r = at.r;
-          onDone();
-          if (isProjectOpen(r.path) && !(await leaveProject(r.path))) return;
-          await trashProject(r.path).catch((e) => message(`“${r.name}” could not be moved to the Trash. ${String(e)}`, { title: "Move to Trash", kind: "warning" }));
-        }}
-        title={`Kept ${TRASH_DAYS} days in the Trash, then cleared out.`}
-      >
-        <Icon name="trash" size={15} /> Move to Trash
-      </div>
-    </div>
-  );
-}
 
 
 /** Close a new design with no file yet ("" is unsaved work on the plain start). Its work is lost, so ask first if there is any. */
@@ -599,7 +514,6 @@ export function ProjectsSidebar() {
     window.addEventListener("duet:find-project", find);
     return () => window.removeEventListener("duet:find-project", find);
   }, []);
-  const [menu, setMenu] = useState<{ x: number; y: number; r: Recent } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const wordsOf = useWords(recents.map((r) => r.path), typed.trim() !== "");
   // open projects stay together at the top in the order of the Studio tabs, so opening or closing one never shuffles the rest
@@ -634,7 +548,7 @@ export function ProjectsSidebar() {
           else leaveForWork();
         }}
         onClose={() => void leave(r.path)}
-        onMenu={(x, y) => setMenu({ x, y, r })}
+        onMenu={(x, y) => openMenu(x, y, projectMenu(r, (path) => (setTyped(""), setRenaming(path))))}
         renaming={renaming === r.path}
         onRenamed={() => setRenaming(null)}
       />
@@ -764,7 +678,6 @@ export function ProjectsSidebar() {
           </div>
         </aside>
       )}
-      {menu && <ProjectMenu at={menu} onDone={() => setMenu(null)} onRename={(path) => (setTyped(""), setRenaming(path))} />}
     </>
   );
 }

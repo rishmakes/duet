@@ -15,7 +15,8 @@ import type { CreateTile, HomeTab, UsedSize } from "./homeLogic";
 import { resetPageFocus } from "./pageFocus";
 import { useAiSign } from "../ai/activity";
 import DuetMark from "./DuetMark";
-import { isProjectOpen, ProjectMenu, TrashView, usePreview } from "./ChatHome";
+import { isProjectOpen, TrashView, usePreview } from "./ChatHome";
+import { dropFrom, projectMenu, rightClick } from "./popMenus";
 
 interface HomeProps {
   onClose: () => void;
@@ -81,7 +82,6 @@ export default function Home({ onClose, fromProject }: HomeProps) {
   }, [onClose, fromProject]);
 
   const [trash, setTrash] = useState(false);
-  const [menu, setMenu] = useState<{ x: number; y: number; r: Recent } | null>(null);
 
   // Keep recents reactive, and which of them are open
   useEffect(() => {
@@ -465,8 +465,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
                   data-name="recent-project-card"
                   onClick={() => void handleOpenRecent(r.path)}
                   onContextMenu={(e) => {
-                    e.preventDefault();
-                    setMenu({ x: e.clientX, y: e.clientY, r });
+                    rightClick(e, projectMenu(r));
                   }}
                 >
                   <AiEdge path={r.path} />
@@ -478,8 +477,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
                       title="More: show in Finder, close, move to Trash"
                       onClick={(e) => {
                         e.stopPropagation();
-                        const b = e.currentTarget.getBoundingClientRect();
-                        setMenu({ x: b.left, y: b.bottom + 4, r });
+                        dropFrom(e.currentTarget, projectMenu(r));
                       }}
                       onPointerDown={(e) => e.stopPropagation()}
                     >
@@ -499,7 +497,6 @@ export default function Home({ onClose, fromProject }: HomeProps) {
           )}
         </section>
       </main>
-      {menu && <ProjectMenu at={menu} onDone={() => setMenu(null)} />}
     </div>
   );
 }

@@ -63,20 +63,23 @@ export function tidy(entries: MenuEntry[]): MenuEntry[] {
   return out;
 }
 
-type Open = { x: number; y: number; entries: MenuEntry[]; inside?: string };
+type Open = { x: number; y: number; entries: MenuEntry[]; from?: Element };
 let open: Open | null = null;
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((l) => l());
 
 /**
- * Open a menu at a point on the window. With nothing to show it opens nothing. `inside` is a selector for the
- * button that opened it, so pressing that button again is left to the button (a dropdown toggles itself).
+ * Open a menu at a point on the window. With nothing to show it opens nothing. `from` is the button that opened
+ * it, if one did: pressing that button again is left to the button, so a dropdown closes itself.
  */
-export function openMenu(x: number, y: number, entries: MenuEntry[], inside?: string) {
+export function openMenu(x: number, y: number, entries: MenuEntry[], from?: Element) {
   const kept = tidy(entries);
-  open = kept.some(isItem) || kept.some((e) => typeof e === "object" && "colors" in e) ? { x, y, entries: kept, inside } : null;
+  open = kept.some(isItem) || kept.some((e) => typeof e === "object" && "colors" in e) ? { x, y, entries: kept, from } : null;
   changed();
 }
+
+/** The menu open now, outside React. */
+export const getOpenMenu = () => open;
 
 export function closeMenu() {
   if (!open) return;
@@ -94,6 +97,24 @@ export function useOpenMenu(): Open | null {
     () => open,
   );
 }
+
+/**
+ * Keys go to an open menu before anything else: this listener is added when the app loads, ahead of every page's
+ * own (Home's Escape goes back to the project, for one), and an open menu keeps the key to itself.
+ */
+let menuKeys: ((e: KeyboardEvent) => boolean) | null = null;
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!open) return;
+      if (e.key === "Escape") closeMenu();
+      else if (!menuKeys?.(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
 
 /** Draws the menu that is open, once, for the whole app. */
 export function MenuHost() {
@@ -119,34 +140,27 @@ export function MenuHost() {
     const items = m.entries.filter(isItem);
     const down = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      if (t?.closest?.(".ctx") || (m.inside && t?.closest?.(m.inside))) return;
+      if (t?.closest?.(".ctx") || (t && m.from?.contains(t))) return;
       closeMenu();
     };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        closeMenu();
-      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        e.stopPropagation();
+    menuKeys = (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         const step = e.key === "ArrowDown" ? 1 : -1;
         setActive((a) => (a < 0 ? (step > 0 ? 0 : items.length - 1) : (a + step + items.length) % items.length));
-      } else if (e.key === "Enter") {
-        const it = items[activeNow.current];
-        if (!it) return;
-        e.preventDefault();
-        e.stopPropagation();
-        closeMenu();
-        it.run();
+        return true;
       }
+      const it = e.key === "Enter" ? items[activeNow.current] : undefined;
+      if (!it) return false;
+      closeMenu();
+      it.run();
+      return true;
     };
     document.addEventListener("pointerdown", down, true);
-    document.addEventListener("keydown", key, true);
     window.addEventListener("blur", closeMenu);
     window.addEventListener("resize", closeMenu);
     return () => {
       document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("keydown", key, true);
+      menuKeys = null;
       window.removeEventListener("blur", closeMenu);
       window.removeEventListener("resize", closeMenu);
     };

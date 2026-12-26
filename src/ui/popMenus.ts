@@ -14,8 +14,14 @@ import { maskChoice, maskSelection, newPaintLayer, paintLayerSpot, traceSelectio
 import { getLayout, setLayout } from "./layout";
 import { canBeComponent } from "../document/components";
 import { boardsOf, onOpenBoard, openBoard } from "../document/boards";
-import { openMenu } from "./PopMenu";
+import { closeMenu, getOpenMenu, openMenu } from "./PopMenu";
 import type { MenuEntry } from "./PopMenu";
+import type { IconName } from "./Icons";
+import { MAC } from "./shortcuts";
+import type { Recent } from "../project/project";
+import { copyProject, moveProjectTo, removeRecent, TRASH_DAYS, trashProject } from "../project/project";
+import { message } from "./dialog";
+import { isProjectOpen, leaveProject } from "./ChatHome";
 
 /**
  * What every right-click in Duet shows, place by place (#513). A place calls rightClick with its menu from here;
@@ -256,4 +262,73 @@ export function trackMenu(sceneId: string, index: number, clips: number, rename:
       },
     },
   ];
+}
+
+/* ---------- Layers ---------- */
+
+/** A board in the boards list. `remove` asks first when things are on it. */
+export function boardMenu(id: string, index: number, count: number, rename: () => void, remove: () => void): MenuEntry[] {
+  const out: MenuEntry[] = [{ label: "Rename", run: rename }];
+  if (index > 0) out.push({ label: "Move up", run: () => dispatch("move_board", { id, toIndex: index - 1 }) });
+  if (index < count - 1) out.push({ label: "Move down", run: () => dispatch("move_board", { id, toIndex: index + 1 }) });
+  out.push("line", { label: "Delete board", danger: true, run: remove });
+  return out;
+}
+
+/* ---------- Media ---------- */
+
+/** A thing in Media: a scene, a clip, a sound, a picture or a folder. What it can do is worked out by Media and passed in. */
+export function mediaMenu(
+  m: { id: string; kind: string; src?: string; folderId?: string | null; scene: boolean; kept: boolean },
+  act: { open: () => void; rename: () => void; toTimeline: () => void; addInto: () => void; remove: () => void },
+): MenuEntry[] {
+  const out: MenuEntry[] = [];
+  if (m.scene) out.push({ label: "Open on the timeline", run: act.open });
+  out.push({ label: "Rename", hint: MAC ? "Enter" : "F2", run: act.rename });
+  if (!m.scene && (m.src || m.kind === "folder")) out.push({ label: "Add to the timeline", run: act.toTimeline });
+  if (m.kind === "folder") out.push({ label: "Add clips into this folder", run: act.addInto });
+  const src = m.src;
+  if (src) out.push({ label: "Show in Finder", run: () => void revealItemInDir(src).catch((e) => logError("show in finder", e)) });
+  if (m.folderId && m.kept) out.push({ label: "Move to the top", run: () => dispatch("move_media", { ids: [m.id], folderId: null }) });
+  if (m.kept) out.push("line", { label: m.kind === "folder" ? "Remove folder from Media" : "Remove from Media", danger: true, run: act.remove });
+  return out;
+}
+
+/** Media's "show" button: a list of what it can show, the one in use marked. */
+export function choiceMenu<K extends string>(choices: [K, string, IconName][], now: K, pick: (k: K) => void): MenuEntry[] {
+  return choices.map(([k, label, icon]) => ({ label, icon, on: k === now, run: () => pick(k) }));
+}
+
+/** A menu dropped from a button, under it; pressing the button again closes it. */
+export function dropFrom(button: Element, entries: MenuEntry[]) {
+  if (getOpenMenu()?.from === button) return closeMenu();
+  const r = button.getBoundingClientRect();
+  openMenu(r.left, r.bottom + 4, entries, button);
+}
+
+/* ---------- Home and Kitchen ---------- */
+
+/** A project on Home or in Kitchen's list. */
+export function projectMenu(r: Recent, onRename?: (path: string) => void): MenuEntry[] {
+  const warn = (title: string) => (why: string | null) => void (why && message(why, { title, kind: "warning" }));
+  const out: MenuEntry[] = [{ label: "Show in Finder", icon: "folder", run: () => void revealItemInDir(r.path) }];
+  if (onRename) out.push({ label: "Rename", icon: "pen", run: () => onRename(r.path) });
+  out.push(
+    { label: "Move to…", icon: "move-to", title: "Move the file to another folder. Its history and conversation go with it.", run: () => void moveProjectTo(r.path).then(warn("Move to")) },
+    { label: "Save a copy…", icon: "copy", title: "Save a second file somewhere else. This one stays as it is.", run: () => void copyProject(r.path).then(warn("Save a copy")) },
+  );
+  if (isProjectOpen(r.path)) out.push({ label: "Close", icon: "close", title: "Your work is saved.", run: () => void leaveProject(r.path) });
+  out.push(
+    { label: "Remove from list", icon: "unlist", title: "Takes it off this list. The file is not deleted.", run: () => removeRecent(r.path) },
+    {
+      label: "Move to Trash",
+      icon: "trash",
+      title: `Kept ${TRASH_DAYS} days in the Trash, then cleared out.`,
+      run: async () => {
+        if (isProjectOpen(r.path) && !(await leaveProject(r.path))) return;
+        await trashProject(r.path).catch((e) => message(`“${r.name}” could not be moved to the Trash. ${String(e)}`, { title: "Move to Trash", kind: "warning" }));
+      },
+    },
+  );
+  return out;
 }

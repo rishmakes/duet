@@ -19,7 +19,8 @@ import { setMinimized } from "./ai/chat";
 import { clampW, fitStudio, getLayout, isColorOpen, openingView, setLayout, STRIP_W, useLayout, useWindowWidth, viewOf } from "./ui/layout";
 import { toggleTheme, useTheme } from "./ui/theme";
 import Icon from "./ui/Icons";
-import { ProjectsSidebar, ProjectMenu } from "./ui/ChatHome";
+import { ProjectsSidebar } from "./ui/ChatHome";
+import { dropFrom, projectMenu } from "./ui/popMenus";
 import { renameProject } from "./project/project";
 import { message } from "./ui/dialog";
 import StorePage from "./ui/StorePage";
@@ -65,7 +66,6 @@ const STATUS: Record<string, string> = {
 /** The open project's name and the folder it is in. A click offers what can be done with the file; Rename edits the name right here. */
 function FileName() {
   const project = useStore((s) => s.project);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(project.name);
   useEffect(() => setName(project.name), [project.name, renaming]);
@@ -101,15 +101,11 @@ function FileName() {
         data-name="top-file"
         title={file ?? "Not saved yet"}
         disabled={!file}
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setMenu({ x: r.left, y: r.bottom + 4 });
-        }}
+        onClick={(e) => file && dropFrom(e.currentTarget, projectMenu({ path: file, name: project.name, opened: 0 }, () => setRenaming(true)))}
       >
         <span className="top-file-name">{project.name}</span>
         {folder && <span className="top-file-folder">in {folder}</span>}
       </button>
-      {menu && file && <ProjectMenu at={{ ...menu, r: { path: file, name: project.name, opened: 0 } }} onDone={() => setMenu(null)} onRename={() => setRenaming(true)} />}
     </>
   );
 }

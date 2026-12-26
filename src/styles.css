@@ -7337,25 +7337,6 @@ input.chathome-name.rename {
   justify-content: space-between;
   margin-bottom: 8px;
 }
-.chathome-menu {
-  position: fixed;
-  z-index: 60;
-  min-width: 170px;
-  padding: 4px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  box-shadow: 0 12px 32px var(--shadow-strong);
-}
-.chathome-menu div {
-  padding: 7px 10px;
-  border-radius: var(--r-sm);
-  font-size: 13px;
-  cursor: default;
-}
-.chathome-menu div:hover {
-  background: var(--panel-2);
-}
 /* beside Chat's project list the messages take all the height, so the box to write in sits at the bottom */
 .chat.docked > .cbody {
   flex: 1 1 0;
@@ -7479,15 +7460,6 @@ input.chathome-name.rename {
 }
 .chathome-row.missing .chathome-name {
   text-decoration: line-through;
-}
-.chathome-menu div {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.chathome-menu svg {
-  color: var(--muted);
-  flex: none;
 }
 .trash-head {
   padding: 0 2px;

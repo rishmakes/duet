@@ -7,7 +7,6 @@ import { setLayout, useLayout } from "./layout";
 import { FoldButton } from "./PanelStrip";
 import Icon, { type IconName } from "./Icons";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { ancestors, descendants, topLevelOnly } from "../document/geometry";
 import type { Doc, El } from "../document/types";
 import { currentDoc, dispatch, getState, select, useStore } from "../state/store";
@@ -15,8 +14,7 @@ import { boardsOf, openBoard } from "../document/boards";
 import { newId } from "../commands";
 import { LAYER_DRAG, layerPictures, setDraggedFootage } from "../video/media";
 import { ask } from "./dialog";
-import { useDismiss } from "./useDismiss";
-import { rightClick, selectionMenu } from "./popMenus";
+import { boardMenu, rightClick, selectionMenu } from "./popMenus";
 import SidePanel from "./SidePanel";
 
 type LeftTab = "clips" | "captions" | "words" | "layers" | "assets";
@@ -41,11 +39,9 @@ function Boards({ doc, dragging, onDropped }: { doc: Doc; dragging: React.Mutabl
   const open = openBoard(doc);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   // a board being dragged to a new place in the list, and where it would land
   const moving = useRef<string | null>(null);
   const [gap, setGap] = useState<{ id: string; after: boolean } | null>(null);
-  useDismiss(!!menu, () => setMenu(null), ".ctx");
 
   const rename = (id: string, value: string) => {
     setRenaming(null);
@@ -87,7 +83,7 @@ function Boards({ doc, dragging, onDropped }: { doc: Doc; dragging: React.Mutabl
           onDoubleClick={() => doc.boards?.length && setRenaming(b.id)}
           onContextMenu={(e) => {
             e.preventDefault();
-            if (doc.boards?.length) setMenu({ id: b.id, x: e.clientX, y: e.clientY });
+            if (doc.boards?.length) rightClick(e, boardMenu(b.id, boards.indexOf(b), boards.length, () => setRenaming(b.id), () => void remove(b.id)));
           }}
           onDragOver={(e) => {
             if (moving.current) {
@@ -139,30 +135,6 @@ function Boards({ doc, dragging, onDropped }: { doc: Doc; dragging: React.Mutabl
           <span className="board-count">{b.rootIds.length || ""}</span>
         </div>
       ))}
-      {/* on the page itself, so the panel's edges never cut the menu off */}
-      {menu &&
-        createPortal(
-        <div className="ctx" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 200) }}>
-          <div className="ctx-item" onClick={() => (setMenu(null), setRenaming(menu.id))}>
-            <span>Rename</span>
-          </div>
-          {boards.findIndex((b) => b.id === menu.id) > 0 && (
-            <div className="ctx-item" onClick={() => (setMenu(null), dispatch("move_board", { id: menu.id, toIndex: boards.findIndex((b) => b.id === menu.id) - 1 }))}>
-              <span>Move up</span>
-            </div>
-          )}
-          {boards.findIndex((b) => b.id === menu.id) < boards.length - 1 && (
-            <div className="ctx-item" onClick={() => (setMenu(null), dispatch("move_board", { id: menu.id, toIndex: boards.findIndex((b) => b.id === menu.id) + 1 }))}>
-              <span>Move down</span>
-            </div>
-          )}
-          <div className="ctx-line" />
-          <div className="ctx-item danger" onClick={() => (setMenu(null), void remove(menu.id))}>
-            <span>Delete board</span>
-          </div>
-        </div>,
-          document.body,
-        )}
     </div>
   );
 }

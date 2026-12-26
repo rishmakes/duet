@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Icon from "./Icons";
 import type { IconName } from "./Icons";
 import { lengthText } from "../canvas/render";
@@ -13,8 +11,9 @@ import { drawLoudness, peaksOf, stripOf } from "../video/faces";
 import { openScene as openOnTimeline } from "../video/play";
 import { CLIP_DRAG, droppedFilesPaths, lengthOf, mediaFrom, mediaKind, pickFolderIntoClips, pickIntoClips, placeFromClips, PICTURE_SECONDS, setDraggedFootage } from "../video/media";
 import type { ToPlace } from "../video/media";
-import { useDismiss } from "./useDismiss";
 import { MAC } from "./shortcuts";
+import { choiceMenu, dropFrom, mediaMenu, rightClick } from "./popMenus";
+import { useOpenMenu } from "./PopMenu";
 import { noPicks, pick, type PickAct } from "./mediaPick";
 
 /** One thing in Media: a scene of this video, a clip, a sound, a picture, or a folder. */
@@ -229,8 +228,6 @@ export default function ClipsPanel() {
     onDoubleClick: (e: React.MouseEvent) => e.stopPropagation(),
   });
   const [over, setOver] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  const [showMenu, setShowMenu] = useState<{ x: number; y: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   /** Footage the video plays, asked about before it goes: how many clips would leave the timeline with it. */
   const [ask, setAsk] = useState<{ ids: string[]; clips: number } | null>(null);
@@ -256,8 +253,6 @@ export default function ClipsPanel() {
     return n ? <span className="media-used" data-name="media-used" title={n === 1 ? "In your video once" : `In your video ${n} times`} /> : null;
   };
   const [, redraw] = useState(0);
-  useDismiss(!!menu, () => setMenu(null), ".ctx");
-  useDismiss(!!showMenu, () => setShowMenu(null), ".ctx");
 
   const setView = (v: View) => {
     setViewState(v);
@@ -390,9 +385,14 @@ export default function ClipsPanel() {
         if (folder && view === "grid") return (setAt(m.id), setFind(""));
       },
       onContextMenu: (e: React.MouseEvent) => {
-        e.preventDefault();
         act({ type: "menu", id: m.id });
-        setMenu({ id: m.id, x: e.clientX, y: e.clientY });
+        rightClick(
+          e,
+          mediaMenu(
+            { id: m.id, kind: m.kind, src: "src" in m ? m.src : undefined, folderId: m.folderId, scene: isScene(m), kept: isKept(m) },
+            { open: () => openSceneOf(m), rename: () => setRenaming(m.id), toTimeline: () => void toTimeline(m), addInto: () => void pickIntoClips(m.id), remove: () => remove([m.id]) },
+          ),
+        );
       },
       title: isScene(m) ? `${m.name}. Click to open it on the timeline.` : folder ? (view === "grid" ? `${m.name}. Double-click to go inside.` : undefined) : `${m.name}. Drag onto the timeline to use it.`,
     };
@@ -506,7 +506,8 @@ export default function ClipsPanel() {
   const panel = useRef<HTMLDivElement | null>(null);
   const active = useRef(false);
   const menuOpen = useRef(false);
-  menuOpen.current = !!menu || !!showMenu;
+  const openPop = useOpenMenu();
+  menuOpen.current = !!openPop;
   // the one thing picked, if it can take a new name, for the rename key
   const toRename = useRef<string | null>(null);
   const one = picks.ids.length === 1 ? byId.get(picks.ids[0]) : undefined;
@@ -538,7 +539,6 @@ export default function ClipsPanel() {
     return () => (window.removeEventListener("pointerdown", down, true), window.removeEventListener("keydown", key, true));
   }, []);
 
-  const menuOn = menu ? byId.get(menu.id) : undefined;
   const removable = picks.ids.filter((id) => byId.get(id) && isKept(byId.get(id)!));
   const current = SHOWS.find(([k]) => k === show)!;
 
@@ -574,10 +574,7 @@ export default function ClipsPanel() {
               className={`clips-btn media-show ${show !== "all" ? "on" : ""}`}
               data-name="media-show"
               title={`Showing: ${current[1]}. Click to choose what to show.`}
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setShowMenu({ x: r.left, y: r.bottom + 4 });
-              }}
+              onClick={(e) => dropFrom(e.currentTarget, choiceMenu(SHOWS, show, setShow))}
             >
               {show === "all" ? "All" : current[1]}
               <Icon name="arrow" size={9} className="media-show-caret" />
@@ -721,64 +718,6 @@ export default function ClipsPanel() {
           {note}
         </div>
       )}
-      {showMenu &&
-        createPortal(
-          <div className="ctx" style={{ left: Math.min(showMenu.x, window.innerWidth - 200), top: showMenu.y }}>
-            {SHOWS.map(([k, label, icon]) => (
-              <div key={k} className={`ctx-item ${show === k ? "on" : ""}`} onClick={() => (setShowMenu(null), setShow(k))}>
-                <Icon name={icon} size={13} />
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>,
-          document.body,
-        )}
-      {menu &&
-        menuOn &&
-        createPortal(
-          <div className="ctx" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 200) }}>
-            {isScene(menuOn) && (
-              <div className="ctx-item" onClick={() => (setMenu(null), openSceneOf(menuOn))}>
-                <span>Open on the timeline</span>
-              </div>
-            )}
-            {(
-              <div className="ctx-item" onClick={() => (setMenu(null), setRenaming(menuOn.id))}>
-                <span>Rename</span>
-                <kbd>{MAC ? "Enter" : "F2"}</kbd>
-              </div>
-            )}
-            {!isScene(menuOn) && (menuOn.src || menuOn.kind === "folder") && (
-              <div className="ctx-item" onClick={() => (setMenu(null), void toTimeline(menuOn))}>
-                <span>Add to the timeline</span>
-              </div>
-            )}
-            {menuOn.kind === "folder" && (
-              <div className="ctx-item" onClick={() => (setMenu(null), void pickIntoClips(menuOn.id))}>
-                <span>Add clips into this folder</span>
-              </div>
-            )}
-            {menuOn.src && (
-              <div className="ctx-item" onClick={() => (setMenu(null), void revealItemInDir(menuOn.src!))}>
-                <span>Show in Finder</span>
-              </div>
-            )}
-            {menuOn.folderId && isKept(menuOn) && (
-              <div className="ctx-item" onClick={() => (setMenu(null), dispatch("move_media", { ids: [menuOn.id], folderId: null }))}>
-                <span>Move to the top</span>
-              </div>
-            )}
-            {isKept(menuOn) && (
-              <>
-                <div className="ctx-line" />
-                <div className="ctx-item danger" onClick={() => (setMenu(null), remove([menuOn.id]))}>
-                  <span>{menuOn.kind === "folder" ? "Remove folder from Media" : "Remove from Media"}</span>
-                </div>
-              </>
-            )}
-          </div>,
-          document.body,
-        )}
     </div>
   );
 }
