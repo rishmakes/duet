@@ -1,4 +1,5 @@
 import type { Doc, El } from "./types";
+import { MOVING } from "./types";
 
 /**
  * Components. Anything marked as a component is the main one: a frame, a group, or a single thing
@@ -159,6 +160,18 @@ export function syncInstances(doc: Doc): Doc {
         inst.childIds.push(e.id);
         continue;
       }
+      // a copy of a scene is a nested scene (#52): its inside is rebuilt already moved to the time of the scene it is
+      // placed in, from where it starts and as far in as its start was trimmed, so the picture, the sound and Export
+      // read it like anything else there
+      const shift = main.type === "frame" && !main.parentId && main.duration > 0 ? (inst.start || 0) - (inst.clipFrom || 0) : null;
+      const retime = (e: El) => {
+        if (shift === null) return;
+        const r = (n: number) => Math.round((n + shift) * 1000) / 1000;
+        e.end = r(e.end > e.start ? Math.min(e.end, main.duration) : main.duration);
+        e.start = r(Math.min(e.start, main.duration));
+        for (const p of MOVING) if (e.keys[p]) e.keys[p] = e.keys[p]!.map((k) => ({ ...k, t: r(k.t) }));
+        if (e.shapeKeys?.length) e.shapeKeys = e.shapeKeys.map((k) => ({ ...k, t: r(k.t) }));
+      };
       const build = (srcId: string, parentId: string) => {
         const s = next.elements[srcId];
         if (!s) return;
@@ -168,6 +181,7 @@ export function syncInstances(doc: Doc): Doc {
         e.component = false;
         e.childIds = [];
         Object.assign(e, copy(inst.overrides[srcId] ?? {}));
+        retime(e);
         next.elements[e.id] = e;
         next.elements[parentId].childIds.push(e.id);
         for (const c of s.childIds) build(c, e.id);

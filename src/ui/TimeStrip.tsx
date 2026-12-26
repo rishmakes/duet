@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { runCommand } from "../commands";
-import { KEY_GROUPS, fileTimeAt, frameTimeAt, sceneOf, spanOf, stepFrames } from "../document/time";
+import { KEY_GROUPS, fileTimeAt, frameTimeAt, nestedScene, sceneOf, spanOf, stepFrames } from "../document/time";
 import { trimPoints } from "../document/words";
-import { MOVING, playsFile } from "../document/types";
+import { MOVING, playsFile, slipsInside } from "../document/types";
 import type { Doc, El, Marker, Moving, Track } from "../document/types";
 import { currentDoc, workDoc, dispatch, dragBase, dragCancel, dragCommit, dragPreview, dragPreviewDoc, getState, select, setFollowsFootage, useStore } from "../state/store";
 import { clipLength } from "../video/clips";
@@ -10,7 +10,7 @@ import { cutNow } from "../video/edit";
 import { peaksOf } from "../video/faces";
 import { SILENCE_DEFAULT, findSilences } from "../video/silence";
 import type { SilenceChoice } from "../video/silence";
-import { openScene, pause, seek, shuttle, togglePlay } from "../video/play";
+import { backOut, openNested, openScene, outsideOf, pause, seek, shuttle, togglePlay } from "../video/play";
 import { copyKeys, keyClipToText, nextKeyTime, pasteKeys, textToKeyClip } from "./keyClip";
 import Icon from "./Icons";
 import { NumField, ScaleChain, fieldValue, setField } from "./NumField";
@@ -31,7 +31,7 @@ import type { TimeTool } from "./layout";
 import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
-import { clipMenu, gapMenu, markerMenu, rightClick, trackMenu, workAreaMenu } from "./popMenus";
+import { clipMenu, gapMenu, markerMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
 import { freezeDragRows, letGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC } from "./shortcuts";
@@ -428,7 +428,7 @@ export default function TimeStrip() {
         if (e.altKey) {
           if (t <= span.start + 0.01 || t >= span.end - 0.01) continue;
           next = left
-            ? runCommand(next, "set_timing", { ids: [id], start: t, keepKeys: true, ...(playsFile(el) ? { clipFrom: fileTimeAt(el, span.start, t) } : {}) })
+            ? runCommand(next, "set_timing", { ids: [id], start: t, keepKeys: true, ...(slipsInside(el) ? { clipFrom: fileTimeAt(el, span.start, t) } : {}) })
             : runCommand(next, "set_timing", { ids: [id], end: t });
         } else {
           const start = Math.max(0, Math.min(scene.duration - 0.1, left ? t : t - len));
@@ -1182,7 +1182,7 @@ export default function TimeStrip() {
         start = Math.max(0, least, floor, Math.min(span.end - SHORTEST, start));
         if (snapTime !== null && Math.abs((start - snapTime) * pps) > 0.5) snapTime = null;
         setSnap(snapTime);
-        dragPreview("set_timing", { ids: [el.id], start, end: span.end, ...(playsFile(el) ? { clipFrom: fileTimeAt(el, span.start, start) } : {}) });
+        dragPreview("set_timing", { ids: [el.id], start, end: span.end, ...(slipsInside(el) ? { clipFrom: fileTimeAt(el, span.start, start) } : {}) });
       } else {
         rippled = false;
         const most = file ? frameTimeAt(el, span.start, file) : length;
@@ -1544,7 +1544,7 @@ export default function TimeStrip() {
     return (
       <div
         key={el.id}
-        className={`time-span ${el.type} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""}`}
+        className={`time-span ${el.type} ${nestedScene(doc, el) ? "nest" : ""} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""}`}
         data-clip-id={el.id}
         data-name={`span-${el.name}`}
         style={{
@@ -1566,8 +1566,10 @@ export default function TimeStrip() {
             : undefined
         }
         onPointerDown={(e) => drag(e, el, "all")}
+        onDoubleClick={nestedScene(doc, el) ? () => openNested(el) : undefined}
         onContextMenu={(e) => {
-          select([el.id]);
+          // a right click on one of several picked clips keeps them all picked, so its menu acts on them all
+          select(pickedOnRightClick(selection, el.id));
           rightClick(e, clipMenu(el, { unpick: () => setPicked([]), transcribe: () => setAskWords("open") }));
         }}
       >
@@ -1575,6 +1577,7 @@ export default function TimeStrip() {
         {look === "cut" && playsFile(el) && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}
         {look === "cut" && (
           <span className="time-span-name">
+            {nestedScene(doc, el) && <em className="time-nest-mark" title="A scene of its own. Double-click to open it">Scene</em>}
             {el.name}
             {playsFile(el) && el.speed && el.speed !== 1 ? ` · ${Math.round(el.speed * 100)}%` : ""}
             {playsFile(el) && doc.words?.[el.src] && <em className="time-words-mark" title="Its words are known: an AI can cut it by words">Words</em>}
@@ -1703,6 +1706,12 @@ export default function TimeStrip() {
           <Icon name={clock.playing ? "pause" : "play"} size={15} />
         </button>
         {/* the scene this timeline shows, so it is always clear where dropped clips land */}
+        {outsideOf(frame.id) && (
+          <button className="time-back" data-name="nest-back" title="Back to the scene this one is nested in" onClick={backOut}>
+            {doc.elements[outsideOf(frame.id)!]?.name ?? "Back"}
+            <span className="time-back-sep">›</span>
+          </button>
+        )}
         <SceneName scene={frame} />
         <span className="time-now" data-name="time-now">
           {clockText(clock.t)} / {clockText(length)}

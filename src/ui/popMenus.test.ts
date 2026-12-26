@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardMenu, choiceMenu, gapMenu, markerMenu, mediaMenu, styleMenu, trackMenu, workAreaMenu } from "./popMenus";
+import { boardMenu, choiceMenu, gapMenu, markerMenu, mediaMenu, pickedOnRightClick, styleMenu, trackMenu, workAreaMenu } from "./popMenus";
 import type { MenuEntry } from "./PopMenu";
 
 /** A menu as words: labels, "-" for a line, "colours" for a row of colours. */
@@ -33,5 +33,15 @@ describe("every place's menu (#513)", () => {
   });
   it("a caption style", () => {
     expect(words(styleMenu("x", none))).toEqual(["Rename", "Duplicate", "Delete"]);
+  });
+});
+
+// a right click on one of two picked clips picked only that one, so Delete or Nest from its menu left the other (#52)
+describe("a right click on a clip", () => {
+  it("keeps everything picked when it lands on one of them", () => {
+    expect(pickedOnRightClick(["a", "b"], "b")).toEqual(["a", "b"]);
+  });
+  it("picks only what it lands on when that was not picked", () => {
+    expect(pickedOnRightClick(["a", "b"], "c")).toEqual(["c"]);
   });
 });

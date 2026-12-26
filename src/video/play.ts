@@ -1,7 +1,8 @@
-import { currentDoc, getState, setClock, subscribe } from "../state/store";
+import { currentDoc, getState, select, setClock, subscribe } from "../state/store";
 import { clipReport, clipsIn, clockFromClip, onClipPicture, syncClips } from "./clips";
 import { clockNow, onSoundReady, syncSound } from "./audioClock";
 import { logError } from "../errorLog";
+import type { El } from "../document/types";
 
 /** Playing a frame that has a length: the clock runs, the canvas follows, and clips keep in step. */
 
@@ -148,6 +149,30 @@ export function openScene(id: string | null) {
   const s = getState();
   if (s.clock.scene === id) return;
   setClock({ scene: id, t: 0, playing: false });
+}
+
+/** The scene a nested scene was opened from, and the moment there, for the way back out (#52). */
+let outside: { scene: string; t: number } | null = null;
+/** Go into a nested scene from its row, at the moment of it under the playhead. */
+export function openNested(row: El) {
+  const s = getState();
+  const from = s.clock.scene;
+  if (!from || !row.componentId) return;
+  outside = { scene: from, t: s.clock.t };
+  const at = row.clipFrom + Math.max(0, s.clock.t - row.start);
+  // the timeline shows the scene of what is picked, so the nested scene is picked, as Media opens a scene
+  select([row.componentId]);
+  setClock({ scene: row.componentId, t: Math.max(0, at), playing: false });
+}
+/** The scene to go back out to from the scene open now, if it was opened from a nested row. */
+export const outsideOf = (scene: string | null) => (outside && scene && outside.scene !== scene ? outside.scene : null);
+/** Back out to the scene the nested one was opened from, at the moment it was left. */
+export function backOut() {
+  if (!outside) return;
+  const { scene, t } = outside;
+  outside = null;
+  select([scene]);
+  setClock({ scene, t, playing: false });
 }
 
 let wired = false;

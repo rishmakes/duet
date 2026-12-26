@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { fileTimeAt, spanOf } from "../document/time";
+import { fileTimeAt, heardSpanOf, spanOf } from "../document/time";
 import { gainAt } from "../document/sound";
 import type { Doc, El } from "../document/types";
 import { logError } from "../errorLog";
@@ -186,9 +186,12 @@ export function planSounds(doc: Doc, scene: El, t: number, ids: string[], ready:
   for (const id of ids) {
     const el = doc.elements[id];
     if (!el || !ready(el)) continue;
-    const { start, end } = spanOf(el, scene);
-    if (end <= t) continue;
-    const from = Math.max(start, t);
+    // a sound in a nested scene or a group is heard only while that shows
+    const { start } = spanOf(el, scene);
+    const heard = heardSpanOf(doc, el, scene);
+    const end = heard.end;
+    if (end <= t || end <= heard.start) continue;
+    const from = Math.max(heard.start, t);
     // in a sound made at the clip's speed, a moment of the file sits at that moment over the speed
     const offset = fileTimeAt(el, start, from) / (el.speed || 1);
     const key = soundKey(el);

@@ -13,6 +13,8 @@ import { currentDoc, dispatch, getState, select } from "../state/store";
 import { maskChoice, maskSelection, newPaintLayer, paintLayerSpot, traceSelection } from "./actions";
 import { getLayout, setLayout } from "./layout";
 import { canBeComponent } from "../document/components";
+import { canNest, nestedScene } from "../document/time";
+import { openNested } from "../video/play";
 import { boardsOf, onOpenBoard, openBoard } from "../document/boards";
 import { closeMenu, getOpenMenu, openMenu } from "./PopMenu";
 import type { MenuEntry } from "./PopMenu";
@@ -40,6 +42,13 @@ export function rightClick(e: { clientX: number; clientY: number; preventDefault
   openMenu(e.clientX, e.clientY, entries);
 }
 
+/** Nest into a scene (#52): the layers become a scene of their own, and the one row that takes their place is picked. */
+export function nestPicked(ids: string[]) {
+  const row = newId("instance");
+  dispatch("nest_into_scene", { ids, sceneId: newId("frame"), rowId: row });
+  if (currentDoc().elements[row]) select([row]);
+}
+
 /** The canvas and a layer row: what you can do with what is picked. */
 export function selectionMenu(): MenuEntry[] {
   const s = getState();
@@ -65,6 +74,8 @@ export function selectionMenu(): MenuEntry[] {
   if (canBeComponent(one ?? undefined)) {
     out.push({ label: "Make a component", hint: "Cmd Option K", run: () => dispatch("create_component", { id: one!.id }) });
   }
+  if (canNest(doc, ids)) out.push({ label: "Nest into a scene", run: () => nestPicked(ids) });
+  if (one && nestedScene(doc, one)) out.push({ label: "Open the nested scene", run: () => openNested(one) });
   if (one?.type === "instance") out.push({ label: "Detach from the original", hint: "Cmd Option B", run: () => dispatch("detach_instance", { id: one.id }) });
   if (one?.type === "instance") out.push({ label: "Go to the original", run: () => select([one.componentId]) });
 
@@ -145,10 +156,9 @@ export function selectionMenu(): MenuEntry[] {
 /* ---------- the timeline ---------- */
 
 /** What the right-clicked clip changes: all that is picked if it is among them, else just it. */
-const withPicked = (el: El) => {
-  const sel = getState().selection;
-  return sel.includes(el.id) ? sel : [el.id];
-};
+const withPicked = (el: El) => pickedOnRightClick(getState().selection, el.id);
+/** What a right click acts on: everything picked when it lands on one of them, as in every editor; else only what it lands on. */
+export const pickedOnRightClick = (selection: string[], id: string) => (selection.includes(id) ? selection : [id]);
 
 /** A keyframe right-clicked on a layer's strip in Motion: what it holds, at its time. */
 export interface KeyMark {
@@ -189,6 +199,10 @@ export function clipMenu(el: El, opt: { mark?: KeyMark; unpick: () => void; tran
     { label: "Cut away what comes before", name: "menu-cut-before", run: () => cutNow("before") },
     { label: "Cut away what comes after", name: "menu-cut-after", run: () => cutNow("after") },
   );
+  const doc = currentDoc();
+  const picked = withPicked(el);
+  if (nestedScene(doc, el)) out.push("line", { label: "Open the nested scene", name: "menu-open-nest", run: () => openNested(el) });
+  else if (canNest(doc, picked)) out.push("line", { label: "Nest into a scene", name: "menu-nest", run: () => nestPicked(picked) });
   if (playsFile(el)) {
     // speed and sound live in Properties: these open the panel on them
     const props = () => setLayout({ rightHidden: false, videoTab: "properties" });

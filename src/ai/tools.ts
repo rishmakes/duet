@@ -13,7 +13,7 @@ import { extractPayload } from "../document/clipboard";
 import { canMask, canTurn, hasAnchor, worldBounds } from "../document/geometry";
 import { defaultLayout } from "../document/layout";
 import { outlineFromData } from "../document/path";
-import { ENTRANCES, FPS_CHOICES, fpsOf, sceneOf, spanOf, speedFromFootage } from "../document/time";
+import { ENTRANCES, FPS_CHOICES, canNest, fpsOf, sceneOf, spanOf, speedFromFootage } from "../document/time";
 import { dbText, dipKeys, loudnessMap } from "../document/sound";
 import { trackOf } from "../document/tracks";
 import { PEAK_SLICE, peaksOf, speechOf } from "../video/faces";
@@ -387,6 +387,12 @@ export const TOOLS: ToolDef[] = [
     description:
       "Set how many frames a second a frame that plays works at: 24 (film), 25, 30 or 60. Stepping a frame and Export video follow it. A scene takes the speed of its first clip by itself, so set this only when the designer asks or the job needs another speed. The outline shows each scene's speed.",
     inputSchema: { type: "object", properties: { id: { ...str, description: "A frame that plays." }, fps: { type: "number", enum: [24, 25, 30, 60] } }, required: ["id", "fps"] },
+  },
+  {
+    name: "nest_into_scene",
+    description:
+      "Nest into a scene: things side by side in one frame that plays (titles, captions, shapes, clips) move into a new scene of their own, as long as they last, and one row, a copy of that scene, takes their place at the same time and place, so the picture looks the same. Use it to build a title, a lower third or any motion graphic once and use it in many places: change the new scene and every row that uses it changes; place more rows of it with create_instance. A row moves and trims like a clip with set_timing (its clipFrom is the second of its scene it starts on). The outline marks rows as nested scenes.",
+    inputSchema: { type: "object", properties: { ids: { type: "array", items: str, description: "Things straight inside one frame that plays." }, name: { ...str, description: "The new scene's name. Made up when left out." } }, required: ["ids"] },
   },
   {
     name: "set_work_area",
@@ -768,7 +774,7 @@ export const TOOLS: ToolDef[] = [
 
 /** Tools that make or change the brand kit or the design system: the designer always says yes first. */
 const KIT_TOOLS = new Set(["make_brand_kit", "change_brand_kit", "make_design_system", "change_design_system", "use_kit"]);
-const EDITS = new Set(["apply_text_style", "add_board", "open_board", "rename_board", "move_to_board", "resolve_comment", "add_comment", "set_grade", "copy_grade", "create_instance", "create_element", "create_elements", "set_props", "duplicate_elements", "move_elements", "resize_element", "reparent_elements", "make_mask", "trace_image", "set_duration", "set_fps", "set_work_area", "set_timing", "set_speed", "set_entrance", "set_transition", "animate", "change_volume_between", "cut_silences", "cut_words", "fix_words", "set_curve"]);
+const EDITS = new Set(["apply_text_style", "add_board", "open_board", "rename_board", "move_to_board", "resolve_comment", "add_comment", "set_grade", "copy_grade", "create_instance", "create_element", "create_elements", "set_props", "duplicate_elements", "move_elements", "resize_element", "reparent_elements", "make_mask", "trace_image", "set_duration", "set_fps", "nest_into_scene", "set_work_area", "set_timing", "set_speed", "set_entrance", "set_transition", "animate", "change_volume_between", "cut_silences", "cut_words", "fix_words", "set_curve"]);
 /** Things the designer is asked about first in Ask first mode: losing work, and reading or writing a file on the computer. */
 const RISKY = new Set(["load_look", "delete_elements", "delete_board", "place_image", "import_svg", "find_fonts", "find_icons", "place_icon", "place_video", "place_sound", "export_frame", "export_video"]);
 
@@ -881,6 +887,8 @@ export function summarise(tool: string, a: Args): string {
       return Number(a.seconds) > 0 ? `Make ${nameOf(a.id)} play for ${String(a.seconds)} seconds` : `Make ${nameOf(a.id)} a still design`;
     case "set_fps":
       return `Make ${nameOf(a.id)} ${String(a.fps)} frames a second`;
+    case "nest_into_scene":
+      return `Nest ${Array.isArray(a.ids) ? a.ids.length : 0} things into a scene`;
     case "set_work_area":
       return a.clear ? `Make all of ${nameOf(a.id)} the work area` : `Mark the work area of ${nameOf(a.id)}`;
     case "set_timing":
@@ -1320,6 +1328,13 @@ function prepare(tool: string, raw: Args, doc = R.currentDoc()): { args: Args } 
       if (!el || el.type !== "frame" || el.parentId || !(el.duration > 0)) return { error: `${String(a.id)} is not a frame that plays. Make it play with set_duration first.` };
       if (!(FPS_CHOICES as readonly number[]).includes(Number(a.fps))) return { error: "fps must be 24, 25, 30 or 60." };
       return { args: { id: el.id, fps: Number(a.fps) } };
+    }
+    case "nest_into_scene": {
+      const bad = missing(a.ids);
+      if (bad.length) return { error: `No element with id: ${bad.join(", ")}.` };
+      if (!canNest(doc, a.ids as string[]))
+        return { error: "Give things that sit straight inside one frame that plays, side by side (not inside a group or a copy)." };
+      return { args: { ids: a.ids, sceneId: newId("frame"), rowId: newId("instance"), ...(typeof a.name === "string" && a.name.trim() ? { name: a.name.trim() } : {}) } };
     }
     case "set_work_area": {
       const el = typeof a.id === "string" ? doc.elements[a.id] : undefined;
@@ -2291,6 +2306,12 @@ async function apply(tool: string, args: Args, by?: string): Promise<ToolResult>
   if (tool === "set_grade" || tool === "copy_grade") {
     const doc = R.currentDoc();
     return { text: `Done: ${label}. The colour now: ${JSON.stringify(Object.fromEntries((args.ids as string[]).map((i) => [i, gradeChanges(doc.elements[i]?.grade)])))}. Check it with color_readings and look_at_design.` };
+  }
+  if (tool === "nest_into_scene") {
+    const doc = R.currentDoc();
+    const row = doc.elements[String(args.rowId)];
+    if (!row) return fail("Those things could not be nested.");
+    return { text: `Nested into the scene ${String(args.sceneId)} "${row.name}" (${doc.elements[String(args.sceneId)]?.duration}s), placed on the page beside it. The row ${row.id} plays it from ${row.start}s to ${row.end}s. The things kept their ids and now sit in the new scene, timed from its start.` };
   }
   if (tool === "create_instance") return { text: `Placed a copy with id ${String(args.id)}. Its parts have ids that start with "${String(args.id)}::". Change them with set_props to change this copy only.` };
   if (tool === "make_mask") {

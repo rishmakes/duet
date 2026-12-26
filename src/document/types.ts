@@ -151,6 +151,8 @@ export interface ShapeKey {
 
 /** A thing that plays a file: a video clip, or a sound with nothing to see. */
 export const playsFile = (el: { type: ElementType }) => el.type === "video" || el.type === "sound";
+/** What shows its inside from a moment of its own that trimming its start moves on: a clip's file, or a nested scene (#52). */
+export const slipsInside = (el: { type: ElementType }) => playsFile(el) || el.type === "instance";
 
 /** The properties that can change over time. */
 export const BLENDS = ["normal", "multiply", "screen", "overlay", "soft-light", "darken", "lighten", "add"] as const;

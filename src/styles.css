@@ -3678,6 +3678,25 @@ option {
   border-color: var(--edge);
   background: var(--panel-2);
 }
+/* the way back out of a nested scene, before its name (#52) */
+.time-back {
+  font: inherit;
+  color: var(--muted);
+  padding: 3px 4px 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.time-back:hover {
+  color: inherit;
+  border-color: var(--edge);
+  background: var(--panel-2);
+}
+.time-back-sep {
+  margin-left: 6px;
+}
 /* the scene's settings, a named button on the right of the timeline bar (#418) */
 .scene-set-btn {
   display: flex;
@@ -13409,6 +13428,8 @@ button.ctx-item.store-make-option:hover {
   background: var(--accent);
   transition: width 0.4s ease;
 }
+/* a nested scene's row says it is a scene of its own (#52) */
+.time-nest-mark,
 .time-words-mark {
   display: inline-block;
   margin-left: 6px;
@@ -13420,6 +13441,9 @@ button.ctx-item.store-make-option:hover {
   font-size: 9px;
   line-height: 12px;
   font-weight: 600;
+}
+.time-nest-mark {
+  margin: 0 6px 0 0;
 }
 
 /* Auto captions (#71): the box under the timeline */

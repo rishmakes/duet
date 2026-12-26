@@ -2,8 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "../ui/dialog";
 import { drawElement } from "../canvas/render";
 import { shownSpanOf } from "../document/moves";
-import { docAt, fileTimeAt, spanOf, speedFromFootage } from "../document/time";
-import { playsFile } from "../document/types";
+import { docAt, fileTimeAt, heardSpanOf, spanOf, speedFromFootage } from "../document/time";
 import type { Doc } from "../document/types";
 import { currentDoc, dispatch, getState, select } from "../state/store";
 import { clipsIn, drawingMade, fileLength, holdClips, setMadePicture } from "./clips";
@@ -209,24 +208,18 @@ export function soundsBetween(list: ReturnType<typeof soundsOf>, from: number, t
 export function soundsOf(doc: Doc, sceneId: string) {
   const scene = doc.elements[sceneId];
   const out: { path: string; from: number; at: number; length: number; volume: number; speed: number; gains?: [number, number][] }[] = [];
-  const walk = (id: string, from: number, to: number) => {
-    for (const c of doc.elements[id]?.childIds ?? []) {
-      const el = doc.elements[c];
-      if (!el || hiddenHere(doc, el)) continue;
-      const span = spanOf(el, scene);
-      // a clip inside a group is heard only while the group shows
-      const start = Math.max(span.start, from);
-      const end = Math.min(span.end, to);
-      if (end <= start) continue;
-      if (playsFile(el) && el.src && loudness(doc, el) > 0) {
-        // a sound that changes loudness while it plays is written as points; a steady one as one number
-        const moving = gainMoves(el);
-        out.push({ path: el.src, from: fileTimeAt(el, span.start, start), at: start, length: end - start, volume: moving ? 1 : loudness(doc, el), speed: el.speed || 1, ...(moving ? { gains: gainPoints(doc, el, scene, start, end) } : {}) });
-      }
-      walk(c, start, end);
-    }
-  };
-  if (scene) walk(sceneId, 0, scene.duration);
+  if (!scene) return out;
+  for (const id of clipsIn(doc, sceneId)) {
+    const el = doc.elements[id];
+    if (!el.src || !(loudness(doc, el) > 0)) continue;
+    // a clip inside a group or a nested scene is heard only while that shows
+    const span = spanOf(el, scene);
+    const { start, end } = heardSpanOf(doc, el, scene);
+    if (end <= start) continue;
+    // a sound that changes loudness while it plays is written as points; a steady one as one number
+    const moving = gainMoves(el);
+    out.push({ path: el.src, from: fileTimeAt(el, span.start, start), at: start, length: end - start, volume: moving ? 1 : loudness(doc, el), speed: el.speed || 1, ...(moving ? { gains: gainPoints(doc, el, scene, start, end) } : {}) });
+  }
   return out;
 }
 

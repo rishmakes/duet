@@ -3,6 +3,7 @@ import { cutLookAt, shownSpanOf } from "./moves";
 import { fromAbs, toAbs } from "./path";
 import type { Doc, El, Key, Moving, ShapeKey } from "./types";
 import { MOVING } from "./types";
+import { isDerived } from "./components";
 
 /**
  * Time. A frame on the page with a length plays like a video, and the things in it are what is seen:
@@ -107,6 +108,23 @@ export function speedFromFootage(doc: Doc, sceneId: string, filmed: number | und
   return fps === 30 ? null : fps;
 }
 
+/**
+ * The scene a nested row plays (#52): a copy of a scene placed inside another scene. Its inside is rebuilt from that
+ * scene, so changing the scene changes every place it is used. Null for anything else.
+ */
+export function nestedScene(doc: Doc, el: El | undefined): El | null {
+  if (!el || el.type !== "instance") return null;
+  const main = doc.elements[el.componentId];
+  return main && main.type === "frame" && !main.parentId && main.duration > 0 ? main : null;
+}
+
+/** Whether these can be nested into a scene (#52): things side by side, straight inside one frame that plays, none inside a copy. */
+export function canNest(doc: Doc, ids: string[]): boolean {
+  const els = ids.map((id) => doc.elements[id]);
+  const scene = doc.elements[els[0]?.parentId ?? ""];
+  return els.length > 0 && !!scene && scene.type === "frame" && !scene.parentId && scene.duration > 0 && els.every((e) => e && e.parentId === scene.id && !isDerived(e.id));
+}
+
 export function sceneOf(doc: Doc, id: string): El | null {
   let el: El | undefined = doc.elements[id];
   while (el?.parentId) el = doc.elements[el.parentId];
@@ -119,9 +137,21 @@ export function spanOf(el: El, scene: El): { start: number; end: number } {
   return { start, end: el.end > start ? Math.min(el.end, scene.duration) : scene.duration };
 }
 
+/** When a thing is heard and seen: its own span, only while every group or nested scene around it shows too (#52). */
+export function heardSpanOf(doc: Doc, el: El, scene: El): { start: number; end: number } {
+  let { start, end } = spanOf(el, scene);
+  for (let p = doc.elements[el.parentId ?? ""]; p && p.id !== scene.id; p = doc.elements[p.parentId ?? ""]) {
+    const s = spanOf(p, scene);
+    start = Math.max(start, s.start);
+    end = Math.min(end, s.end);
+  }
+  return { start, end };
+}
+
 /**
  * The one rule for a clip or sound: which second of its file is heard or seen at a moment of the
  * frame, and the other way round. `from` is the moment the clip appears in the frame (its span start).
+ * A nested scene (#52) is read the same way, at normal pace: clipFrom is the moment of its scene it starts on.
  * Everything that plays, exports, trims or splits a clip asks here, so they cannot disagree.
  */
 export const fileTimeAt = (el: El, from: number, t: number) => el.clipFrom + (t - from) * (el.speed || 1);

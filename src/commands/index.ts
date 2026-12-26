@@ -3,7 +3,7 @@ import type { ClipPayload } from "../document/clipboard";
 import { anchorOf, ancestors, canMask, canTurn, descendants, hasAnchor, keepInPlace, linearOf, pivotOf, tidyAngle, topLevelOnly, turnCentre, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
 import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstances } from "../document/components";
 import { orderByPosition, relayout } from "../document/layout";
-import { CUT_MOVES, MOVING, playsFile } from "../document/types";
+import { CUT_MOVES, MOVING, playsFile, slipsInside } from "../document/types";
 import { soundChanged } from "../document/sound";
 import { CONTROL_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, canCut, cleanControls, clipBefore, usualSeconds } from "../document/moves";
 import type { ControlsAsked } from "../document/moves";
@@ -12,7 +12,7 @@ import { fixWords, withWords, wordsOfEdit } from "../document/words";
 import type { WordFix } from "../document/words";
 import { CAPTION_LOOKS, CAPTION_STYLE, CAPTIONS_TRACK, SPOKEN_COLOURS, boxedLook, captionChunks, captionMiddle, captionProps, captionRoom, captionText, captionsIn, sizeLook } from "../document/captions";
 import type { CaptionLook } from "../document/captions";
-import { CURVES, ENTRANCES, FPS_CHOICES, fpsOf, entranceKeys, fileTimeAt, outlineOf, sceneOf, spanOf, valueAt, withKey, withShapeKey } from "../document/time";
+import { CURVES, ENTRANCES, FPS_CHOICES, fpsOf, entranceKeys, canNest, fileTimeAt, nestedScene, outlineOf, sceneOf, spanOf, valueAt, withKey, withShapeKey } from "../document/time";
 import type { CurveName, Entrance } from "../document/time";
 import { canGrade, mergeGrade } from "../document/grade";
 import type { GradeChange } from "../document/grade";
@@ -1989,6 +1989,99 @@ const followFootage: CommandDef<FollowFootageArgs> = {
   },
 };
 
+// ---- nest_into_scene ----
+
+interface NestArgs {
+  /** Layers side by side in one scene. */
+  ids: string[];
+  /** The new scene's id, and the id of the row that takes the layers' place. */
+  sceneId: string;
+  rowId: string;
+  name?: string;
+}
+
+/** Where a new scene goes on the page: to the right of everything there, at the height of the one it came from. */
+function placeBeside(doc: Doc, from: El): { x: number; y: number } {
+  const right = doc.rootIds.reduce((r, id) => Math.max(r, (doc.elements[id]?.x ?? 0) + (doc.elements[id]?.width ?? 0)), from.x + from.width);
+  return { x: Math.round(right + 200), y: from.y };
+}
+
+/**
+ * Nest into a scene (#52): the picked layers move into a new scene of their own, as long as they last, and one row,
+ * a copy of that scene, takes their place in the timeline at the same time and place, so the picture looks the same.
+ * The new scene is a component: change it once and every row that uses it changes.
+ */
+const nestIntoScene: CommandDef<NestArgs> = {
+  label: () => "Nest into a scene",
+  run: (doc, a) => {
+    if (!canNest(doc, a.ids) || doc.elements[a.sceneId] || doc.elements[a.rowId]) return doc;
+    const els = a.ids.map((id) => doc.elements[id]);
+    const outer = doc.elements[els[0].parentId!];
+    const spans = els.map((el) => spanOf(el, outer));
+    const from = Math.min(...spans.map((s) => s.start));
+    const to = Math.max(...spans.map((s) => s.end));
+    if (!(to - from > 0)) return doc;
+    const round = (n: number) => Math.round(n * 1000) / 1000;
+    const next = clone(doc);
+    const taken = (n: string) => Object.values(next.elements).some((e) => e.name === n && e.type === "frame" && !e.parentId);
+    let name = a.name?.trim() || "Nest 1";
+    for (let i = 2; !a.name?.trim() && taken(name); i++) name = `Nest ${i}`;
+    // the new scene: as big as the one the layers came from, as long as they last, see-through so what is under shows
+    next.elements[a.sceneId] = {
+      ...structuredClone(outer),
+      id: a.sceneId,
+      name,
+      ...placeBeside(doc, outer),
+      fill: "#00000000",
+      childIds: [],
+      duration: round(to - from),
+      component: true,
+      markers: [],
+      tracks: [],
+      keys: {},
+      shapeKeys: [],
+    };
+    delete next.elements[a.sceneId].followsFootage;
+    delete next.elements[a.sceneId].workArea;
+    next.rootIds.push(a.sceneId);
+    // the layers move in, in the same order, and their times move with them so the scene starts where they did
+    const order = outer.childIds.filter((id) => a.ids.includes(id));
+    for (const id of order) {
+      const el = next.elements[id];
+      const span = spanOf(doc.elements[id], outer);
+      el.parentId = a.sceneId;
+      el.start = round(span.start - from);
+      el.end = round(span.end - from);
+      for (const p of Object.keys(el.keys) as Moving[]) el.keys[p] = el.keys[p]!.map((k) => ({ ...k, t: round(k.t - from) }));
+      if (el.shapeKeys?.length) el.shapeKeys = el.shapeKeys.map((k) => ({ ...k, t: round(k.t - from) }));
+      next.elements[a.sceneId].childIds.push(id);
+    }
+    // one row takes their place, where the front one was
+    const at = outer.childIds.findIndex((id) => id === order[order.length - 1]);
+    const kept = outer.childIds.filter((id) => !a.ids.includes(id));
+    const before = outer.childIds.slice(0, at).filter((id) => !a.ids.includes(id)).length;
+    kept.splice(before, 0, a.rowId);
+    next.elements[outer.id].childIds = kept;
+    next.elements[a.rowId] = {
+      ...structuredClone(next.elements[a.sceneId]),
+      id: a.rowId,
+      type: "instance",
+      name,
+      parentId: outer.id,
+      x: 0,
+      y: 0,
+      component: false,
+      componentId: a.sceneId,
+      overrides: {},
+      childIds: [],
+      start: round(from),
+      end: round(to),
+      clipFrom: 0,
+    };
+    return next;
+  },
+};
+
 // ---- set_fps ----
 
 interface SetFpsArgs {
@@ -2076,7 +2169,7 @@ const setTiming: CommandDef<SetTimingArgs> = {
       if (a.start !== undefined) el.start = Math.max(0, Math.min(room, round(Number(a.start) || 0)));
       if (a.end !== undefined) el.end = Math.max(0, Math.min(room, round(Number(a.end) || 0)));
       if (el.end && el.end <= el.start) el.end = Math.min(room, round(el.start + 0.1));
-      if (a.clipFrom !== undefined && playsFile(el)) el.clipFrom = Math.max(0, round(Number(a.clipFrom) || 0));
+      if (a.clipFrom !== undefined && slipsInside(el)) el.clipFrom = Math.max(0, round(Number(a.clipFrom) || 0));
       // what it does over time moves along with it
       const by = a.keepKeys ? 0 : el.start - was;
       if (by) for (const prop of MOVING) if (el.keys[prop]) el.keys[prop] = el.keys[prop]!.map((k) => ({ ...k, t: round(k.t + by) }));
@@ -2678,7 +2771,8 @@ export function cuttable(doc: Doc, sceneId: string, t: number, ids?: string[]): 
   if (!scene || !(scene.duration > 0)) return [];
   return scene.childIds.filter((id) => {
     const el = doc.elements[id];
-    if (!el || el.childIds.length || el.type === "instance" || (ids && !ids.includes(id))) return false;
+    // a nested scene cuts like a clip (#52); other groups and copies do not
+    if (!el || (!nestedScene(doc, el) && (el.childIds.length || el.type === "instance")) || (ids && !ids.includes(id))) return false;
     const span = spanOf(el, scene);
     return t > span.start + 0.03 && t < span.end - 0.03;
   });
@@ -2697,10 +2791,12 @@ const splitAt: CommandDef<SplitArgs> = {
       const span = spanOf(first, scene);
       const second: El = structuredClone(first);
       second.id = a.newIds?.[id] ?? newId(first.type);
+      // a nested row's inside is rebuilt from its scene
+      if (first.type === "instance") second.childIds = [];
       second.start = t;
       // one that stayed to the end still does
       second.end = first.end ? span.end : 0;
-      if (playsFile(first)) second.clipFrom = round(fileTimeAt(first, span.start, t));
+      if (slipsInside(first)) second.clipFrom = round(fileTimeAt(first, span.start, t));
       first.end = t;
       next.elements[second.id] = second;
       scene.childIds.splice(scene.childIds.indexOf(id) + 1, 0, second.id);
@@ -2904,7 +3000,7 @@ const rippleTrim: CommandDef<RippleTrimArgs> = {
     const speed = el.speed || 1;
     let by = Number(a.by) || 0;
     // the start edge cannot show more than the start of its file
-    if (a.edge === "start" && playsFile(el)) by = Math.max(by, -el.clipFrom / speed);
+    if (a.edge === "start" && slipsInside(el)) by = Math.max(by, -el.clipFrom / speed);
     // a clip keeps a tenth of a second at least
     by = a.edge === "end" ? Math.max(by, 0.1 - (span.end - span.start)) : Math.min(by, span.end - span.start - 0.1);
     // how much longer the clip is, which is how far the rest moves along
@@ -2912,7 +3008,7 @@ const rippleTrim: CommandDef<RippleTrimArgs> = {
     if (!grow) return doc;
     const next = clone(doc);
     const e = next.elements[a.id];
-    if (a.edge === "start" && playsFile(e)) e.clipFrom = Math.max(0, round(e.clipFrom + by * speed));
+    if (a.edge === "start" && slipsInside(e)) e.clipFrom = Math.max(0, round(e.clipFrom + by * speed));
     e.end = round(span.end + grow);
     const sound = el.type === "sound";
     for (const id of next.elements[scene.id].childIds) {
@@ -3614,6 +3710,7 @@ export const commands = {
   set_duration: setDuration,
   follow_footage: followFootage,
   set_fps: setFps,
+  nest_into_scene: nestIntoScene,
   set_timing: setTiming,
   set_speed: setSpeed,
   stretch_clip: stretchClip,

@@ -3,7 +3,7 @@ import { gradeChanges } from "../document/grade";
 import { isDerived } from "../document/components";
 import type { Doc, El } from "../document/types";
 import { canCut, clipBefore, controlsLine } from "../document/moves";
-import { fpsOf, sceneOf } from "../document/time";
+import { fpsOf, nestedScene, sceneOf } from "../document/time";
 
 /**
  * A short, plain outline of a design for the AI. It lists only what matters on each thing, so
@@ -49,7 +49,9 @@ function describe(doc: Doc, el: El): string {
   if (el.grow) bits.push("fills space");
   if (el.mask && el.type === "group") bits.push("mask: the rest shows only inside its first thing, which is not drawn");
   if (el.component) bits.push("COMPONENT");
-  if (el.type === "instance") bits.push(`copy of ${doc.elements[el.componentId]?.name ?? el.componentId}${Object.keys(el.overrides).length ? " (changed)" : ""}`);
+  const nest = nestedScene(doc, el);
+  if (nest) bits.push(`NESTED SCENE ${nest.name} (${nest.id}), from its ${el.clipFrom}s: change that scene to change every row of it`);
+  else if (el.type === "instance") bits.push(`copy of ${doc.elements[el.componentId]?.name ?? el.componentId}${Object.keys(el.overrides).length ? " (changed)" : ""}`);
   if (el.locked) bits.push("locked");
   if (el.hidden) bits.push("hidden");
   if (el.link) bits.push(`opens ${doc.elements[el.link]?.name ?? el.link}`);
