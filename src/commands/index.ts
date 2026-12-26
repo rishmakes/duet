@@ -2024,8 +2024,8 @@ const nestIntoScene: CommandDef<NestArgs> = {
     const round = (n: number) => Math.round(n * 1000) / 1000;
     const next = clone(doc);
     const taken = (n: string) => Object.values(next.elements).some((e) => e.name === n && e.type === "frame" && !e.parentId);
-    let name = a.name?.trim() || "Nest 1";
-    for (let i = 2; !a.name?.trim() && taken(name); i++) name = `Nest ${i}`;
+    let name = a.name?.trim() || "Nested Scene 1";
+    for (let i = 2; !a.name?.trim() && taken(name); i++) name = `Nested Scene ${i}`;
     // the new scene: as big as the one the layers came from, as long as they last, see-through so what is under shows
     next.elements[a.sceneId] = {
       ...structuredClone(outer),

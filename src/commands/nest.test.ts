@@ -33,6 +33,7 @@ describe("nest into a scene", () => {
   it("moves the layers into a new scene, as long as they last, and one row takes their place", () => {
     const doc = nest(scene());
     expect(doc.elements.n.duration).toBe(4);
+    expect(doc.elements.n.name).toBe("Nested Scene 1");
     expect(doc.elements.n.component).toBe(true);
     expect(doc.elements.n.childIds).toEqual(["title", "box"]);
     expect(doc.elements.f.childIds).toEqual(["bg", "row"]);

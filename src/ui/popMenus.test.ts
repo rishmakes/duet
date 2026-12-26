@@ -36,7 +36,7 @@ describe("every place's menu (#513)", () => {
   });
 });
 
-// a right click on one of two picked clips picked only that one, so Delete or Nest from its menu left the other (#52)
+// a right click on one of two picked clips, or on a keyframe of one, picked only that one, so Delete or Nest from its menu left the other (#52)
 describe("a right click on a clip", () => {
   it("keeps everything picked when it lands on one of them", () => {
     expect(pickedOnRightClick(["a", "b"], "b")).toEqual(["a", "b"]);

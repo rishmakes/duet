@@ -1492,7 +1492,8 @@ export default function TimeStrip() {
     window.addEventListener("pointerup", up);
   };
   const markMenu = (e: React.MouseEvent, el: El, t: number, props?: Moving[]) => {
-    select([el.id]);
+    // a keyframe on one of several picked layers keeps them all picked, as a right click on the bar does
+    select(pickedOnRightClick(selection, el.id));
     setPicked([{ id: el.id, t, props }]);
     rightClick(e, clipMenu(el, { mark: { id: el.id, t, props }, unpick: () => setPicked([]), transcribe: () => setAskWords("open") }));
   };
