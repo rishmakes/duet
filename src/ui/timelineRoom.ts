@@ -97,3 +97,7 @@ export const onLetGoInTimeline = (f: () => void) => {
   letGoes.add(f);
   return () => void letGoes.delete(f);
 };
+
+/** What a click may land on and keep a picked gap: the gap itself, its right-click menu, or the bar's Close gap. Anything else lets it go (the creator, 26 Dec). */
+const KEEPS_GAP = ".time-gap, .ctx, [data-name='act-close-gap']";
+export const keepsGap = (target: Pick<Element, "closest"> | null) => !!target?.closest(KEEPS_GAP);

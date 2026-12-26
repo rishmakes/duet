@@ -32,7 +32,7 @@ import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getL
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
-import { freezeDragRows, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
@@ -194,9 +194,17 @@ export default function TimeStrip() {
   const [gap, setGap] = useState<Gap | null>(null);
   const gapRef = useRef(gap);
   gapRef.current = gap;
-  // picking a clip, a click on empty room, or any change to the design, lets go of the gap
+  // picking a clip, a click anywhere but the gap, or any change to the design, lets go of the gap
   useEffect(() => setGap(null), [doc]);
   useEffect(() => onLetGoInTimeline(() => setGap(null)), []);
+  useEffect(() => {
+    if (!gap) return;
+    const down = (e: PointerEvent) => {
+      if (!keepsGap(e.target as Element | null)) setGap(null);
+    };
+    window.addEventListener("pointerdown", down, true);
+    return () => window.removeEventListener("pointerdown", down, true);
+  }, [gap]);
   useEffect(() => {
     if (selection.length) setGap(null);
   }, [selection]);
