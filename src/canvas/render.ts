@@ -19,6 +19,7 @@ import { drawLinks } from "./links";
 import { agentColour } from "../ai/colours";
 import { RULER, rulerTicks } from "./guides";
 import { getLayout } from "../ui/layout";
+import { hexToHsva } from "../ui/color";
 import { FONT_STACK, faceFor, fontCss, layoutText, lineStep, lineWidth, lineWidths, measureText } from "./text";
 import type { TextFace } from "./text";
 import { canCut } from "../document/moves";
@@ -1172,7 +1173,10 @@ const LABEL_CLEAR = 64;
 
 let checkTile: HTMLCanvasElement | null = null;
 
-/** In Photo, a checkerboard under each frame and picture, so the see-through parts read as see-through. */
+/** A scene with a see-through background (a nested scene's is clear, #52): on the canvas it shows a checkerboard, as its swatch in Scene settings does. */
+export const seeThroughScene = (el: El) => el.type === "frame" && !el.parentId && el.duration > 0 && (!el.fill || hexToHsva(el.fill).a < 1);
+
+/** In Photo, a checkerboard under each frame and picture, so the see-through parts read as see-through. A see-through scene gets one in every space. Never exported. */
 function drawChecks(ctx: CanvasRenderingContext2D, el: El, zoom: number) {
   if (el.hidden || (el.type !== "frame" && el.type !== "image")) return;
   if (!checkTile) {
@@ -1218,7 +1222,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     for (const id of shownRoots(seen)) {
       const el = seen.elements[id];
       if (!el || outOfView(seen, el, view)) continue;
-      if (checks) drawChecks(ctx, el, s.viewport.zoom);
+      if (checks || seeThroughScene(el)) drawChecks(ctx, el, s.viewport.zoom);
       drawElement(ctx, seen, el, 0, 0);
     }
   } finally {
