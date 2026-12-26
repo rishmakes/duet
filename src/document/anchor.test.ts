@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
-import { anchorOf, hitTest, keepInPlace, placed, placement, placementOf, turnCentre, turnedBox, unplaced, worldBounds, worldPos } from "./geometry";
+import { anchorOf, hitTest, keepInPlace, linear, placed, placement, placementOf, turnCentre, turnedBox, unplaced, worldBounds, worldPos } from "./geometry";
 import { parseDoc, serializeDoc } from "./serialize";
 import { elAt } from "./time";
 import { emptyDoc } from "./types";
@@ -82,7 +82,7 @@ describe("the anchor point (#60)", () => {
     const before = { x: 0, y: 0, width: 100, height: 40 };
     const after = { x: 0, y: 0, width: 160, height: 40 };
     const an = { x: 0.2, y: 0.7 };
-    const kept = keepInPlace(before, after, 30, an);
+    const kept = keepInPlace(before, after, linear(30), an);
     // the left edge, which was not dragged, is drawn where it was
     const was = placement(before, 30, an);
     const now = placement(kept, 30, an);

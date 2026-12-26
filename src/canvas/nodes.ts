@@ -1,4 +1,4 @@
-import { anchorOf, keepInPlace, placed, placementIn, turnOf, turnVector, unplaced, worldPos, worldRect } from "../document/geometry";
+import { anchorOf, keepInPlace, linearOf, placed, placementIn, unplaced, unplacedVector, worldPos, worldRect } from "../document/geometry";
 import { fromAbs, isSmooth, nearestOnLine, removeNodes, splitSegment, toAbs, toggleSmooth } from "../document/path";
 import type { AbsNode } from "../document/path";
 import type { Doc } from "../document/types";
@@ -71,7 +71,7 @@ function refit(doc: Doc, id: string, nodes: AbsNode[]) {
   const el = doc.elements[id];
   const parent = el.parentId ? worldPos(doc, el.parentId) : { x: 0, y: 0 };
   const shape = fromAbs(nodes);
-  const box = keepInPlace(worldRect(doc, id), shape, turnOf(el), anchorOf(el));
+  const box = keepInPlace(worldRect(doc, id), shape, linearOf(el), anchorOf(el));
   return { x: box.x - parent.x, y: box.y - parent.y, width: shape.width, height: shape.height, nodes: shape.nodes };
 }
 
@@ -106,7 +106,7 @@ export function dragNode(hit: NodeHit, start: AbsNode[], dx: number, dy: number,
   const e = editing();
   if (!e) return;
   // read the movement along the line's own sides when it is turned
-  const along = turnVector(dx, dy, -turnOf(dragBase().elements[e.id]));
+  const along = unplacedVector(linearOf(dragBase().elements[e.id]), dx, dy);
   dx = along.x;
   dy = along.y;
   const nodes = start.map((n) => ({ ...n }));
@@ -199,7 +199,7 @@ export function nudgeSelectedNodes(dx: number, dy: number): boolean {
   const doc = workDoc();
   const el = doc.elements[e.id];
   if (!el) return false;
-  const along = turnVector(dx, dy, -turnOf(el));
+  const along = unplacedVector(linearOf(el), dx, dy);
   const nodes = nodesOf(doc, e.id).map((n, i) => {
     if (e.selected.includes(i)) {
       return { ...n, x: n.x + along.x, y: n.y + along.y };

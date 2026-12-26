@@ -1501,7 +1501,7 @@ describe("prototype", () => {
   });
 });
 
-import { canTurn, keepInPlace, tidyAngle, turnPoint, turnedBox, worldBounds } from "../document/geometry";
+import { canTurn, keepInPlace, linear, tidyAngle, turnPoint, turnedBox, worldBounds } from "../document/geometry";
 import { outlineFromData, parsePathData, toAbs } from "../document/path";
 import { handleCursor, resizeTurned } from "../canvas/handles";
 import {
@@ -1618,7 +1618,7 @@ describe("rotation", () => {
     near(farAfter.x, farBefore.x);
     near(farAfter.y, farBefore.y);
     expect(resizeTurned(orig, 0, "e", 20, 0)).toEqual(resizeRect(orig, "e", 20, 0));
-    expect(keepInPlace(orig, { x: 5, y: 5, width: 10, height: 10 }, 0)).toEqual({ x: 5, y: 5, width: 10, height: 10 });
+    expect(keepInPlace(orig, { x: 5, y: 5, width: 10, height: 10 }, linear(0))).toEqual({ x: 5, y: 5, width: 10, height: 10 });
   });
 
   it("points the resize cursor the way the handle faces", () => {

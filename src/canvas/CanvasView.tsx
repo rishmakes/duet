@@ -27,8 +27,10 @@ import {
   turnCentre,
   turnOf,
   turnPoint,
+  isPlaced,
+  outlineIn,
   pivotOf,
-  placementIn,
+  scaleOf,
   placementOf,
   pointInRect,
   unionRect,
@@ -1007,9 +1009,10 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     if (editing() || (s.selection.length !== 1 && !box) || !doc.elements[s.selection[0]]) return null;
     const rect = screenRect(s, box ?? worldRect(doc, s.selection[0]));
     // while its words are typed, the handles sit on the typing box, a little outside the words' own box
-    const r = s.editingId === s.selection[0] ? typingBox(rect) : rect;
-    // the handles of a turned shape are turned with it, so turn the pointer back to meet them
-    const p = box ? { x: sx, y: sy } : unplaced(placementIn(doc.elements[s.selection[0]], rect), sx, sy);
+    // the handles sit on the box as you see it, grown, and turn with it: turn the pointer back to meet them
+    const o = box ? { box: rect, m: null } : outlineIn(doc.elements[s.selection[0]], rect);
+    const r = s.editingId === s.selection[0] ? typingBox(o.box) : o.box;
+    const p = o.m ? unplaced(o.m, sx, sy) : { x: sx, y: sy };
     for (const hd of HANDLES) {
       const hx = r.x + r.width * hd.fx;
       const hy = r.y + r.height * hd.fy;
@@ -1026,8 +1029,10 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     const box = manyBox(doc, s.selection);
     if (box && !s.selection.every((i) => canTurn(doc, i))) return null;
     if (editing() || (s.selection.length !== 1 && !box) || !doc.elements[id] || !canTurn(doc, id)) return null;
-    const r = screenRect(s, box ?? worldRect(doc, id));
-    const p = box ? { x: sx, y: sy } : unplaced(placementIn(doc.elements[id], r), sx, sy);
+    const shown = screenRect(s, box ?? worldRect(doc, id));
+    const o = box ? { box: shown, m: null } : outlineIn(doc.elements[id], shown);
+    const r = o.box;
+    const p = o.m ? unplaced(o.m, sx, sy) : { x: sx, y: sy };
     if (p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height) return null;
     for (const [cx, cy] of [[r.x, r.y], [r.x + r.width, r.y], [r.x + r.width, r.y + r.height], [r.x, r.y + r.height]]) {
       if (Math.hypot(p.x - cx, p.y - cy) <= TURN_REACH) return id;
@@ -1548,7 +1553,7 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     if (d.kind === "resize") {
       const doc = dragBase();
       const el = doc.elements[d.id];
-      const rect = resizeTurned(d.orig, d.turn, d.handle, p.x - d.start.x, p.y - d.start.y, { keepRatio: e.shiftKey, fromCenter: e.altKey }, anchorOf(el));
+      const rect = resizeTurned(d.orig, d.turn, d.handle, p.x - d.start.x, p.y - d.start.y, { keepRatio: e.shiftKey, fromCenter: e.altKey }, anchorOf(el), scaleOf(el));
       const parent = el.parentId ? worldPos(doc, el.parentId) : { x: 0, y: 0 };
       dragPreview("resize_element", { id: d.id, x: rect.x - parent.x, y: rect.y - parent.y, width: rect.width, height: rect.height });
       return;
@@ -2720,7 +2725,7 @@ function TextEditor({
         color: el.fill,
         whiteSpace: el.textFixed ? "pre-wrap" : "pre",
         // turned text is typed at the angle it sits at
-        transform: turnOf(el) ? `rotate(${turnOf(el)}deg)` : undefined,
+        transform: isPlaced(el) ? `rotate(${turnOf(el)}deg) scale(${scaleOf(el).x}, ${scaleOf(el).y})` : undefined,
         transformOrigin: `${EDIT_EDGE + el.width * zoom * anchorOf(el).x}px ${EDIT_EDGE - lift + el.height * zoom * anchorOf(el).y}px`,
       }}
       onChange={(e) => setValue(e.target.value)}

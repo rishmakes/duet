@@ -77,7 +77,7 @@ export async function tracePicture(id: string, actor: Actor = "you", by?: string
       y: c.y - box.height / 2,
       width: box.width,
       height: box.height,
-      props: { nodes: fractions, closed: true, fill: s.color, stroke: null, rotation: turn, name: shapes.length > 1 ? `${now.name} shape ${i + 1}` : `${now.name} shape` },
+      props: { nodes: fractions, closed: true, fill: s.color, stroke: null, rotation: turn, scaleX: now.scaleX, scaleY: now.scaleY, name: shapes.length > 1 ? `${now.name} shape ${i + 1}` : `${now.name} shape` },
     });
     if (doc.elements[pid]) made.push(pid);
   });

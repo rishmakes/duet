@@ -1,6 +1,6 @@
 import { fitText } from "../canvas/text";
 import type { ClipPayload } from "../document/clipboard";
-import { anchorOf, ancestors, canMask, canTurn, descendants, hasAnchor, keepInPlace, pivotOf, tidyAngle, topLevelOnly, turnCentre, turnOf, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
+import { anchorOf, ancestors, canMask, canTurn, descendants, hasAnchor, keepInPlace, linearOf, pivotOf, tidyAngle, topLevelOnly, turnCentre, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
 import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstances } from "../document/components";
 import { orderByPosition, relayout } from "../document/layout";
 import { CUT_MOVES, MOVING, playsFile } from "../document/types";
@@ -123,6 +123,8 @@ const createElement: CommandDef<CreateArgs> = {
       rotation: 0,
       anchorX: 0.5,
       anchorY: 0.5,
+      scaleX: 100,
+      scaleY: 100,
       text: a.type === "text" ? "Text" : "",
       fontSize: 16,
       fontFamily: "",
@@ -420,7 +422,7 @@ function moveAnchor(el: El, to: { x?: number; y?: number }) {
   const was = anchorOf(el);
   const now = { x: Number.isFinite(to.x) ? to.x! : was.x, y: Number.isFinite(to.y) ? to.y! : was.y };
   const box = { x: el.x, y: el.y, width: el.width, height: el.height };
-  const kept = keepInPlace(box, box, turnOf(el), now, was);
+  const kept = keepInPlace(box, box, linearOf(el), now, was);
   const r2 = (v: number) => Math.round(v * 100) / 100;
   Object.assign(el, { anchorX: now.x, anchorY: now.y, x: r2(kept.x), y: r2(kept.y) });
 }
@@ -1544,6 +1546,8 @@ const wrapInLayout: CommandDef<WrapArgs> = {
       rotation: 0,
       anchorX: 0.5,
       anchorY: 0.5,
+      scaleX: 100,
+      scaleY: 100,
       text: "",
       fontSize: 16,
       fontFamily: "",
@@ -1660,6 +1664,8 @@ const groupElements: CommandDef<GroupArgs> = {
       rotation: 0,
       anchorX: 0.5,
       anchorY: 0.5,
+      scaleX: 100,
+      scaleY: 100,
       text: "",
       fontSize: 16,
       fontFamily: "",
@@ -2368,7 +2374,7 @@ export interface SetKeyArgs {
   ease?: Key["ease"];
 }
 
-const propName: Record<Moving, string> = { x: "position", y: "position", width: "size", height: "size", opacity: "opacity", rotation: "rotation", anchorX: "anchor point", anchorY: "anchor point", volume: "volume" };
+const propName: Record<Moving, string> = { x: "position", y: "position", width: "size", height: "size", opacity: "opacity", rotation: "rotation", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume" };
 
 const setKey: CommandDef<SetKeyArgs> = {
   label: (a) => `Set ${propName[a.prop] ?? "a value"} at ${round(a.t)}s`,

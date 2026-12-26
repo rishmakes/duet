@@ -224,7 +224,7 @@ export interface KeyMark {
   toggle: () => void;
 }
 
-export const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", anchorX: "anchor point", anchorY: "anchor point", volume: "volume" };
+export const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume" };
 
 /**
  * The keyframe mark for some properties of one thing at the playhead. Position and size key both of their

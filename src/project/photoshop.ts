@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { message, open } from "../ui/dialog";
 import { newId } from "../commands";
 import type { PlacedLayer } from "../commands";
-import { anchorOf, turnOf, turnedBox, unionRect, worldPos, worldRect } from "../document/geometry";
+import { boundsOf, unionRect, worldPos, worldRect } from "../document/geometry";
 import type { Blend, Doc, El } from "../document/types";
 import { currentDoc, dispatch, select } from "../state/store";
 import { addPicture, assetB64 } from "./assets";
@@ -132,7 +132,7 @@ function layerOf(doc: Doc, el: El, frameAt: { x: number; y: number }): PsdLayer 
   }
   const bare: Doc = { ...doc, elements: { ...doc.elements, [el.id]: { ...el, opacity: 1, blend: "normal", hidden: false, layerMask: null } } };
   const at = worldPos(doc, el.id);
-  const box = turnedBox({ x: 0, y: 0, width: el.width, height: el.height }, turnOf(el), anchorOf(el));
+  const box = boundsOf(el, { x: 0, y: 0, width: el.width, height: el.height });
   const layerMaskPng = el.layerMask ? (assetB64(el.layerMask) ?? undefined) : undefined;
   return {
     ...look,

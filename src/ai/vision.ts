@@ -1,4 +1,4 @@
-import { anchorOf, turnOf, turnedBox } from "../document/geometry";
+import { boundsOf, turnOf } from "../document/geometry";
 import { liveRoom } from "../state/store";
 import type { Room } from "../state/store";
 import { pictureOf, pictureSize, preloadPictures } from "../project/assets";
@@ -65,7 +65,7 @@ export async function lookAtDesign(ids: unknown, max: unknown, room: Room = live
   if (!id) return { text: "There is nothing to look at yet. Draw or ask for a frame first.", isError: true };
   const el = doc.elements[id];
   await preloadPictures(doc);
-  const box = turnedBox({ x: 0, y: 0, width: el.width, height: el.height }, turnOf(el), anchorOf(el));
+  const box = boundsOf(el, { x: 0, y: 0, width: el.width, height: el.height });
   const k = Math.min(1, side(max) / Math.max(box.width, box.height));
   const sceneId = sceneOf(doc, id);
   const scene = sceneId ? doc.elements[sceneId] : null;
@@ -110,7 +110,7 @@ async function filmstrip(doc: Doc, id: string, sceneId: string, around: number, 
   const n = Math.round(num(count, 6, 2, 12));
   const step = num(gap, 0.25, 1 / 30, 10);
   const times = [...new Set(Array.from({ length: n }, (_, i) => Math.round(Math.max(0, Math.min(scene.duration - 0.001, around + (i - (n - 1) / 2) * step)) * 1000) / 1000))];
-  const box = turnedBox({ x: 0, y: 0, width: el.width, height: el.height }, turnOf(el), anchorOf(el));
+  const box = boundsOf(el, { x: 0, y: 0, width: el.width, height: el.height });
   const cols = times.length <= 4 ? times.length : Math.ceil(times.length / 2);
   const rows = Math.ceil(times.length / cols);
   const tileW = Math.max(64, Math.floor(longSide / cols));

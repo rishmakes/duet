@@ -1,6 +1,6 @@
 import { sceneOf } from "../document/time";
 import { drawElement } from "../canvas/render";
-import { anchorOf, topLevelOnly, turnOf, turnedBox } from "../document/geometry";
+import { boundsOf, topLevelOnly } from "../document/geometry";
 import type { Doc } from "../document/types";
 import { makePdf } from "./pdf";
 
@@ -46,7 +46,7 @@ export function renderPng(doc: Doc, id: string, scale: number): string {
 export function drawPicture(doc: Doc, id: string, scale: number, kind: "image/png" | "image/jpeg") {
   const el = doc.elements[id];
   // a turned thing needs a picture big enough to hold all of it
-  const box = turnedBox({ x: 0, y: 0, width: el.width, height: el.height }, turnOf(el), anchorOf(el));
+  const box = boundsOf(el, { x: 0, y: 0, width: el.width, height: el.height });
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(box.width * scale));
   canvas.height = Math.max(1, Math.round(box.height * scale));

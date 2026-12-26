@@ -57,42 +57,95 @@ export const anchorOf = (el: Pick<El, "anchorX" | "anchorY">): Anchor => ({ x: e
 export const pivotOf = (r: Rect, a: Anchor = MIDDLE) => ({ x: r.x + r.width * a.x, y: r.y + r.height * a.y });
 
 /**
- * How a box is placed on the page once it is turned around its anchor: a b c d e f, as the canvas reads
- * them. Every turned thing is drawn, hit and measured through this one placement, so the anchor counts
- * the same everywhere. Growing (#514) joins it here.
+ * How much a thing is grown, as a share each way: 1 is as it is, minus flips it (#514). Stored in percent,
+ * as After Effects shows it. Frames, groups and copies of components are not grown themselves for now.
  */
-export interface Placement {
+export interface Scale {
+  x: number;
+  y: number;
+}
+export const SAME: Scale = { x: 1, y: 1 };
+export const scaleOf = (el: El): Scale => (el.type === "frame" || el.type === "group" || el.type === "instance" ? SAME : { x: (el.scaleX ?? 100) / 100, y: (el.scaleY ?? 100) / 100 });
+const plain = (sc: Scale) => sc.x === 1 && sc.y === 1;
+/** Is a thing drawn other than as its plain upright box: turned, grown or flipped? */
+export const isPlaced = (el: El): boolean => !!turnOf(el) || !plain(scaleOf(el));
+
+/** The turn and growth of a placement, without where it goes: a b c d, as the canvas reads them. */
+export interface Linear {
   a: number;
   b: number;
   c: number;
   d: number;
+}
+export function linear(deg: number, sc: Scale = SAME): Linear {
+  const t = (deg * Math.PI) / 180;
+  const c = deg ? Math.cos(t) : 1;
+  const s = deg ? Math.sin(t) : 0;
+  return { a: c * sc.x, b: s * sc.x, c: -s * sc.y, d: c * sc.y };
+}
+export const linearOf = (el: El): Linear => linear(turnOf(el), scaleOf(el));
+const isSame = (l: Linear) => l.a === 1 && l.b === 0 && l.c === 0 && l.d === 1;
+/** A direction once turned and grown. */
+export const placedVector = (l: Linear, dx: number, dy: number) => ({ x: l.a * dx + l.c * dy, y: l.b * dx + l.d * dy });
+/** The direction that turns and grows into this one. */
+export function unplacedVector(l: Linear, dx: number, dy: number) {
+  const det = l.a * l.d - l.b * l.c || 1e-9;
+  return { x: (l.d * dx - l.c * dy) / det, y: (l.a * dy - l.b * dx) / det };
+}
+
+/**
+ * How a box is placed on the page once it is grown and turned around its anchor: a b c d e f, as the
+ * canvas reads them. Every turned or grown thing is drawn, hit and measured through this one placement,
+ * so the anchor point and scale count the same everywhere.
+ */
+export interface Placement extends Linear {
   e: number;
   f: number;
 }
-export function placement(r: Rect, deg: number, an: Anchor = MIDDLE): Placement {
-  if (!deg) return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+export function placement(r: Rect, deg: number, an: Anchor = MIDDLE, sc: Scale = SAME): Placement {
+  const l = linear(deg, sc);
+  if (isSame(l)) return { ...l, e: 0, f: 0 };
   const p = pivotOf(r, an);
-  const t = (deg * Math.PI) / 180;
-  const c = Math.cos(t);
-  const s = Math.sin(t);
-  return { a: c, b: s, c: -s, d: c, e: p.x - c * p.x + s * p.y, f: p.y - s * p.x - c * p.y };
+  const at = placedVector(l, p.x, p.y);
+  return { ...l, e: p.x - at.x, f: p.y - at.y };
 }
 /** A thing's placement when its box is drawn at r: on the page, or on the screen at any zoom. */
-export const placementIn = (el: El, r: Rect): Placement => placement(r, turnOf(el), anchorOf(el));
+export const placementIn = (el: El, r: Rect): Placement => placement(r, turnOf(el), anchorOf(el), scaleOf(el));
 /** A thing's placement, given where its box sits on the page. */
 export const placementOf = (el: El, x0: number, y0: number): Placement => placementIn(el, { x: x0, y: y0, width: el.width, height: el.height });
 /** Where an upright point lands once placed. */
-export const placed = (m: Placement, x: number, y: number) => ({ x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f });
+export const placed = (m: Placement, x: number, y: number) => {
+  const v = placedVector(m, x, y);
+  return { x: v.x + m.e, y: v.y + m.f };
+};
 /** The upright point that lands here: a point on the page turned back into the thing's own upright box. */
-export function unplaced(m: Placement, x: number, y: number) {
-  const det = m.a * m.d - m.b * m.c;
-  const dx = x - m.e;
-  const dy = y - m.f;
-  return { x: (m.d * dx - m.c * dy) / det, y: (m.a * dy - m.b * dx) / det };
+export const unplaced = (m: Placement, x: number, y: number) => unplacedVector(m, x - m.e, y - m.f);
+
+/**
+ * The box as you see it before it is turned: grown around its anchor point, with where the anchor point
+ * sits in it. Outlines and handles are drawn on it, so they keep their own size however big a thing is.
+ */
+export function grownBox(r: Rect, an: Anchor, sc: Scale): { box: Rect; an: Anchor } {
+  if (plain(sc)) return { box: r, an };
+  const p = pivotOf(r, an);
+  const xs = [p.x + sc.x * (r.x - p.x), p.x + sc.x * (r.x + r.width - p.x)];
+  const ys = [p.y + sc.y * (r.y - p.y), p.y + sc.y * (r.y + r.height - p.y)];
+  const box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.abs(xs[1] - xs[0]), height: Math.abs(ys[1] - ys[0]) };
+  return { box, an: { x: box.width ? (p.x - box.x) / box.width : 0.5, y: box.height ? (p.y - box.y) / box.height : 0.5 } };
+}
+/** The outline of a thing drawn at r, as you see it: its grown box, and the turn that places it. */
+export function outlineIn(el: El, r: Rect): { box: Rect; m: Placement } {
+  const g = grownBox(r, anchorOf(el), scaleOf(el));
+  return { box: g.box, m: placement(g.box, turnOf(el), g.an) };
 }
 
-/** The upright box that holds a box once it is turned around its anchor. */
-export function turnedBox(r: Rect, deg: number, an: Anchor = MIDDLE): Rect {
+/** The upright box that holds a box once it is grown and turned around its anchor. */
+export function turnedBox(r: Rect, deg: number, an: Anchor = MIDDLE, sc: Scale = SAME): Rect {
+  if (!plain(sc)) {
+    const m = placement(r, deg, an, sc);
+    const pts = [placed(m, r.x, r.y), placed(m, r.x + r.width, r.y), placed(m, r.x, r.y + r.height), placed(m, r.x + r.width, r.y + r.height)];
+    return unionRect(pts.map((p) => ({ ...p, width: 0, height: 0 })))!;
+  }
   if (!deg) return r;
   const a = (deg * Math.PI) / 180;
   const c = Math.abs(Math.cos(a));
@@ -103,24 +156,23 @@ export function turnedBox(r: Rect, deg: number, an: Anchor = MIDDLE): Rect {
   const mid = an.x === 0.5 && an.y === 0.5 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : placed(placement(r, deg, an), r.x + r.width / 2, r.y + r.height / 2);
   return { x: mid.x - width / 2, y: mid.y - height / 2, width, height };
 }
+/** The upright box that holds a thing drawn at r, as it is placed. */
+export const boundsOf = (el: El, r: Rect): Rect => turnedBox(r, turnOf(el), anchorOf(el), scaleOf(el));
 
-/** The upright box on the page that holds a thing as it is drawn, turned or not. */
-export function worldBounds(doc: Doc, id: string): Rect {
-  const el = doc.elements[id];
-  return turnedBox(worldRect(doc, id), turnOf(el), anchorOf(el));
-}
+/** The upright box on the page that holds a thing as it is drawn, turned, grown or not. */
+export const worldBounds = (doc: Doc, id: string): Rect => boundsOf(doc.elements[id], worldRect(doc, id));
 
 /**
- * A turned thing spins around its anchor. When its box changes, or its anchor moves, the point it turns
- * around moves, and the thing would jump. Given the old box and the new one (both as they sit before
- * turning), this is where the new box must go so that what you see stays put.
+ * A turned or grown thing is placed around its anchor. When its box changes, or its anchor moves, the
+ * point it is placed around moves, and the thing would jump. Given the old box and the new one (both as
+ * they sit before placing), this is where the new box must go so that what you see stays put.
  */
-export function keepInPlace(before: Rect, after: Rect, deg: number, an: Anchor = MIDDLE, anBefore: Anchor = an): Rect {
-  if (!deg) return after;
+export function keepInPlace(before: Rect, after: Rect, l: Linear, an: Anchor = MIDDLE, anBefore: Anchor = an): Rect {
+  if (isSame(l)) return after;
   const was = pivotOf(before, anBefore);
   const now = pivotOf(after, an);
-  // the old pivot, seen from the new one, swings with the turn; the box follows the difference
-  const v = turnVector(was.x - now.x, was.y - now.y, deg);
+  // the old pivot, seen from the new one, is turned and grown; the box follows the difference
+  const v = placedVector(l, was.x - now.x, was.y - now.y);
   return { x: after.x + (was.x - now.x) - v.x, y: after.y + (was.y - now.y) - v.y, width: after.width, height: after.height };
 }
 
@@ -237,7 +289,7 @@ export function hitTest(doc: Doc, wx: number, wy: number, ignore: Set<string> = 
       if (!el || ignore.has(el.id) || el.type === "sound" || el.hidden) continue;
       const r = { x: ox + el.x, y: oy + el.y, width: el.width, height: el.height };
       // for a turned thing, turn the pointer back the other way and test it as if it were upright
-      const at = turnOf(el) ? unplaced(placementOf(el, r.x, r.y), px, py) : null;
+      const at = isPlaced(el) ? unplaced(placementOf(el, r.x, r.y), px, py) : null;
       const wx = at ? at.x : px;
       const wy = at ? at.y : py;
       if (el.type === "path" && !el.closed) {

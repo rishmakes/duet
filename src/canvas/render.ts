@@ -1,5 +1,5 @@
 import { soloView } from "./solo";
-import { anchorOf, ancestors, hasAnchor, maskOf, pivotOf, placed, placement, placementOf, turnOf, turnVector, worldBounds, worldRect } from "../document/geometry";
+import { anchorOf, ancestors, hasAnchor, isPlaced, maskOf, outlineIn, pivotOf, placed, placedVector, placementIn, placementOf, worldBounds, worldRect } from "../document/geometry";
 import type { Placement } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
@@ -133,19 +133,29 @@ function castShadow(ctx: CanvasRenderingContext2D, shadow: NonNullable<El["shado
   ctx.shadowOffsetY = shadow.x * m.b + shadow.y * m.d;
 }
 
-/** From here on, draw upright and it lands placed: turned around its anchor point. */
+/** From here on, draw upright and it lands placed: grown and turned around its anchor point. */
 const place = (ctx: CanvasRenderingContext2D, m: Placement) => ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
 
-/**
- * Draw on the screen as if a box were upright, while it is really turned around its anchor point.
- * `around` is the thing's own box when r is a little bigger than it, as the typing box is.
- */
-function turned(ctx: CanvasRenderingContext2D, r: Rect, el: El | undefined, paint: () => void, around: Rect = r) {
-  const deg = el ? turnOf(el) : 0;
-  if (!el || !deg) return paint();
+/** Draw a thing's own body at its box r as if it were upright, while it is really placed. */
+function turned(ctx: CanvasRenderingContext2D, r: Rect, el: El, paint: () => void) {
+  if (!isPlaced(el)) return paint();
   ctx.save();
-  place(ctx, placement(around, deg, anchorOf(el)));
+  place(ctx, placementIn(el, r));
   paint();
+  ctx.restore();
+}
+
+/**
+ * Draw an outline or handles around a thing drawn at r on the screen: on its box as you see it, grown
+ * but upright, then turned. Lines and handles keep their own size however big the thing is grown.
+ * `grow` makes the box a little bigger first, as the typing box is.
+ */
+function outlined(ctx: CanvasRenderingContext2D, r: Rect, el: El | undefined, paint: (box: Rect) => void, grow?: (box: Rect) => Rect) {
+  if (!el) return paint(grow ? grow(r) : r);
+  const o = outlineIn(el, r);
+  ctx.save();
+  place(ctx, o.m);
+  paint(grow ? grow(o.box) : o.box);
   ctx.restore();
 }
 
@@ -1248,7 +1258,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     const r = screenRect(s, worldRect(doc, hover));
     ctx.strokeStyle = COLORS.accent;
     ctx.lineWidth = 1;
-    turned(ctx, r, doc.elements[hover], () => ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.width, r.height));
+    outlined(ctx, r, doc.elements[hover], (b) => ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.width, b.height));
   }
 
   // selection
@@ -1259,7 +1269,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     // the words being typed have their own outline, the typing box: one box, not two
     if (id === s.editingId) continue;
     const r = screenRect(s, worldRect(doc, id));
-    turned(ctx, r, doc.elements[id], () => ctx.strokeRect(r.x, r.y, r.width, r.height));
+    outlined(ctx, r, doc.elements[id], (b) => ctx.strokeRect(b.x, b.y, b.width, b.height));
   }
   // where the AI has been pointed: a dashed outline and a small label, so it is plain what it is looking at
   const focused = s.focus.filter((id) => doc.elements[id]);
@@ -1344,9 +1354,7 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
   }
   if (sel.length === 1 && !s.overlay.nodeEdit) {
     const rect = screenRect(s, worldRect(doc, sel[0]));
-    // while its words are typed, the handles sit on the typing box, a little outside the words' own box
-    const r = sel[0] === s.editingId ? typingBox(rect) : rect;
-    const paintHandles = () => {
+    const paintHandles = (r: Rect) => {
       for (const hd of HANDLES) {
         const hx = r.x + r.width * hd.fx;
         const hy = r.y + r.height * hd.fy;
@@ -1359,7 +1367,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
         ctx.stroke();
       }
     };
-    turned(ctx, r, doc.elements[sel[0]], paintHandles, rect);
+    // while its words are typed, the handles sit on the typing box, a little outside the words' own box
+    outlined(ctx, rect, doc.elements[sel[0]], paintHandles, sel[0] === s.editingId ? typingBox : undefined);
   }
   const spot = anchorSpot(s, doc);
   if (spot) {
@@ -1450,15 +1459,14 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
   if (ne && doc.elements[ne.id]?.type === "path") {
     const el = doc.elements[ne.id];
     const at = worldRect(doc, ne.id);
-    const turn = turnOf(el);
     const m = placementOf(el, at.x, at.y);
     const nodes = toAbs(el, at.x, at.y).map((n) => {
       // the points follow the turn of the shape
       const p = placed(m, n.x, n.y);
       const a = toScreen(s, p.x, p.y);
       const z = s.viewport.zoom;
-      const i = turnVector(n.ix, n.iy, turn);
-      const o = turnVector(n.ox, n.oy, turn);
+      const i = placedVector(m, n.ix, n.iy);
+      const o = placedVector(m, n.ox, n.oy);
       return { x: a.x, y: a.y, ix: i.x * z, iy: i.y * z, ox: o.x * z, oy: o.y * z };
     });
     nodes.forEach((n, i) => {

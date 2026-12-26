@@ -1,7 +1,7 @@
 import { paintedUrl } from "../project/assets";
 import { layoutText, lineStep, lineWidth } from "../canvas/text";
 import { isLooseCopy } from "./components";
-import { anchorOf, maskOf, pivotOf, turnOf, turnedBox } from "./geometry";
+import { anchorOf, boundsOf, isPlaced, maskOf, pivotOf, placementOf, scaleOf, turnOf } from "./geometry";
 import { pathData, toAbs } from "./path";
 import type { Doc, El } from "./types";
 
@@ -34,14 +34,19 @@ export function toSvg(doc: Doc, id: string): string {
 
   // a turned thing is drawn upright, then placed: turned around its anchor point
   const placedAt = (el: El, x: number, y: number) => {
-    if (!turnOf(el)) return "";
+    if (!isPlaced(el)) return "";
+    const sc = scaleOf(el);
+    if (sc.x !== 1 || sc.y !== 1) {
+      const m = placementOf(el, x, y);
+      return ` transform="matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].map(num).join(" ")})"`;
+    }
     const p = pivotOf({ x, y, width: el.width, height: el.height }, anchorOf(el));
     return ` transform="rotate(${num(turnOf(el))} ${num(p.x)} ${num(p.y)})"`;
   };
   const draw = (el: El, dx: number, dy: number): string => {
     if (el.hidden) return "";
     const body = shape(el, dx, dy);
-    if (!turnOf(el) || !body) return body;
+    if (!isPlaced(el) || !body) return body;
     return `<g${placedAt(el, dx + el.x, dy + el.y)}>${body}</g>`;
   };
 
@@ -175,7 +180,7 @@ export function toSvg(doc: Doc, id: string): string {
   };
 
   // draw the element at the top-left corner of the picture, with room for all of it when it is turned
-  const box = turnedBox({ x: 0, y: 0, width: root.width, height: root.height }, turnOf(root), anchorOf(root));
+  const box = boundsOf(root, { x: 0, y: 0, width: root.width, height: root.height });
   const body = draw({ ...root, x: 0 - box.x, y: 0 - box.y }, 0, 0);
   const w = num(box.width);
   const h = num(box.height);

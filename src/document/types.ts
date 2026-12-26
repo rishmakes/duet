@@ -156,7 +156,7 @@ export const playsFile = (el: { type: ElementType }) => el.type === "video" || e
 export const BLENDS = ["normal", "multiply", "screen", "overlay", "soft-light", "darken", "lighten", "add"] as const;
 export type Blend = (typeof BLENDS)[number];
 
-export const MOVING = ["x", "y", "width", "height", "opacity", "rotation", "anchorX", "anchorY", "volume"] as const;
+export const MOVING = ["x", "y", "width", "height", "opacity", "rotation", "anchorX", "anchorY", "scaleX", "scaleY", "volume"] as const;
 export type Moving = (typeof MOVING)[number];
 
 /** How many picture pixels one painted patch covers on each side. */
@@ -184,6 +184,9 @@ export interface El {
   /** The anchor point (#60): the spot it turns around, inside its own box, 0 to 1 each way. 0.5 and 0.5 is the middle. Moving it keeps the thing where it is on screen. */
   anchorX: number;
   anchorY: number;
+  /** Scale (#514), in percent each way, around the anchor point: 100 is as it is, minus flips. It grows everything about it, stroke, corners and words too, as in After Effects. Its size stays its own. */
+  scaleX: number;
+  scaleY: number;
   text: string;
   fontSize: number;
   /** Text only. Empty means the system font. Any font installed on the computer works. */
