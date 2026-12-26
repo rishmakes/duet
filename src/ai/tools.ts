@@ -49,6 +49,7 @@ import { parentOf } from "../state/directions";
 import { addMsg, askDesigner, conversationProject, getChat, messagesOf, setMinimized, taskOf, updateMsg } from "./chat";
 import { outsideRules, skillsText } from "./rules";
 import { isOutside } from "./who";
+import { getPage } from "../ui/pages";
 import { getSkills, keepTaughtSkill } from "./skills";
 
 /**
@@ -2474,11 +2475,18 @@ function inLine(name: string, raw: unknown, by: string | undefined, thread: stri
   });
 }
 
-/** Ask the designer before a change. Duet may be running with no window for an outside AI, so the window comes back first. */
+/**
+ * Ask the designer before a change. Duet may be running with no window for an outside AI, so the window comes back first.
+ * The question also shows in the middle of Duet when the designer would not see it in the chat (#521): an AI working
+ * from its own window, the chat folded away, or a page such as Home over it.
+ */
 function ask(summary: string, by?: string): Promise<boolean> {
   void invoke("bring_back").catch(() => undefined);
-  return askDesigner(summary, by);
+  return askDesigner(summary, by, outOfChat(by));
 }
+
+/** Whether the designer would miss a question that is only in the chat. */
+export const outOfChat = (by?: string) => isOutside(by) || getChat().minimized || getPage() !== null;
 
 async function answerTool(name: string, raw: unknown, by?: string): Promise<ToolResult> {
   const a = (raw && typeof raw === "object" ? raw : {}) as Args;

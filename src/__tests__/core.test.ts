@@ -1860,10 +1860,12 @@ describe("what the AI can ask for", () => {
     setMinimized(true);
     const asked = callTool("delete_elements", { ids: [a] });
     await Promise.resolve();
-    // the question is put in front of the designer, even if the chat was folded away
-    expect(getChat().minimized).toBe(false);
+    // the question is put in front of the designer, even if the chat was folded away: in the middle of Duet (#521)
+    expect(getChat().minimized).toBe(true);
     const question = getChat().messages.slice(-1)[0];
     expect(question.approval?.status).toBe("waiting");
+    expect(getChat().asking.map((q) => q.id)).toEqual([question.id]);
+    setMinimized(false);
     answerApproval(question.id, false);
     expect((await asked).isError).toBe(true);
     expect(currentDoc().elements[a]).toBeTruthy();

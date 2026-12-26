@@ -1,9 +1,9 @@
-import { OUTSIDE, isOutside, toolLabel } from "../ai/who";
+import { OUTSIDE, isOutside, plainName, toolLabel } from "../ai/who";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { detectAgent, sendToAgent, sendToTask, stopAgent } from "../ai/agent";
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri } from "../project/project";
-import { AGENTS, CLAUDE_MODELS, EFFORTS, EFFORT_NAMES, answerApproval, nameAgents, removePicture, renameAgent, tookLine, setEffort, setModel, newTask, setAgent, setMinimized, setMode, showThread, updateMsg, useChat } from "../ai/chat";
+import { AGENTS, CLAUDE_MODELS, EFFORTS, EFFORT_NAMES, allowAllFrom, answerApproval, askAgain, nameAgents, removePicture, renameAgent, tookLine, setEffort, setModel, newTask, setAgent, setMinimized, setMode, showThread, updateMsg, useChat } from "../ai/chat";
 import { giveNames, nameOf } from "../ai/names";
 import { chatHistory, findInHistory } from "./chatHistory";
 import type { Found, Item } from "./chatHistory";
@@ -104,6 +104,7 @@ function ChatBody({ docked = false, extra, onFold, full = false, foldable = fals
   const mainMessages = useChat((s) => s.messages);
   const messages = task ? task.messages : mainMessages;
   const mode = useChat((s) => s.mode);
+  const trusted = useChat((s) => s.trusted);
   const mainRunning = useChat((s) => s.running);
   const running = task ? task.running : mainRunning;
   const folded = useChat((s) => s.minimized);
@@ -1066,6 +1067,11 @@ function ChatBody({ docked = false, extra, onFold, full = false, foldable = fals
                         <>
                           <span onClick={() => answerApproval(m.id, true)}>Allow</span>
                           <span onClick={() => answerApproval(m.id, false)}>Not now</span>
+                          {m.approval.by && (
+                            <span title="Allow this and everything from this AI until Duet closes" onClick={() => allowAllFrom(m.id, m.approval!.by!)}>
+                              Allow all
+                            </span>
+                          )}
                         </>
                       ) : (
                         <em>{m.approval.status === "allowed" ? "Allowed" : "Not now"}</em>
@@ -1143,6 +1149,12 @@ function ChatBody({ docked = false, extra, onFold, full = false, foldable = fals
             </div>
           )}
           {projectName && (!docked || !isEmpty) && <div className="working-on" title="The AI works on the project that is open here.">Working on: {projectName}</div>}
+          {trusted.map((b) => (
+            <div key={b} className="focus-chip" data-name="trusted" title="Allowed with Allow all. It lasts until Duet closes.">
+              <span>{plainName(b)} may change things without asking</span>
+              <button aria-label={`Ask before changes from ${plainName(b)} again`} onClick={() => askAgain(b)}>×</button>
+            </div>
+          ))}
           {focusNames.length > 0 && (!docked || !isEmpty) && (
             <div className="focus-chip" title="The AI is told to work here. Nothing else is blocked. Press Tab on the canvas to change it.">
               <span>AI focus: {focusNames.slice(0, 3).join(", ")}{focusNames.length > 3 ? ` and ${focusNames.length - 3} more` : ""}</span>
