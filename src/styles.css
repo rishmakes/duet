@@ -12598,6 +12598,36 @@ button.ctx-item.store-make-option:hover {
   background: var(--time-sound-soft);
   color: var(--time-sound);
 }
+/* scenes and footage each have their own space in Media (#504) */
+.media-section {
+  grid-column: 1 / -1;
+  padding: 8px 10px 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+/* the small picture at the start of a list row, the shape of what it shows */
+.media-row-face {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 20px;
+  margin-right: 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.media-row-face.kind-scene {
+  background: var(--accent-soft);
+}
+.media-row-shape {
+  border-radius: 2px;
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
 .media-tile-face.kind-scene {
   background: var(--accent-soft);
   color: var(--accent);

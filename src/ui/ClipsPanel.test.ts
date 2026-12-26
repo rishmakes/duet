@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
-import { entriesOf, isRenameKey, savedView, shown, tilePreviewOf } from "./ClipsPanel";
+import { entriesOf, headingBefore, isRenameKey, savedView, shown, tilePreviewOf } from "./ClipsPanel";
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -28,12 +28,24 @@ describe("Media", () => {
     expect([...shown(entriesOf(d), "scene", "")]).toEqual(["scene:f"]);
   });
 
-  it("opens in grid view by default and keeps a saved list choice (#247)", () => {
-    expect(savedView()).toBe("grid");
-    localStorage.setItem("duet.media.view", "list");
+  it("opens as a list by default and keeps a saved grid choice (#504)", () => {
     expect(savedView()).toBe("list");
     localStorage.setItem("duet.media.view", "grid");
     expect(savedView()).toBe("grid");
+    localStorage.setItem("duet.media.view", "list");
+    expect(savedView()).toBe("list");
+  });
+
+  // people mixed up the scenes with the footage they are made from: scenes get a space of their own on top (#504)
+  it("heads the scenes and the footage as two spaces, only when there are scenes", () => {
+    let d = runCommand(emptyDoc(), "create_element", { id: "f", type: "frame", x: 0, y: 0, width: 1080, height: 1920 });
+    d = runCommand(d, "set_duration", { id: "f", seconds: 8 });
+    d = runCommand(d, "add_media", { items: [{ id: "k", name: "logo.png", kind: "image", src: "/l.png" }, { id: "j", name: "b.png", kind: "image", src: "/b.png" }] });
+    const list = entriesOf(d);
+    expect(list.map((_, i) => headingBefore(list, i))).toEqual(["Scenes", "Footage", null]);
+    expect(list[0].shape).toEqual([1080, 1920]);
+    const footage = list.slice(1);
+    expect(footage.map((_, i) => headingBefore(footage, i))).toEqual([null, null]);
   });
 
   it("picks the real preview for pictures, video clips and sounds, and leaves folders and scenes as icons (#247)", () => {

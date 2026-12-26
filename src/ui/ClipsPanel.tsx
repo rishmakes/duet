@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import Icon from "./Icons";
 import type { IconName } from "./Icons";
@@ -17,7 +17,7 @@ import { useOpenMenu } from "./PopMenu";
 import { noPicks, pick, type PickAct } from "./mediaPick";
 
 /** One thing in Media: a scene of this video, a clip, a sound, a picture, or a folder. */
-export type Entry = Omit<MediaItem, "kind"> & { kind: MediaItem["kind"] | "scene" };
+export type Entry = Omit<MediaItem, "kind"> & { kind: MediaItem["kind"] | "scene"; /** A scene's size and background, for its small picture (#504). */ shape?: [number, number]; fill?: string };
 
 type Show = "all" | "scene" | "video" | "sound" | "image";
 const SHOWS: [Show, string, IconName][] = [
@@ -45,8 +45,19 @@ export function entriesOf(doc: Doc): Entry[] {
   const scenes: Entry[] = doc.rootIds
     .map((id) => doc.elements[id])
     .filter((e) => e && e.type === "frame" && e.duration > 0)
-    .map((e) => ({ id: SCENE + e.id, name: e.name, kind: "scene", length: e.duration }));
+    .map((e) => ({ id: SCENE + e.id, name: e.name, kind: "scene", length: e.duration, shape: [e.width, e.height], fill: e.fill }));
   return [...scenes, ...kept];
+}
+
+/**
+ * Scenes have a space of their own at the top of Media, apart from the footage they are made from (#504): the heading
+ * that goes before an entry when it starts a space, or null. Only shown when there are scenes, so footage alone needs none.
+ */
+export function headingBefore(list: Entry[], i: number): "Scenes" | "Footage" | null {
+  if (!list.some(isScene)) return null;
+  const now = isScene(list[i]);
+  if (i > 0 && isScene(list[i - 1]) === now) return null;
+  return now ? "Scenes" : "Footage";
 }
 
 /** What shows: each thing that matches, and every folder on the way to one. Folders and order are never changed. */
@@ -77,10 +88,10 @@ type View = "list" | "grid";
 const VIEW_KEY = "duet.media.view";
 export const savedView = (): View => {
   try {
-    // the clips show as tiles, three across, unless the designer picked the list
-    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+    // a list first, scenes on top, each row with a small picture, unless the designer picked the tiles (#504)
+    return localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list";
   } catch {
-    return "grid";
+    return "list";
   }
 };
 
@@ -103,7 +114,7 @@ export function tilePreviewOf(m: Pick<Entry, "kind" | "src">): TilePreview {
 }
 
 /** Real preview inside a Media grid tile, keeping the kind icon visible until the preview is ready (or if it fails). */
-function TilePreviewFace({ item }: { item: Entry }) {
+function TilePreviewFace({ item, small }: { item: Entry; small?: boolean }) {
   const preview = tilePreviewOf(item);
   const imgRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -167,7 +178,7 @@ function TilePreviewFace({ item }: { item: Entry }) {
 
   return (
     <>
-      {!ready && <Icon name={ICON[item.kind]} size={22} />}
+      {!ready && <Icon name={ICON[item.kind]} size={small ? 12 : 22} />}
       {showImg && (
         <img
           ref={imgRef}
@@ -191,6 +202,25 @@ function TilePreviewFace({ item }: { item: Entry }) {
         />
       )}
     </>
+  );
+}
+
+/** The small picture at the start of a list row (#504): a scene as a box of its shape and background, footage as its preview. */
+function RowFace({ m }: { m: Entry }) {
+  if (isScene(m)) {
+    // the scene's shape, as big as fits the face: wide, tall or square
+    const [w, h] = m.shape ?? [16, 9];
+    const k = Math.min(24 / Math.max(1, w), 16 / Math.max(1, h));
+    return (
+      <span className="media-row-face kind-scene" aria-hidden>
+        <span className="media-row-shape" style={{ width: Math.max(5, w * k), height: Math.max(5, h * k), background: m.fill || undefined }} />
+      </span>
+    );
+  }
+  return (
+    <span className={`media-row-face kind-${m.kind}`} aria-hidden>
+      <TilePreviewFace item={m} small />
+    </span>
   );
 }
 
@@ -435,7 +465,9 @@ export default function ClipsPanel() {
   const rows: React.ReactNode[] = [];
   const walk = (folderId: string | undefined, depth: number) => {
     const here = order(media.filter((m) => m.folderId === folderId && visible.has(m.id)));
-    for (const m of here) {
+    here.forEach((m, i) => {
+      const head = depth === 0 ? headingBefore(here, i) : null;
+      if (head) rows.push(<div key={`head-${head}`} className="media-section" data-name={`media-section-${head}`}>{head}</div>);
       listOrder.push(m.id);
       const folder = m.kind === "folder";
       const open = folder && (filtering || !shut.has(m.id));
@@ -458,7 +490,7 @@ export default function ClipsPanel() {
           ) : (
             <span className="fold-arrow-gap" />
           )}
-          <Icon name={ICON[m.kind]} size={14} className="ico" />
+          {folder ? <Icon name={ICON[m.kind]} size={14} className="ico" /> : <RowFace m={m} />}
           {nameOrBox(m)}
           {inVideo(m)}
           {isScene(m) && m.id === SCENE + openScene && <i className="media-open" title="Open on the timeline">▶</i>}
@@ -473,7 +505,7 @@ export default function ClipsPanel() {
         </div>,
       );
       if (open) walk(m.id, depth + 1);
-    }
+    });
   };
 
   // the grid: one folder at a time; while finding, everything that matches
@@ -634,11 +666,13 @@ export default function ClipsPanel() {
               </div>
             ) : (
               <div className="media-grid">
-                {tiles.map((m) => {
+                {tiles.map((m, i) => {
                   const length = lengthOfEntry(m);
+                  const head = headingBefore(tiles, i);
                   return (
+                    <Fragment key={m.id}>
+                    {head && <div className="media-section" data-name={`media-section-${head}`}>{head}</div>}
                     <div
-                      key={m.id}
                       className={`media-tile ${over === m.id ? "drop-inside" : ""} ${picked.has(m.id) ? "sel" : ""}`}
                       data-name={isScene(m) ? "media-scene" : "clip"}
                       {...handlers(m)}
@@ -659,6 +693,7 @@ export default function ClipsPanel() {
                       </div>
                       {nameOrBox(m)}
                     </div>
+                    </Fragment>
                   );
                 })}
               </div>
