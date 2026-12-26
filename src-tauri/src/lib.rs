@@ -958,6 +958,23 @@ fn open_once(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> 
     builder
 }
 
+/// Asks Windows 11 for the round corners its own windows have; a full window stays square, as Windows does it.
+/// Windows 10 rounds no window and says no, which leaves the corners square (the creator, 26 Dec, #433).
+#[cfg(windows)]
+fn round_corners(window: &tauri::WebviewWindow) {
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: *mut core::ffi::c_void, attribute: u32, value: *const core::ffi::c_void, size: u32) -> i32;
+    }
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_ROUND: u32 = 2;
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            DwmSetWindowAttribute(hwnd.0 as _, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND as *const u32 as *const core::ffi::c_void, 4);
+        }
+    }
+}
+
 pub fn run() {
     note_panics();
     open_once(tauri::Builder::default())
@@ -1082,13 +1099,14 @@ pub fn run() {
                 }
             }
             // On Windows, Duet's own top bar is the title bar, with the menu and the window buttons in it (#433).
-            // The edges still resize and the shadow stays.
+            // The edges still resize and the shadow stays, and the corners are round when the window is not full.
             #[cfg(windows)]
             {
                 use tauri::Manager;
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_decorations(false);
                     let _ = window.set_shadow(true);
+                    round_corners(&window);
                 }
             }
             ai::start(app.handle()).map_err(|e| format!("Could not start the agent bridge: {e}"))?;

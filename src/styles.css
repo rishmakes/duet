@@ -12074,38 +12074,42 @@ button.ctx-item.store-make-option:hover {
 }
 
 /* Windows: Duet's own title bar, thin, across the very top, like Photoshop's (#433). Everything else starts below it. */
+/* Windows' own top bar, slim like the bar under the timeline (the creator, 26 Dec: it looked bulky) */
+:root {
+  --win-bar: 24px;
+}
 .win-titlebar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   z-index: 9500;
-  height: 26px;
+  height: var(--win-bar);
   display: flex;
   align-items: stretch;
   padding-left: 6px;
   /* part of the frame (#448): the frame shade, and no line between it and the top bar */
   background: var(--bg);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   user-select: none;
 }
 .app.win {
-  height: calc(100vh - 26px);
-  margin-top: 26px;
+  height: calc(100vh - var(--win-bar));
+  margin-top: var(--win-bar);
 }
 .app.win .home-screen {
-  top: 26px;
+  top: var(--win-bar);
 }
 .win-titlebar-mark {
   display: grid;
   place-items: center;
-  width: 26px;
+  width: 24px;
   opacity: 0.7;
 }
 .win-titlebar-mark .duet-mark {
-  width: 15px;
-  height: 11px;
+  width: 13px;
+  height: 10px;
 }
 .win-titlebar-room {
   flex: 1;
@@ -12118,13 +12122,13 @@ button.ctx-item.store-make-option:hover {
   flex: none;
 }
 .win-menu-name {
-  padding: 0 8px;
+  padding: 0 7px;
   border: none;
   border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   cursor: default;
 }
 .win-menu-name:hover {
@@ -12165,7 +12169,7 @@ button.ctx-item.store-make-option:hover {
 }
 /* small and quiet until the pointer is on them */
 .win-btn {
-  width: 42px;
+  width: 40px;
   display: grid;
   place-items: center;
   border: none;

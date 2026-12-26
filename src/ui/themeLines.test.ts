@@ -97,6 +97,16 @@ describe("a picked gap (#525)", () => {
   });
 });
 
+describe("Windows' own top bar is slim (#433)", () => {
+  it("small words, one height shared by the bar and the room under it", () => {
+    const bar = css.match(/\n\.win-titlebar \{([^}]*)\}/)?.[1] ?? "";
+    const name = css.match(/\n\.win-menu-name \{([^}]*)\}/)?.[1] ?? "";
+    expect(bar).toContain("height: var(--win-bar)");
+    expect(name).toContain("font-size: 11px");
+    expect(css).not.toMatch(/\.app\.win[^{]*\{[^}]*26px/);
+  });
+});
+
 describe("the bar under the timeline (#335)", () => {
   it("the bar under the timeline is thin, and a full row scrolls sideways", () => {
     const bar = css.match(/\n\.time-actions \{([^}]*)\}/)?.[1] ?? "";
