@@ -1,4 +1,5 @@
 import { agentIsDriving } from "../ui/dialog";
+import { closeIf } from "../ui/pages";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
 import { inTestDesign, keepTestDesign, leaveTestDesign, openProjectAt, startTestDesign } from "../project/project";
@@ -1168,6 +1169,8 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     if (busy && busy !== by) return fail(`${busy} changed this project less than two minutes ago and may still be working on it. A test design would take the project away from it. Wait, or check in another copy of Duet.`);
     const why = await startTestDesign(a.sample ? sampleDoc() : emptyDoc());
     if (why) return fail(why);
+    // Home stayed over the test design, hiding every check from the creator watching (show the work)
+    closeIf("home");
     // the one asking works in the test design from now on, not in the project it put away
     if (by) bindAi(by, getState().project.file);
     await settle();
