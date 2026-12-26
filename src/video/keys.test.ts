@@ -64,3 +64,14 @@ describe("what shows next", () => {
     expect(nextReveal({ groups: ["Size"], ids: ["b"] }, "Position", ["a"], true)).toEqual({ groups: ["Position"], ids: ["a"] });
   });
 });
+
+describe("Option A (#60)", () => {
+  it("shows only the anchor point, as A does in After Effects", () => {
+    scene();
+    select(["a"]);
+    press(key("KeyA"));
+    expect(getLayout().keyReveal).toEqual({ groups: ["Anchor point"], ids: ["a"] });
+    press(key("KeyP", true));
+    expect(getLayout().keyReveal?.groups).toEqual(["Anchor point", "Position"]);
+  });
+});

@@ -48,11 +48,11 @@ export function curveAt(c: readonly [number, number, number, number], p: number)
 
 /** The changes over time a designer thinks of as one thing, in the order they are listed. */
 export const KEY_GROUPS: { name: string; props: Moving[] }[] = [
+  { name: "Anchor point", props: ["anchorX", "anchorY"] },
   { name: "Position", props: ["x", "y"] },
   { name: "Size", props: ["width", "height"] },
   { name: "Opacity", props: ["opacity"] },
   { name: "Rotation", props: ["rotation"] },
-  { name: "Anchor point", props: ["anchorX", "anchorY"] },
 ];
 
 /** The value at one moment. Before the first key it holds the first value, after the last it holds the last. */

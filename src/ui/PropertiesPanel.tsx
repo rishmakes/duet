@@ -7,7 +7,7 @@ import { BLENDS } from "../document/types";
 import type { Blend, El, Layout, Moving } from "../document/types";
 import SoundSection from "./SoundSection";
 import { canBeComponent, isLooseCopy } from "../document/components";
-import { canTurn } from "../document/geometry";
+import { canTurn, hasAnchor } from "../document/geometry";
 import { defaultLayout } from "../document/layout";
 import { newId } from "../commands";
 import { captionMates, isCaption } from "../document/captions";
@@ -1139,6 +1139,17 @@ export default function PropertiesPanel() {
               <NumField label="Rotation" mark={mark("rotation")} value={fieldValue(one, "rotation")} onCommit={(n) => setField(ids, one, "rotation", n)} onDrag={(n) => setField(ids, one, "rotation", n, true)} />
             </>
           )}
+        </div>
+      )}
+
+      {mode === "motion" && one && hasAnchor(doc, one.id) && (
+        <div className="sec" data-name="anchor-point">
+          <h4>Anchor point</h4>
+          <div className={`field${keyed ? " paired" : ""}`}>
+            <NumField label="X" mark={mark("anchorX")} diamond={false} value={fieldValue(one, "anchorX")} onCommit={(n) => setField(ids, one, "anchorX", n)} onDrag={(n) => setField(ids, one, "anchorX", n, true)} />
+            <NumField label="Y" mark={mark("anchorY")} diamond={false} value={fieldValue(one, "anchorY")} onCommit={(n) => setField(ids, one, "anchorY", n)} onDrag={(n) => setField(ids, one, "anchorY", n, true)} />
+            {keyed && <KeyDiamond mark={keyMark(keyed, ["anchorX", "anchorY"], now, "anchor point")} />}
+          </div>
         </div>
       )}
 

@@ -1,5 +1,5 @@
 import { soloView } from "./solo";
-import { anchorOf, ancestors, canTurn, maskOf, pivotOf, placed, placement, placementOf, turnOf, turnVector, worldBounds, worldRect } from "../document/geometry";
+import { anchorOf, ancestors, hasAnchor, maskOf, pivotOf, placed, placement, placementOf, turnOf, turnVector, worldBounds, worldRect } from "../document/geometry";
 import type { Placement } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
@@ -84,7 +84,7 @@ export function anchorSpot(s: State, doc: Doc): { x: number; y: number; id: stri
   if (getLayout().mode !== "motion" || s.tool !== "move" || s.selection.length !== 1 || s.editingId || s.overlay.nodeEdit) return null;
   const id = s.selection[0];
   const el = doc.elements[id];
-  if (!el || el.type === "group" || !canTurn(doc, id)) return null;
+  if (!el || !hasAnchor(doc, id)) return null;
   return { ...pivotOf(screenRect(s, worldRect(doc, id)), anchorOf(el)), id };
 }
 export const ANCHOR_REACH = 8;

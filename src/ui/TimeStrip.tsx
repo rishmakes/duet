@@ -15,7 +15,7 @@ import { copyKeys, keyClipToText, nextKeyTime, pasteKeys, textToKeyClip } from "
 import Icon from "./Icons";
 import { NumField, fieldValue, setField } from "./NumField";
 import type { FieldProp } from "./NumField";
-import { canTurn } from "../document/geometry";
+import { canTurn, hasAnchor } from "../document/geometry";
 import { leftOut, toggleSolo, useSolo } from "../canvas/solo";
 import ClipFace from "./ClipFace";
 import VolumeLine from "./VolumeLine";
@@ -1615,7 +1615,9 @@ export default function TimeStrip() {
   const renderKindRows = (el: El) => {
     // its numbers where the playhead is, to read and change without the right panel (#503)
     const seen = posed.elements[el.id] ?? el;
-    return KEY_GROUPS.filter((g) => !revealed(el) || !!keyReveal?.groups.includes(g.name)).map((g) => {
+    // a group or a frame has no anchor point of its own, so no row for it
+    const groups = KEY_GROUPS.filter((g) => g.name !== "Anchor point" || hasAnchor(doc, el.id));
+    return groups.filter((g) => !revealed(el) || !!keyReveal?.groups.includes(g.name)).map((g) => {
       const times = [...new Set(g.props.flatMap((p) => (el.keys[p] ?? []).map((k) => k.t)))].sort((a, b) => a - b);
       const first = times[0] ?? 0;
       const last = times[times.length - 1] ?? 0;

@@ -1,6 +1,6 @@
 import { fitText } from "../canvas/text";
 import type { ClipPayload } from "../document/clipboard";
-import { anchorOf, ancestors, canMask, canTurn, descendants, keepInPlace, pivotOf, tidyAngle, topLevelOnly, turnCentre, turnOf, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
+import { anchorOf, ancestors, canMask, canTurn, descendants, hasAnchor, keepInPlace, pivotOf, tidyAngle, topLevelOnly, turnCentre, turnOf, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
 import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstances } from "../document/components";
 import { orderByPosition, relayout } from "../document/layout";
 import { CUT_MOVES, MOVING, playsFile } from "../document/types";
@@ -422,7 +422,7 @@ const setAnchor: CommandDef<SetAnchorArgs> = {
     const next = clone(doc);
     for (const id of a.ids) {
       const el = next.elements[id];
-      if (!el || !canTurn(next, id) || el.type === "group") continue;
+      if (!el || !hasAnchor(next, id)) continue;
       const was = anchorOf(el);
       const now = { x: Number.isFinite(a.x) ? a.x! : was.x, y: Number.isFinite(a.y) ? a.y! : was.y };
       const box = { x: el.x, y: el.y, width: el.width, height: el.height };
