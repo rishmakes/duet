@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
-import { idsToUnfoldForSelection, rowsBetween, rowsInOrder, toggleFold, VIDEO_TABS } from "./LayersPanel";
+import { idsToUnfoldForSelection, rowsBetween, rowsInOrder, toggleFold, VIDEO_TABS, boardsPlace } from "./LayersPanel";
 
 function sampleDoc() {
   let doc = emptyDoc();
@@ -111,5 +111,12 @@ describe("picking a range of layers", () => {
 describe("the tabs in Video (#523)", () => {
   it("read Media, Layers, Assets, Words, Captions, as the creator asked", () => {
     expect(VIDEO_TABS.map((t) => t.name)).toEqual(["Media", "Layers", "Assets", "Words", "Captions"]);
+  });
+});
+
+describe("where the boards sit (#524)", () => {
+  it("on top in Design, below the scenes in Video", () => {
+    expect(boardsPlace(false)).toBe("top");
+    expect(boardsPlace(true)).toBe("bottom");
   });
 });

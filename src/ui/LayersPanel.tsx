@@ -31,11 +31,14 @@ export const VIDEO_TABS: typeof ALL_TABS = [
   { key: "captions", name: "Captions", icon: "captions" },
 ];
 
+/** Where the boards sit in Layers: on top in Design, below the scenes in Video, so the scenes come first (#524). */
+export const boardsPlace = (video: boolean): "top" | "bottom" => (video ? "bottom" : "top");
+
 /**
- * The boards in this file, at the top of the layers: separate canvases, like New design, Old website and Ideas.
+ * The boards in this file, on top of the layers (below them in Video): separate canvases, like New design, Old website and Ideas.
  * Click one to open it, double click to rename, drag to reorder, right click for more. Drop layers on a board to move them there.
  */
-function Boards({ doc, dragging, onDropped }: { doc: Doc; dragging: React.MutableRefObject<string[]>; onDropped: () => void }) {
+function Boards({ doc, dragging, onDropped, below }: { doc: Doc; dragging: React.MutableRefObject<string[]>; onDropped: () => void; below?: boolean }) {
   const boards = boardsOf(doc);
   const open = openBoard(doc);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -62,7 +65,7 @@ function Boards({ doc, dragging, onDropped }: { doc: Doc; dragging: React.Mutabl
   };
 
   return (
-    <div className="boards">
+    <div className={`boards ${below ? "below" : ""}`}>
       <div className="boards-head">
         <span>Boards</span>
         <button className="boards-add" title="New board" onClick={() => dispatch("add_board", { id: newId("board") })}>
@@ -505,7 +508,7 @@ export default function LayersPanel() {
         ))}
         <FoldButton side={swapped ? "r" : "l"} folding title="Put the layers panel away" onClick={() => setLayout({ leftHidden: true })} />
       </div>
-      {tab === "layers" && <Boards doc={doc} dragging={dragging} onDropped={end} />}
+      {tab === "layers" && boardsPlace(video) === "top" && <Boards doc={doc} dragging={dragging} onDropped={end} />}
       {tab === "layers" && <div className="tip-line">Click a layer to find it. Cmd or Ctrl click to zoom to it.</div>}
         </div>
       }
@@ -547,6 +550,7 @@ export default function LayersPanel() {
           }}
         />
       </div>
+      {tab === "layers" && boardsPlace(video) === "bottom" && <Boards doc={doc} dragging={dragging} onDropped={end} below />}
     </SidePanel>
   );
 }

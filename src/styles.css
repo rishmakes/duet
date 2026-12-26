@@ -8942,6 +8942,11 @@ input.chathome-name.rename {
 .boards {
   padding: 4px 6px 6px;
 }
+/* in Video the boards come after the scenes, set apart by a line (#524) */
+.boards.below {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
 .boards-head {
   display: flex;
   align-items: center;
