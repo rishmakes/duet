@@ -108,6 +108,13 @@ describe("the bar under the timeline (#335)", () => {
 });
 
 describe("a part filling the window by ~ (#385)", () => {
+  it("tiles keep their size, so a wider panel shows more of them, never bigger ones", () => {
+    const rule = css.match(/\.media-grid,\s*\.brand-palette,\s*\.asset-tiles,\s*\.captions-tiles\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toContain("repeat(auto-fill, minmax(var(--tile), 1fr))");
+    for (const sel of [".media-grid", ".brand-palette", ".asset-tiles", ".captions-tiles"]) {
+      expect(css).not.toMatch(new RegExp(`\\n\\${sel} \\{[^}]*repeat\\(\\d`)); // no fixed count of columns left
+    }
+  });
   it("has no tool row, for the timeline, the picture or a panel", () => {
     const hidden = css.match(/([^{}]+)\{\s*display: none;\s*\}/g)?.find((r) => r.includes(".app.canvas-max .studio-bar")) ?? "";
     for (const sel of [".app.time-max .studio-bar", ".app.panel-max .studio-bar"]) expect(hidden).toContain(sel);

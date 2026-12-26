@@ -2625,7 +2625,7 @@ option {
 /* Brand kit in Assets panel */
 .brand-palette {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  --tile: 120px;
   gap: 12px 8px;
   margin: 8px 6px 6px;
 }
@@ -12566,8 +12566,7 @@ button.ctx-item.store-make-option:hover {
 }
 .media-grid {
   display: grid;
-  /* three even columns, whatever the panel's width */
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  --tile: 120px;
   align-content: start;
   gap: 10px;
   padding: 6px 10px;
@@ -13651,8 +13650,15 @@ button.ctx-item.store-make-option:hover {
 }
 .asset-tiles {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  --tile: 150px;
   gap: 14px 10px;
+}
+/* tiles keep their size: a wider panel, or the panel filling the window by ~, shows more of them, never bigger ones (#385) */
+.media-grid,
+.brand-palette,
+.asset-tiles,
+.captions-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr));
 }
 .asset-tiles .captions-tile-face {
   height: 88px;
@@ -13699,7 +13705,7 @@ button.ctx-item.store-make-option:hover {
   border-radius: 10px;
 }
 .asset-tiles.transition-tiles {
-  grid-template-columns: repeat(3, 1fr);
+  --tile: 120px;
   gap: 10px 8px;
 }
 .transition-tiles .asset-tile-face.t-cover {
@@ -13777,7 +13783,7 @@ button.ctx-item.store-make-option:hover {
 }
 .captions-tiles {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  --tile: 150px;
   gap: 14px 10px;
 }
 .captions-tile {
