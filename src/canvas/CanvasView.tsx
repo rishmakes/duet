@@ -375,10 +375,15 @@ export function fitView(box: Rect, width: number, height: number, maxZoom: numbe
   return { zoom, x: width / 2 - (box.x + box.width / 2) * zoom, y: height / 2 - (box.y + box.height / 2) * zoom };
 }
 
-function fitBox(box: Rect, width: number, height: number, maxZoom: number) {
+/** Frame a box in the view: gliding there, or at once when the view itself changed size (`now`). */
+function fitBox(box: Rect, width: number, height: number, maxZoom: number, now = false) {
   const to = fitView(box, width, height, maxZoom);
   fitLater = to ? null : { box, maxZoom };
-  if (to) glideTo(to);
+  if (!to) return;
+  if (now) {
+    stopGlide();
+    setViewport(to);
+  } else glideTo(to);
 }
 
 /** Show everything on the page. */
@@ -390,11 +395,11 @@ export function zoomToFit(width: number, height: number) {
 }
 
 /** Jump to whatever is selected, or to the given elements. */
-export function zoomToElements(ids: string[], width: number, height: number) {
+export function zoomToElements(ids: string[], width: number, height: number, now = false) {
   const doc = workDoc();
   const box = unionRect(ids.filter((i) => doc.elements[i]).map((id) => worldBounds(doc, id)));
   if (!box) return;
-  fitBox(box, width, height, 4);
+  fitBox(box, width, height, 4, now);
 }
 
 /** Bring things into view only if they are off screen, keeping the zoom when they fit. */
@@ -945,9 +950,11 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       sizeRef.current = { w, h, dpr };
       // read fresh each time: this runs long after the canvas first appeared
       const open = lockedRef.current ? getState().clock.scene : shownPageRef.current;
-      if (open) zoomToElements([open], w, h);
-      else if (fitLater && w > 0 && h > 0) fitBox(fitLater.box, w, h, fitLater.maxZoom);
-      schedule();
+      // a new size (full screen, a panel shut, the window pulled) frames the scene at once and paints at once:
+      // resizing empties the canvas, and waiting a frame or gliding showed it blank and the zoom counting (the creator, 26 Dec)
+      if (open) zoomToElements([open], w, h, true);
+      else if (fitLater && w > 0 && h > 0) fitBox(fitLater.box, w, h, fitLater.maxZoom, true);
+      paintNow();
     };
     resize();
     const ro = new ResizeObserver(resize);
