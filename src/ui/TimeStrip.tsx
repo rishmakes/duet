@@ -2293,6 +2293,8 @@ export default function TimeStrip() {
           <>
             <ActButton icon="plus" label="Add" name="add-media" hint="Bring in video, music or a voice, at the playhead" onClick={() => void bring()} />
             <ActButton icon="marker" label="Marker" hint="M" name="add-marker" onClick={() => dispatch("add_marker", { id: frame.id, t: clock.t })} />
+            {/* a picked gap shows its one action, for those who never right-click (the creator, 26 Dec) */}
+            {gap && <ActButton icon="cut-close" label="Close gap" hint="D" name="act-close-gap" onClick={closeGapNow} />}
           </>
         )}
         {look === "cut" && (
