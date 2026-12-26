@@ -383,6 +383,12 @@ export const TOOLS: ToolDef[] = [
     inputSchema: { type: "object", properties: { id: { ...str, description: "A frame on the page." }, seconds: num }, required: ["id", "seconds"] },
   },
   {
+    name: "set_fps",
+    description:
+      "Set how many frames a second a frame that plays works at: 24 (film), 25, 30 or 60. Stepping a frame and Export video follow it. A scene takes the speed of its first clip by itself, so set this only when the designer asks or the job needs another speed. The outline shows each scene's speed.",
+    inputSchema: { type: "object", properties: { id: { ...str, description: "A frame that plays." }, fps: { type: "number", enum: [24, 25, 30, 60] } }, required: ["id", "fps"] },
+  },
+  {
     name: "set_work_area",
     description:
       "Mark the part of a frame that plays that is being worked on, from start to end in seconds (the purple bar over the timeline). Playing starts and stops inside it, and Export video makes only that part. clear true makes the whole frame the work area again.",
@@ -762,7 +768,7 @@ export const TOOLS: ToolDef[] = [
 
 /** Tools that make or change the brand kit or the design system: the designer always says yes first. */
 const KIT_TOOLS = new Set(["make_brand_kit", "change_brand_kit", "make_design_system", "change_design_system", "use_kit"]);
-const EDITS = new Set(["apply_text_style", "add_board", "open_board", "rename_board", "move_to_board", "resolve_comment", "add_comment", "set_grade", "copy_grade", "create_instance", "create_element", "create_elements", "set_props", "duplicate_elements", "move_elements", "resize_element", "reparent_elements", "make_mask", "trace_image", "set_duration", "set_work_area", "set_timing", "set_speed", "set_entrance", "set_transition", "animate", "change_volume_between", "cut_silences", "cut_words", "fix_words", "set_curve"]);
+const EDITS = new Set(["apply_text_style", "add_board", "open_board", "rename_board", "move_to_board", "resolve_comment", "add_comment", "set_grade", "copy_grade", "create_instance", "create_element", "create_elements", "set_props", "duplicate_elements", "move_elements", "resize_element", "reparent_elements", "make_mask", "trace_image", "set_duration", "set_fps", "set_work_area", "set_timing", "set_speed", "set_entrance", "set_transition", "animate", "change_volume_between", "cut_silences", "cut_words", "fix_words", "set_curve"]);
 /** Things the designer is asked about first in Ask first mode: losing work, and reading or writing a file on the computer. */
 const RISKY = new Set(["load_look", "delete_elements", "delete_board", "place_image", "import_svg", "find_fonts", "find_icons", "place_icon", "place_video", "place_sound", "export_frame", "export_video"]);
 
@@ -873,6 +879,8 @@ export function summarise(tool: string, a: Args): string {
       return `Bring in the sound at ${String(a.path)}`;
     case "set_duration":
       return Number(a.seconds) > 0 ? `Make ${nameOf(a.id)} play for ${String(a.seconds)} seconds` : `Make ${nameOf(a.id)} a still design`;
+    case "set_fps":
+      return `Make ${nameOf(a.id)} ${String(a.fps)} frames a second`;
     case "set_work_area":
       return a.clear ? `Make all of ${nameOf(a.id)} the work area` : `Mark the work area of ${nameOf(a.id)}`;
     case "set_timing":
@@ -1306,6 +1314,12 @@ function prepare(tool: string, raw: Args, doc = R.currentDoc()): { args: Args } 
       if (typeof a.seconds !== "number" || a.seconds < 0) return { error: "seconds must be a number, 0 or more." };
       if (el.followsFootage && a.seconds > 0) return { error: `${el.name} is being edited as a video, so it is always as long as its footage (now ${el.duration}s). Trim, move or delete clips to change its length, or use set_work_area to export only part of it.` };
       return { args: a };
+    }
+    case "set_fps": {
+      const el = typeof a.id === "string" ? doc.elements[a.id] : undefined;
+      if (!el || el.type !== "frame" || el.parentId || !(el.duration > 0)) return { error: `${String(a.id)} is not a frame that plays. Make it play with set_duration first.` };
+      if (!(FPS_CHOICES as readonly number[]).includes(Number(a.fps))) return { error: "fps must be 24, 25, 30 or 60." };
+      return { args: { id: el.id, fps: Number(a.fps) } };
     }
     case "set_work_area": {
       const el = typeof a.id === "string" ? doc.elements[a.id] : undefined;
