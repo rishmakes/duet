@@ -8,7 +8,7 @@ import { CUT_GROUPS } from "../document/moves";
  * The kinds sit at the top of the tree, the transitions open into their families, and Brand kit and Design
  * system wait at the bottom. One kind is open at a time, so the tree stays short.
  */
-export type LibraryKind = "favourites" | "transitions" | "effects" | "yours" | "components" | "brand" | "system";
+export type LibraryKind = "favourites" | "transitions" | "effects" | "components" | "brand" | "system";
 
 /** What is picked in the tree: a kind, or a family of transitions, like "transitions/Camera". */
 export type LibraryPick = LibraryKind | `transitions/${string}`;
@@ -17,14 +17,13 @@ export const KINDS: Record<LibraryKind, { name: string; icon: IconName }> = {
   favourites: { name: "Favourites", icon: "star" },
   transitions: { name: "Transitions", icon: "cut-close" },
   effects: { name: "Effects", icon: "wand" },
-  yours: { name: "Your styles", icon: "captions" },
   components: { name: "Components", icon: "component" },
   brand: { name: "Brand kit", icon: "heart" },
   system: { name: "Design system", icon: "grid" },
 };
 
-/** Kinds that belong to some kinds of work only: transitions join clips and Your styles are caption styles, so both live in Video. */
-const ONLY_IN: Partial<Record<LibraryKind, Mode[]>> = { transitions: ["motion"], yours: ["motion"] };
+/** Kinds that belong to some kinds of work only: transitions join clips, so they live in Video. */
+const ONLY_IN: Partial<Record<LibraryKind, Mode[]>> = { transitions: ["motion"] };
 
 /** Whether a kind belongs in this kind of work at all. */
 export const kindFits = (kind: LibraryKind, mode: Mode) => !ONLY_IN[kind] || ONLY_IN[kind]!.includes(mode);
@@ -34,7 +33,7 @@ export const kindFits = (kind: LibraryKind, mode: Mode) => !ONLY_IN[kind] || ONL
  * components, the things reused most. Effects say they are coming soon until the first one exists.
  */
 export const topKinds = (mode: Mode): LibraryKind[] =>
-  (mode === "motion" ? (["favourites", "transitions", "effects", "yours", "components"] as const) : (["favourites", "components", "effects"] as const)).filter((k) => kindFits(k, mode));
+  (mode === "motion" ? (["favourites", "transitions", "effects", "components"] as const) : (["favourites", "components", "effects"] as const)).filter((k) => kindFits(k, mode));
 
 /** The kinds at the foot of the tree, the same everywhere. */
 export const FOOT_KINDS: LibraryKind[] = ["brand", "system"];

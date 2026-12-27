@@ -10,7 +10,7 @@ import { useOpenMenu } from "./PopMenu";
 import { dropFrom, styleMenu } from "./popMenus";
 import Shelf from "./Shelf";
 import Star from "./Star";
-import { faveOf } from "./favourites";
+import { faveOf, starredFirst, useFavourites } from "./favourites";
 
 /**
  * Caption styles (#71, #404): each look as a big tile showing example words in it, and while the pointer
@@ -193,7 +193,8 @@ export function useYourStyles(): CustomLook[] {
 export default function CaptionsPanel() {
   useCaptionFonts();
   const { count, now, style } = useCaptionStyle();
-  const custom = useYourStyles();
+  // a starred style sits first, where a captioner looks; the Library no longer holds caption styles (#529)
+  const custom = starredFirst(useYourStyles(), useFavourites(), (l) => faveOf.style(l.id));
   return (
     <div className="captions-panel" data-name="captions-panel">
       <div className="captions-panel-hint">{count ? "Pick a style. Every caption changes." : "Make captions first with Auto captions under the timeline, then pick a style."}</div>

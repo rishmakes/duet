@@ -14,8 +14,6 @@ import type { IconName } from "./Icons";
 import { CUT_MOVE_NAMES } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind } from "../document/types";
-import { sameLook } from "../document/captions";
-import { CustomTile, applyStyle, useCaptionFonts, useCaptionStyle, useYourStyles } from "./CaptionLooks";
 import { FOOT_KINDS, KINDS, finds, folderOf, foldersOf, kindFits, kindOf, openKind, pickInLibrary, shownPick, toggleKind, topKinds, useLibraryTree } from "./library";
 import type { LibraryKind } from "./library";
 import { useLayout } from "./layout";
@@ -705,22 +703,19 @@ function TreeRow({ name, icon, count, depth, picked, open, onPick, onArrow, data
 
 /**
  * The Library (#529): everything ready-made, in a twirl-down tree on the left and what is picked on the right.
- * The kinds sit at the top of the tree (Favourites, Transitions, Effects, Your styles, Components), transitions
+ * The kinds sit at the top of the tree (Favourites, Transitions, Effects, Components), transitions
  * open into the same families as the cut menu, and Brand kit and Design system wait at the foot. One search
  * looks through all of it at once.
  */
 export default function AssetsPanel() {
   useStore((s) => s.timeline[s.cursor]);
   useStore((s) => s.transientDoc);
-  useCaptionFonts();
   const [query, setQuery] = useState("");
   const mode = useLayout((d) => d.mode);
   const tree = useLibraryTree();
   const pick = shownPick(tree.pick, mode);
   const open = openKind(tree, mode);
   const faves = useFavourites();
-  const { count, style } = useCaptionStyle();
-  const yours = useYourStyles();
 
   useEffect(() => {
     void loadKits();
@@ -729,22 +724,19 @@ export default function AssetsPanel() {
   const doc = currentDoc();
   const searching = !!query.trim();
   const moves = kindFits("transitions", mode) ? CUT_MOVES.filter((k) => finds(query, CUT_MOVE_NAMES[k])) : [];
-  const styles = kindFits("yours", mode) ? yours.filter((l) => finds(query, l.name)) : [];
   const comps = componentsIn(doc).filter((c) => finds(query, c.name));
   const brandFound = finds(query, "Brand kit", "colours", "fonts", "logo", ...(doc.brand?.colours.map((c) => c.name) ?? []), ...(doc.brand?.fonts ?? []));
   const systemFound = finds(query, "Design system", "text styles", "spacing", "corners", ...Object.values(doc.styles ?? {}).map((t) => t.name));
-  // starred things in the order they were starred; a style deleted since drops out
+  // starred Library things in the order they were starred; a starred caption style waits in Captions instead (#529)
   const faveTiles = faves.flatMap((f) => {
-    const kind = CUT_MOVES.find((k) => faveOf.transition(k) === f);
-    if (kind) return moves.includes(kind) ? [<TransitionTile key={f} kind={kind} />] : [];
-    const l = styles.find((x) => faveOf.style(x.id) === f);
-    return l ? [<CustomTile key={f} look={l} on={!!style && sameLook(style, l.props)} off={!count} apply={() => applyStyle(l)} />] : [];
+    const kind = moves.find((k) => faveOf.transition(k) === f);
+    return kind ? [<TransitionTile key={f} kind={kind} />] : [];
   });
   const families = foldersOf("transitions")
     .map(([g, kinds]): [string, CutMoveKind[]] => [g, moves.filter((k) => kinds.includes(k))])
     .filter(([, kinds]) => kinds.length > 0);
 
-  const counts: Partial<Record<LibraryKind, number>> = { favourites: faveTiles.length, transitions: moves.length, yours: styles.length, components: comps.length };
+  const counts: Partial<Record<LibraryKind, number>> = { favourites: faveTiles.length, transitions: moves.length, components: comps.length };
   const transitionTiles = (kinds: CutMoveKind[]) => (
     <div className="asset-tiles transition-tiles">
       {kinds.map((k) => (
@@ -779,16 +771,6 @@ export default function AssetsPanel() {
       }
       case "effects":
         return <div className="assets-soon">Effects are coming soon.</div>;
-      case "yours":
-        return styles.length ? (
-          <div className="asset-tiles">
-            {styles.map((l) => (
-              <CustomTile key={l.id} look={l} on={!!style && sameLook(style, l.props)} off={!count} apply={() => applyStyle(l)} />
-            ))}
-          </div>
-        ) : (
-          <div className="empty">Styles you save in Captions show here.</div>
-        );
       case "components":
         return <Components list={comps} />;
       case "brand":
@@ -803,7 +785,6 @@ export default function AssetsPanel() {
     ["favourites", faveTiles.length > 0],
     ["transitions", moves.length > 0],
     ["effects", kindFits("effects", mode) && finds(query, "Effects")],
-    ["yours", styles.length > 0],
     ["components", comps.length > 0],
     ["brand", brandFound],
     ["system", systemFound],

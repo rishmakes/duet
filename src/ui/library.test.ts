@@ -18,7 +18,7 @@ describe("finding in the Library (#338, #529)", () => {
 
 describe("the Library's tree (#529)", () => {
   it("starts with the kinds, transitions and caption styles only in Video, effects everywhere", () => {
-    expect(topKinds("motion")).toEqual(["favourites", "transitions", "effects", "yours", "components"]);
+    expect(topKinds("motion")).toEqual(["favourites", "transitions", "effects", "components"]);
     expect(topKinds("design")).toEqual(["favourites", "components", "effects"]);
     expect(topKinds("photo")).toEqual(["favourites", "components", "effects"]);
     expect(kindFits("transitions", "photo")).toBe(false);
