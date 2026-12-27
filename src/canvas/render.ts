@@ -4,6 +4,7 @@ import type { Placement } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
 import { outlineLength, trimDash } from "../document/trim";
+import { copyCount, copyPlaces } from "../document/repeat";
 import { seenDoc } from "../state/store";
 import type { State } from "../state/store";
 import { logError } from "../errorLog";
@@ -1006,6 +1007,22 @@ export function drawElement(ctx: CanvasRenderingContext2D, doc: Doc, el: El, ox:
   if (el.type === "sound" || hiddenHere(doc, el)) return;
   const x = ox + el.x;
   const y = oy + el.y;
+  // Copies (#528): the thing again and again, each a step further than the one before
+  if (copyCount(el) > 1) {
+    for (const c of copyPlaces(el, x, y)) {
+      ctx.save();
+      ctx.transform(c.m.a, c.m.b, c.m.c, c.m.d, c.m.e, c.m.f);
+      ctx.globalAlpha *= c.alpha;
+      drawOnce(ctx, doc, el, x, y);
+      ctx.restore();
+    }
+    return;
+  }
+  drawOnce(ctx, doc, el, x, y);
+}
+
+/** One thing drawn once, its box at x and y. */
+function drawOnce(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: number, y: number) {
   ctx.save();
   ctx.globalAlpha *= el.opacity;
   if (el.blend && el.blend !== "normal") ctx.globalCompositeOperation = BLEND_OP[el.blend];

@@ -16,6 +16,7 @@ import { useLayout, setLayout, getLayout } from "./layout";
 import type { RightTab } from "./layout";
 import { KEY_GROUPS, entranceOf, fpsOf, sceneOf, spanOf, timecode } from "../document/time";
 import SceneSettings from "./SceneSettings";
+import { COPIES_OFF, MOST_COPIES, copiesOn, copyCount } from "../document/repeat";
 import { useKeyFocus } from "./keyFocus";
 import type { Entrance } from "../document/time";
 import SpeedGraph from "./SpeedGraph";
@@ -1285,8 +1286,8 @@ export default function PropertiesPanel() {
           {/* Trim Paths (#527): off it takes no room; on, the outline draws only from one point to another */}
           {els.every((e) => e.type === "rect" || e.type === "ellipse" || e.type === "path") &&
             (first.trim ? (
-              <div className="trim-box" data-name="trim">
-                <div className="trim-head">
+              <div className="extra-box" data-name="trim">
+                <div className="extra-head">
                   <span>Trim</span>
                   <button className="mini" title="Draw the whole outline again" onClick={() => set({ trim: false }, "Trim off")}>
                     Off
@@ -1303,6 +1304,38 @@ export default function PropertiesPanel() {
                 + Trim
               </button>
             ))}
+        </div>
+      )}
+
+      {/* Copies (#528): off it is only a heading with a +; on, how many and each one's step, every number can be animated */}
+      {els.every((e) => e.type === "rect" || e.type === "ellipse" || e.type === "path" || e.type === "group") && (
+        <div className="sec" data-name="copies">
+          <div className="extra-head">
+            <h4>Copies</h4>
+            {copyCount(first) > 1 || first.keys.repeat?.length ? (
+              <button className="mini" title="Draw it once again" onClick={() => set(COPIES_OFF, "Copies off")}>
+                Off
+              </button>
+            ) : (
+              <button className="mini" title="Draw it again and again, each copy moved, turned, grown and faded a step further" onClick={() => set(copiesOn(first), "Copies on")}>
+                +
+              </button>
+            )}
+          </div>
+          {(copyCount(first) > 1 || !!first.keys.repeat?.length) && (
+            <div className="extra-box">
+              <NumField label="How many" diamond mark={mark("repeat")} value={fieldValue(first, "repeat")} min={1} max={MOST_COPIES} onCommit={(n) => setField(ids, first, "repeat", n)} onDrag={(n) => setField(ids, first, "repeat", n, true)} />
+              <div className="field">
+                <NumField label="X" diamond mark={mark("repeatX")} value={fieldValue(first, "repeatX")} onCommit={(n) => setField(ids, first, "repeatX", n)} onDrag={(n) => setField(ids, first, "repeatX", n, true)} />
+                <NumField label="Y" diamond mark={mark("repeatY")} value={fieldValue(first, "repeatY")} onCommit={(n) => setField(ids, first, "repeatY", n)} onDrag={(n) => setField(ids, first, "repeatY", n, true)} />
+              </div>
+              <div className="field">
+                <NumField label="Turn" unit="°" diamond mark={mark("repeatTurn")} value={fieldValue(first, "repeatTurn")} onCommit={(n) => setField(ids, first, "repeatTurn", n)} onDrag={(n) => setField(ids, first, "repeatTurn", n, true)} />
+                <NumField label="Scale" unit="%" diamond mark={mark("repeatScale")} value={fieldValue(first, "repeatScale")} onCommit={(n) => setField(ids, first, "repeatScale", n)} onDrag={(n) => setField(ids, first, "repeatScale", n, true)} />
+              </div>
+              <NumField label="Fade" unit="%" diamond mark={mark("repeatFade")} value={fieldValue(first, "repeatFade")} min={0} max={100} onCommit={(n) => setField(ids, first, "repeatFade", n)} onDrag={(n) => setField(ids, first, "repeatFade", n, true)} />
+            </div>
+          )}
         </div>
       )}
 

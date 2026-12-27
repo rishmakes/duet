@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { dispatch, dragBase, dragCancel, dragPreview, workDoc } from "../state/store";
 import type { El, Moving } from "../document/types";
+import { restOf } from "../document/types";
+import { MOST_COPIES } from "../document/repeat";
 import { captionMates } from "../document/captions";
 
 /** A number to type, or to drag: its label sideways, its box up and down. Shared by the right panel and the timeline. */
@@ -228,7 +230,7 @@ export interface KeyMark {
   toggle: () => void;
 }
 
-export const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume", trimStart: "trim start", trimEnd: "trim end", trimOffset: "trim offset" };
+export const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume", trimStart: "trim start", trimEnd: "trim end", trimOffset: "trim offset", repeat: "copies", repeatX: "copies X", repeatY: "copies Y", repeatTurn: "copies turn", repeatScale: "copies scale", repeatFade: "copies fade" };
 
 /**
  * The keyframe mark for some properties of one thing at the playhead. Position and size key both of their
@@ -283,8 +285,7 @@ export function fieldValue(el: El, prop: FieldProp): number {
   if (prop === "opacity") return Math.round(el.opacity * 100);
   if (prop === "anchorX") return Math.round((el.anchorX ?? 0.5) * el.width * 100) / 100;
   if (prop === "anchorY") return Math.round((el.anchorY ?? 0.5) * el.height * 100) / 100;
-  if (prop === "trimEnd") return Math.round((el.trimEnd ?? 100) * 100) / 100;
-  return Math.round((el[prop] || 0) * 100) / 100;
+  return Math.round(restOf(el, prop) * 100) / 100;
 }
 
 /**
@@ -322,9 +323,12 @@ export function setField(ids: string[], el: El, prop: FieldProp, n: number, drag
     else dispatch("set_anchor", { ids, ...at });
     return;
   }
-  const trim = prop === "trimStart" || prop === "trimEnd" || prop === "trimOffset";
-  const props = prop === "opacity" ? { opacity: Math.min(100, Math.max(0, n)) / 100 } : trim ? { [prop]: prop === "trimOffset" ? n : Math.min(100, Math.max(0, n)) } : { rotation: n };
+  // Trim's ends and Copies' fade are percent of a whole; Copies' count is whole, 1 to 200
+  const within = (lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+  const value = prop === "trimStart" || prop === "trimEnd" || prop === "repeatFade" ? within(0, 100) : prop === "repeat" ? Math.round(within(1, MOST_COPIES)) : n;
+  const props = prop === "opacity" ? { opacity: within(0, 100) / 100 } : { [prop]: value };
   const all = captionMates(workDoc(), ids, props);
+  const label = prop === "opacity" ? "Change opacity" : prop === "rotation" ? "Rotate" : prop.startsWith("trim") ? "Change trim" : "Change copies";
   if (drag) dragPreview("set_props", { ids: all, props });
-  else dispatch("set_props", { ids: all, props, label: prop === "opacity" ? "Change opacity" : trim ? "Change trim" : "Rotate" });
+  else dispatch("set_props", { ids: all, props, label });
 }

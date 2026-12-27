@@ -4,6 +4,7 @@ import { isLooseCopy } from "./components";
 import { anchorOf, boundsOf, isPlaced, maskOf, pivotOf, placementOf, scaleOf, turnOf } from "./geometry";
 import { pathData, toAbs } from "./path";
 import { outlineLength, trimDash } from "./trim";
+import { copyCount, copyPlaces } from "./repeat";
 import type { Doc, El } from "./types";
 
 /** Trim Paths (#527) as an SVG dash, the same one the canvas draws. */
@@ -53,8 +54,12 @@ export function toSvg(doc: Doc, id: string): string {
   const draw = (el: El, dx: number, dy: number): string => {
     if (el.hidden) return "";
     const body = shape(el, dx, dy);
-    if (!isPlaced(el) || !body) return body;
-    return `<g${placedAt(el, dx + el.x, dy + el.y)}>${body}</g>`;
+    const once = !isPlaced(el) || !body ? body : `<g${placedAt(el, dx + el.x, dy + el.y)}>${body}</g>`;
+    if (!once || copyCount(el) < 2) return once;
+    // Copies (#528), placed the way the canvas places them
+    return copyPlaces(el, dx + el.x, dy + el.y)
+      .map((c) => `<g transform="matrix(${[c.m.a, c.m.b, c.m.c, c.m.d, c.m.e, c.m.f].map(num).join(" ")})"${c.alpha < 1 ? ` opacity="${num(c.alpha)}"` : ""}>${once}</g>`)
+      .join("");
   };
 
   const shape = (el: El, dx: number, dy: number): string => {

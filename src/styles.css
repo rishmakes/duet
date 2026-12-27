@@ -15779,17 +15779,17 @@ button.ctx-item.store-make-option:hover {
   font-size: 12px;
 }
 
-/* Trim Paths in Stroke (#527): a small button while off, the three numbers while on */
+/* Trim Paths in Stroke (#527) and Copies (#528): a small button while off, their numbers while on */
 .trim-add {
   margin-top: 8px;
 }
-.trim-box {
+.extra-box {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-top: 8px;
 }
-.trim-head {
+.extra-head {
   display: flex;
   align-items: center;
   justify-content: space-between;

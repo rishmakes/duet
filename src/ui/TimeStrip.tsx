@@ -59,7 +59,7 @@ export const headX = (names: number, t: number, pps: number) => Math.round(names
 const snapOff = () => !getLayout().snapping;
 
 /** The short name beside each number in the timeline. */
-const FIELD_LABELS: Record<FieldProp, string> = { x: "X", y: "Y", width: "W", height: "H", opacity: "%", rotation: "°", anchorX: "X", anchorY: "Y", scaleX: "X", scaleY: "Y", trimStart: "From", trimEnd: "To", trimOffset: "At" };
+const FIELD_LABELS: Record<FieldProp, string> = { x: "X", y: "Y", width: "W", height: "H", opacity: "%", rotation: "°", anchorX: "X", anchorY: "Y", scaleX: "X", scaleY: "Y", trimStart: "From", trimEnd: "To", trimOffset: "At", repeat: "×", repeatX: "X", repeatY: "Y", repeatTurn: "°", repeatScale: "%", repeatFade: "%" };
 
 export const HEAD_WINDOW = "inset(0 0 0 calc(var(--sl, 0px) + var(--names, 150px)))";
 

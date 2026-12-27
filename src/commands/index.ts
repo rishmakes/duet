@@ -2565,7 +2565,7 @@ export interface SetKeyArgs {
   ease?: Key["ease"];
 }
 
-const propName: Record<Moving, string> = { x: "position", y: "position", width: "size", height: "size", opacity: "opacity", rotation: "rotation", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume", trimStart: "trim start", trimEnd: "trim end", trimOffset: "trim offset" };
+const propName: Record<Moving, string> = { x: "position", y: "position", width: "size", height: "size", opacity: "opacity", rotation: "rotation", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume", trimStart: "trim start", trimEnd: "trim end", trimOffset: "trim offset", repeat: "copies", repeatX: "copies", repeatY: "copies", repeatTurn: "copies", repeatScale: "copies", repeatFade: "copies" };
 
 const setKey: CommandDef<SetKeyArgs> = {
   label: (a) => `Set ${propName[a.prop] ?? "a value"} at ${round(a.t)}s`,

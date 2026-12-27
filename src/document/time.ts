@@ -58,10 +58,12 @@ export const KEY_GROUPS: { name: string; props: Moving[] }[] = [
   { name: "Size", props: ["width", "height"] },
   // only on a thing that uses them, see keyGroupsOf
   { name: "Trim paths", props: ["trimStart", "trimEnd", "trimOffset"] },
+  { name: "Copies", props: ["repeat", "repeatX", "repeatY", "repeatTurn", "repeatScale", "repeatFade"] },
 ];
 
-/** The kinds of change that get a row in Motion for this thing: Trim paths only once it is on or moving (#527). */
-export const usesGroup = (el: El, g: (typeof KEY_GROUPS)[number]) => g.name !== "Trim paths" || !!el.trim || g.props.some((p) => el.keys[p]?.length);
+/** The kinds of change that get a row in Motion for this thing: Trim paths (#527) and Copies (#528) only once on or moving. */
+export const usesGroup = (el: El, g: (typeof KEY_GROUPS)[number]) =>
+  (g.name === "Trim paths" ? !!el.trim : g.name === "Copies" ? (el.repeat ?? 1) > 1 : true) || g.props.some((p) => el.keys[p]?.length);
 
 /** The value at one moment. Before the first key it holds the first value, after the last it holds the last. */
 export function valueAt(keys: Key[], t: number): number {
