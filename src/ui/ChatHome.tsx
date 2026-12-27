@@ -396,13 +396,19 @@ function TaskList({ project }: { project: string }) {
 export const isProjectOpen = (path: string) => path === getState().project.file || getTabs().includes(path) || isParked(path);
 
 /** Close a project: its tab goes, and if it was on screen the next one comes up, or none. */
+/** With nothing left open, Duet lands on Home to pick what to make next, never on an empty Studio (#366). */
+async function closeToHome() {
+  await closeProject();
+  goHome();
+}
+
 export async function leaveProject(path: string): Promise<boolean> {
   if (!(await readyToLeave(true, path))) return false;
   const on = getState().project.file;
   const next = path === on ? getTabs().filter((p) => p !== path).pop() : null;
   closeTab(path);
   if (path === on) {
-    if (!next || !(await openProjectAt(next, true))) await closeProject();
+    if (!next || !(await openProjectAt(next, true))) await closeToHome();
   }
   return true;
 }
@@ -423,7 +429,7 @@ async function closeDraft(key: string) {
   const next = others[others.length - 1];
   if (next && (await openProjectAt(next, true))) return;
   if (!(await readyToLeave(true))) return;
-  await closeProject();
+  await closeToHome();
 }
 
 /** A new design with no file yet, in the Projects list. */
