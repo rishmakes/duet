@@ -144,6 +144,11 @@ export default function TimeStrip() {
   const [note, setNote] = useState("");
   // Cut silences: open while its settings show, with each file's loudness once it has been read
   const [hushing, setHushing] = useState(false);
+  // pauses the designer chose to keep, by where they start: Cut them leaves these (#348)
+  const [keptPauses, setKeptPauses] = useState<number[]>([]);
+  useEffect(() => {
+    if (!hushing) setKeptPauses([]);
+  }, [hushing]);
   // Auto captions: open while its box shows. Make captions in the Customize panel opens it too, in the Edit view
   const [captioning, setCaptioning] = useState(false);
   useEffect(() => {
@@ -355,6 +360,8 @@ export default function TimeStrip() {
     };
   }, [hushing, heardKey]);
   const silences = hushing && hushPeaks && sceneId ? findSilences(doc, sceneId, hushPeaks, hush, hushIds) : [];
+  const keptPause = (r: { start: number }) => keptPauses.some((s) => Math.abs(s - r.start) < 0.01);
+  const toCut = silences.filter((r) => !keptPause(r));
 
   // the room the timeline has is the panel's own width, measured on the panel so it never depends on what is inside it
   useEffect(() => {
@@ -2361,7 +2368,22 @@ export default function TimeStrip() {
           </>
         )}
         {hushing &&
-          silences.map((r) => <div key={r.start} className="time-silence" style={{ left: NAMES + r.start * pps, width: Math.max(1, (r.end - r.start) * pps) }} />)}
+          silences.map((r) => (
+            <Fragment key={r.start}>
+              <div className={`time-silence${keptPause(r) ? " kept" : ""}`} style={{ left: NAMES + r.start * pps, width: Math.max(1, (r.end - r.start) * pps) }} />
+              {/* a tab in the ruler: click it to keep this pause, or to cut it again (#348) */}
+              <button
+                type="button"
+                className={`time-silence-tab${keptPause(r) ? " kept" : ""}`}
+                data-name="pause-tab"
+                aria-label={keptPause(r) ? "Kept pause: cut it" : "Pause: keep it"}
+                title={keptPause(r) ? "This pause stays. Click to cut it" : "Click to keep this pause"}
+                style={{ left: NAMES + r.start * pps, width: Math.max(6, (r.end - r.start) * pps) }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => setKeptPauses((k) => (keptPause(r) ? k.filter((s) => Math.abs(s - r.start) >= 0.01) : [...k, r.start]))}
+              />
+            </Fragment>
+          ))}
         {liveComments
           .filter(({ c }) => c.scene === frame.id && typeof c.t === "number")
           .map(({ c }) => (
@@ -2432,14 +2454,15 @@ export default function TimeStrip() {
                     ? "Listening…"
                     : !silences.length
                       ? "No pauses found. Try a higher quiet level."
-                      : `${silences.length} ${silences.length === 1 ? "pause" : "pauses"}, ${Math.round(silences.reduce((t, r) => t + r.end - r.start, 0) * 10) / 10} s, marked on the timeline.${hushIds ? " Only the picked clips are listened to." : ""}`}
+                      : `${toCut.length < silences.length ? `${toCut.length} of ${silences.length}` : silences.length} ${silences.length === 1 ? "pause" : "pauses"}, ${Math.round(toCut.reduce((t, r) => t + r.end - r.start, 0) * 10) / 10} s, marked on the timeline. Click a pause's tab to keep it.${hushIds ? " Only the picked clips are listened to." : ""}`}
                 </div>
                 <button
                   className="pill primary"
                   data-name="cut-silences-go"
-                  disabled={!silences.length}
+                  disabled={!toCut.length}
                   onClick={() => {
-                    dispatch("cut_ranges", { sceneId: frame.id, ranges: silences });
+                    dispatch("cut_ranges", { sceneId: frame.id, ranges: toCut });
+                    setKeptPauses([]);
                     setHushing(false);
                   }}
                 >

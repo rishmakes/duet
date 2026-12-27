@@ -15826,3 +15826,24 @@ button.ctx-item.store-make-option:hover {
 .recents-more:hover {
   color: var(--text);
 }
+
+/* Cut silences: a pause kept is only outlined, and its tab in the ruler turns it on and off (#348) */
+.time-silence.kept {
+  background: none;
+  border-style: dashed;
+}
+.time-silence-tab {
+  position: absolute;
+  top: 3px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: rgba(255, 92, 92, 0.85);
+  cursor: pointer;
+  z-index: 3;
+}
+.time-silence-tab.kept {
+  background: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 92, 92, 0.85);
+}

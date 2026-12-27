@@ -685,6 +685,7 @@ export const TOOLS: ToolDef[] = [
         shortest: { ...num, description: `Seconds a pause must last at least. ${SILENCE_DEFAULT.shortest} if left out.` },
         keep: { ...num, description: `Seconds of quiet kept on each side of a cut. ${SILENCE_DEFAULT.keep} if left out.` },
         find: { type: "boolean", description: "true lists the pauses and cuts nothing." },
+        only: { type: "array", items: num, description: "The start seconds of the pauses to cut, from a find. Leave out to cut every pause found." },
       },
       required: ["id"],
     },
@@ -2705,7 +2706,10 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
     if ("error" in found) return fail(found.error);
     if (a.find === true) return { text: JSON.stringify(found) };
     if (!found.pauses.length) return fail("No pauses found, so nothing was cut. Try a higher quiet or a shorter shortest.");
-    a.ranges = found.pauses;
+    // only the pauses the AI chose, by where they start (#348)
+    const only = Array.isArray(a.only) ? (a.only as unknown[]).filter((s): s is number => typeof s === "number") : null;
+    a.ranges = only ? found.pauses.filter((p) => only.some((s) => Math.abs(s - p.start) < 0.05)) : found.pauses;
+    if (!(a.ranges as unknown[]).length) return fail("None of those starts is a pause found now. Run it with find true and use the starts it lists.");
   }
   if (name === "fix_words") {
     const found = wordFixes(a);
