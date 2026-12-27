@@ -388,10 +388,15 @@ fn is_directory(path: String) -> bool {
     Path::new(&path).is_dir()
 }
 
-/// The project file Duet was asked to open when it started, if any (double-click on Windows).
+/// A project file the Mac handed over while Duet was starting, before the window could hear about it (#357).
+static OPENED_AT_START: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The project file Duet was asked to open when it started, if any: double-clicked on Windows (it comes as an
+/// argument), or on the Mac (it comes as an Opened event, often before the window is listening).
 #[tauri::command]
 fn launch_file() -> Option<String> {
-    std::env::args().skip(1).find(|a| a.to_lowercase().ends_with(".duet") && Path::new(a).exists())
+    let opened = OPENED_AT_START.lock().ok().and_then(|mut f| f.take());
+    opened.or_else(|| std::env::args().skip(1).find(|a| a.to_lowercase().ends_with(".duet") && Path::new(a).exists()))
 }
 
 /// The names of every font family installed on this computer, in order, each once.
@@ -1135,13 +1140,18 @@ pub fn run() {
                     }
                 }
             }
-            // a project file opened from Finder while Duet is already running
+            // a project file opened from Finder: while Duet runs, and also as it starts (kept for launch_file)
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             if let tauri::RunEvent::Opened { urls } = &event {
                 use tauri::Emitter;
                 for u in urls {
                     if let Ok(p) = u.to_file_path() {
-                        let _ = app.emit("open-file", p.to_string_lossy().to_string());
+                        let p = p.to_string_lossy().to_string();
+                        // kept too, for a window that is still starting and asks with launch_file (#357)
+                        if let Ok(mut f) = OPENED_AT_START.lock() {
+                            *f = Some(p.clone());
+                        }
+                        let _ = app.emit("open-file", p);
                     }
                 }
             }
