@@ -108,7 +108,7 @@ export function hsvaToHex({ h, s, v, a }: Hsva): string {
 }
 
 /** The colours a design already uses, most used first, without see-through and without repeats. */
-export function docColors(doc: { background?: string; elements: Record<string, { fill?: string; stroke?: string | null; gradient?: { from: string; to: string } | null }> }, max = 18): string[] {
+export function docColors(doc: { background?: string; elements: Record<string, { fill?: string; stroke?: string | null; gradient?: { from: string; to: string; stops?: { color: string }[] } | null }> }, max = 18): string[] {
   const count = new Map<string, number>();
   const add = (c: string | null | undefined) => {
     const hex = colorHex(c);
@@ -119,6 +119,7 @@ export function docColors(doc: { background?: string; elements: Record<string, {
     add(el.stroke);
     add(el.gradient?.from);
     add(el.gradient?.to);
+    for (const s of el.gradient?.stops ?? []) add(s.color);
   }
   add(doc.background);
   return [...count.entries()]

@@ -2,7 +2,7 @@ import { onOpenBoard } from "../document/boards";
 import ChatPanel from "./ChatPanel";
 import { useEffect, useRef, useState } from "react";
 import { dragCancel, dragPreview, getState, workDoc, dispatch, select, useStore, currentDoc } from "../state/store";
-import { playsFile } from "../document/types";
+import { gradientColourAt, playsFile } from "../document/types";
 import { BLEND_GROUPS } from "../document/types";
 import type { Blend, El, Layout, Moving } from "../document/types";
 import SoundSection from "./SoundSection";
@@ -1227,10 +1227,52 @@ export default function PropertiesPanel() {
           )}
           {first.gradient && !allText ? (
             <>
+              {/* in a line at an angle, or round from the middle out (#15) */}
+              <div className="seg2">
+                <span className={first.gradient.kind !== "radial" ? "on" : ""} onClick={() => first.gradient!.kind === "radial" && set({ gradient: { ...first.gradient!, kind: undefined } }, "Make the gradient run in a line")}>
+                  Line
+                </span>
+                <span className={first.gradient.kind === "radial" ? "on" : ""} onClick={() => first.gradient!.kind !== "radial" && set({ gradient: { ...first.gradient!, kind: "radial" } }, "Make the gradient round")}>
+                  Round
+                </span>
+              </div>
+              <div className="gap" />
               <ColorField value={first.gradient.from} onCommit={(c) => c && set({ gradient: { ...first.gradient!, from: c } }, "Change gradient")} onPreview={(c) => preview({ gradient: { ...first.gradient!, from: c } })} />
+              {/* more colours between the two ends, each at its own place along the way (#15) */}
+              {(first.gradient.stops ?? []).map((stop, i) => {
+                const withStop = (next: Partial<typeof stop> | null) => {
+                  const stops = [...(first.gradient!.stops ?? [])];
+                  if (next) stops[i] = { ...stop, ...next };
+                  else stops.splice(i, 1);
+                  return { ...first.gradient!, stops: stops.length ? stops : undefined };
+                };
+                return (
+                  <div className="field gradient-stop" key={i}>
+                    <ColorField value={stop.color} onCommit={(c) => c && set({ gradient: withStop({ color: c }) }, "Change gradient")} onPreview={(c) => preview({ gradient: withStop({ color: c }) })} />
+                    <NumField label="%" value={Math.round(stop.at * 100)} min={0} max={100} onCommit={(n) => set({ gradient: withStop({ at: Math.min(100, Math.max(0, n)) / 100 }) }, "Move a gradient colour")} onDrag={(n) => preview({ gradient: withStop({ at: Math.min(100, Math.max(0, n)) / 100 }) })} />
+                    <button className="mini" title="Remove this colour" aria-label="Remove this colour" onClick={() => set({ gradient: withStop(null) }, "Remove a gradient colour")} style={{ padding: "0 4px", display: "flex", alignItems: "center" }}>
+                      <Icon name="close" size={11} />
+                    </button>
+                  </div>
+                );
+              })}
               <div className="gap" />
               <ColorField value={first.gradient.to} onCommit={(c) => c && set({ gradient: { ...first.gradient!, to: c } }, "Change gradient")} onPreview={(c) => preview({ gradient: { ...first.gradient!, to: c } })} />
-              <div className="gap" />
+              <div
+                className="linkbtn"
+                onClick={() => {
+                  const g = first.gradient!;
+                  // the new colour goes in the widest gap, in the colour already showing there
+                  const all = [0, ...(g.stops ?? []).map((st) => st.at).sort((x, y) => x - y), 1];
+                  let at = 0.5;
+                  let widest = 0;
+                  for (let k = 1; k < all.length; k++) if (all[k] - all[k - 1] > widest) (widest = all[k] - all[k - 1]), (at = (all[k] + all[k - 1]) / 2);
+                  set({ gradient: { ...g, stops: [...(g.stops ?? []), { at: Math.round(at * 100) / 100, color: gradientColourAt(g, Math.round(at * 100) / 100) }] } }, "Add a gradient colour");
+                }}
+              >
+                + Add a colour
+              </div>
+              {first.gradient.kind !== "radial" && (
               <div className="angle-row">
                 <AngleDial
                   name="gradient-angle"
@@ -1245,6 +1287,7 @@ export default function PropertiesPanel() {
                 />
                 <NumField label="Angle" value={first.gradient.angle} onCommit={(n) => set({ gradient: { ...first.gradient!, angle: wrapAngle(n) } }, "Change gradient angle")} onDrag={(n) => preview({ gradient: { ...first.gradient!, angle: wrapAngle(n) } })} />
               </div>
+              )}
             </>
           ) : (
             <div className="field">

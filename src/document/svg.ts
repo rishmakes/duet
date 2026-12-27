@@ -5,7 +5,8 @@ import { anchorOf, boundsOf, isPlaced, maskOf, pivotOf, placementOf, scaleOf, tu
 import { pathData, toAbs } from "./path";
 import { outlineLength, trimDash } from "./trim";
 import { copyCount, copyPlaces } from "./repeat";
-import type { Doc, El } from "./types";
+import { gradientPlace, gradientStops } from "./types";
+import type { Doc, El, Gradient } from "./types";
 
 /** Trim Paths (#527) as an SVG dash, the same one the canvas draws. */
 function trimmed(el: El): string {
@@ -18,6 +19,15 @@ const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans
 const esc = (t: string) =>
   t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const num = (n: number) => String(Math.round(n * 1000) / 1000);
+
+/** A gradient as SVG: in a line or round, with all its colours, placed on the page like the canvas draws it (#15). */
+function svgGradient(id: string, g: Gradient, x: number, y: number, w: number, h: number): string {
+  const p = gradientPlace(g, x, y, w, h);
+  const stops = gradientStops(g).map((s) => `<stop offset="${num(s.at)}" stop-color="${esc(s.color)}"/>`).join("");
+  return p.radial
+    ? `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${num(p.cx)}" cy="${num(p.cy)}" r="${num(p.r)}">${stops}</radialGradient>`
+    : `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${num(p.x1)}" y1="${num(p.y1)}" x2="${num(p.x2)}" y2="${num(p.y2)}">${stops}</linearGradient>`;
+}
 
 /** A colour like #00000040 (colour plus transparency) as SVG wants it. */
 function colour(c: string): { color: string; opacity: number } {
@@ -121,15 +131,8 @@ export function toSvg(doc: Doc, id: string): string {
       const stroke = el.stroke && el.strokeWidth > 0 ? ` ${paint("stroke", el.stroke)} stroke-width="${num(el.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${trimmed(el)}` : "";
       let pfill = el.closed ? paint("fill", el.fill) : `fill="none"`;
       if (el.closed && el.gradient) {
-        const g = el.gradient;
-        const a = (g.angle * Math.PI) / 180;
-        const cx = x + el.width / 2;
-        const cy = y + el.height / 2;
-        const half = (Math.abs(el.width * Math.cos(a)) + Math.abs(el.height * Math.sin(a))) / 2;
         const gid = `g${n++}`;
-        defs.push(
-          `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${num(cx - Math.cos(a) * half)}" y1="${num(cy - Math.sin(a) * half)}" x2="${num(cx + Math.cos(a) * half)}" y2="${num(cy + Math.sin(a) * half)}"><stop offset="0" stop-color="${esc(g.from)}"/><stop offset="1" stop-color="${esc(g.to)}"/></linearGradient>`,
-        );
+        defs.push(svgGradient(gid, el.gradient, x, y, el.width, el.height));
         pfill = `fill="url(#${gid})"`;
       }
       let pfilter = "";
@@ -148,15 +151,8 @@ export function toSvg(doc: Doc, id: string): string {
 
     let fill = paint("fill", el.fill);
     if (el.gradient) {
-      const g = el.gradient;
-      const a = (g.angle * Math.PI) / 180;
-      const cx = x + el.width / 2;
-      const cy = y + el.height / 2;
-      const half = (Math.abs(el.width * Math.cos(a)) + Math.abs(el.height * Math.sin(a))) / 2;
       const gid = `g${n++}`;
-      defs.push(
-        `<linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${num(cx - Math.cos(a) * half)}" y1="${num(cy - Math.sin(a) * half)}" x2="${num(cx + Math.cos(a) * half)}" y2="${num(cy + Math.sin(a) * half)}"><stop offset="0" stop-color="${esc(g.from)}"/><stop offset="1" stop-color="${esc(g.to)}"/></linearGradient>`,
-      );
+      defs.push(svgGradient(gid, el.gradient, x, y, el.width, el.height));
       fill = `fill="url(#${gid})"`;
     }
     let filter = "";

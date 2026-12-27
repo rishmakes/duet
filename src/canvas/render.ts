@@ -3,6 +3,7 @@ import { anchorOf, ancestors, hasAnchor, isPlaced, maskOf, outlineIn, pivotOf, p
 import type { Placement } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
+import { gradientPlace, gradientStops } from "../document/types";
 import { outlineLength, trimDash } from "../document/trim";
 import { copyCount, copyPlaces } from "../document/repeat";
 import { seenDoc } from "../state/store";
@@ -150,17 +151,11 @@ function roundedPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   else ctx.rect(x, y, w, h);
 }
 
-/** Gradient between two colours across a box, at an angle in degrees. */
+/** A gradient across a box: in a line at its angle, or round from the middle, through all its colours (#15). */
 export function makeGradient(ctx: CanvasRenderingContext2D, g: NonNullable<El["gradient"]>, x: number, y: number, w: number, h: number) {
-  const a = (g.angle * Math.PI) / 180;
-  const dx = Math.cos(a);
-  const dy = Math.sin(a);
-  const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
-  const cx = x + w / 2;
-  const cy = y + h / 2;
-  const grad = ctx.createLinearGradient(cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half);
-  grad.addColorStop(0, g.from);
-  grad.addColorStop(1, g.to);
+  const p = gradientPlace(g, x, y, w, h);
+  const grad = p.radial ? ctx.createRadialGradient(p.cx, p.cy, 0, p.cx, p.cy, p.r) : ctx.createLinearGradient(p.x1, p.y1, p.x2, p.y2);
+  for (const s of gradientStops(g)) grad.addColorStop(s.at, s.color);
   return grad;
 }
 

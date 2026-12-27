@@ -49,8 +49,53 @@ export interface Plate {
 export interface Gradient {
   from: string;
   to: string;
-  /** Degrees. 0 runs left to right, 90 runs top to bottom. */
+  /** Degrees. 0 runs left to right, 90 runs top to bottom. A round gradient has no direction and keeps it for when it turns back. */
   angle: number;
+  /** "radial": round, from the middle (from) out to the corners (to). Left out, it runs in a line at its angle (#15). */
+  kind?: "radial";
+  /** More colours between the two ends, each at a share of the way from 0 to 1. Left out when there are none (#15). */
+  stops?: GradientStop[];
+}
+
+/** A colour partway along a gradient. */
+export interface GradientStop {
+  at: number;
+  color: string;
+}
+
+/** Every colour of a gradient in order, the two ends included: what the canvas and the SVG draw (#15). */
+export function gradientStops(g: Gradient): GradientStop[] {
+  const middle = (g.stops ?? []).filter((s) => Number.isFinite(s.at)).map((s) => ({ at: Math.max(0, Math.min(1, s.at)), color: s.color }));
+  return [{ at: 0, color: g.from }, ...middle.sort((a, b) => a.at - b.at), { at: 1, color: g.to }];
+}
+
+/** The colour a gradient shows partway along, mixed from the colours either side: a new colour added there changes nothing until it is changed (#15). */
+export function gradientColourAt(g: Gradient, at: number): string {
+  const all = gradientStops(g);
+  const k = Math.max(1, all.findIndex((s) => s.at >= at));
+  const [a, b] = [all[k - 1], all[k] ?? all[k - 1]];
+  const part = b.at > a.at ? (at - a.at) / (b.at - a.at) : 0;
+  const read = (c: string) => {
+    const h = c.replace("#", "");
+    const full = h.length === 3 || h.length === 4 ? [...h].map((d) => d + d).join("") : h;
+    return [0, 2, 4, 6].map((i) => (i < full.length ? parseInt(full.slice(i, i + 2), 16) : 255)).map((n) => (Number.isFinite(n) ? n : 0));
+  };
+  const [ca, cb] = [read(a.color), read(b.color)];
+  const mixed = ca.map((v, i) => Math.round(v + (cb[i] - v) * part));
+  const hex = mixed.slice(0, 3).map((n) => n.toString(16).padStart(2, "0")).join("");
+  return `#${hex}${mixed[3] < 255 ? mixed[3].toString(16).padStart(2, "0") : ""}`;
+}
+
+/** Where a gradient runs across a box: a line from x1,y1 to x2,y2 at its angle, or a circle around cx,cy reaching the far corners. */
+export function gradientPlace(g: Gradient, x: number, y: number, w: number, h: number) {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  if (g.kind === "radial") return { radial: true as const, cx, cy, r: Math.hypot(w, h) / 2 };
+  const a = (g.angle * Math.PI) / 180;
+  const dx = Math.cos(a);
+  const dy = Math.sin(a);
+  const half = (Math.abs(w * dx) + Math.abs(h * dy)) / 2;
+  return { radial: false as const, x1: cx - dx * half, y1: cy - dy * half, x2: cx + dx * half, y2: cy + dy * half };
 }
 
 /** One moment in a change over time: at this second, the property has this value. */

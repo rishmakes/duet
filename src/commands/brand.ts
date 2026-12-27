@@ -51,7 +51,7 @@ export function coloursOf(el: El): string[] {
   if (el.fill && HEX.test(el.fill)) out.push(el.fill);
   if (el.stroke && HEX.test(el.stroke)) out.push(el.stroke);
   if (el.shadow?.color && HEX.test(el.shadow.color)) out.push(el.shadow.color);
-  if (el.gradient) for (const c of [el.gradient.from, el.gradient.to]) if (HEX.test(c)) out.push(c);
+  if (el.gradient) for (const c of [el.gradient.from, ...(el.gradient.stops ?? []).map((s) => s.color), el.gradient.to]) if (HEX.test(c)) out.push(c);
   return out.map(sameHex);
 }
 
@@ -101,7 +101,7 @@ export function changeBrandColour(doc: Doc, a: ChangeBrandColourArgs): Doc {
         fill: swap(el.fill),
         stroke: el.stroke ? swap(el.stroke) : el.stroke,
         shadow: el.shadow ? { ...el.shadow, color: swap(el.shadow.color) } : el.shadow,
-        gradient: el.gradient ? { ...el.gradient, from: swap(el.gradient.from), to: swap(el.gradient.to) } : el.gradient,
+        gradient: el.gradient ? { ...el.gradient, from: swap(el.gradient.from), to: swap(el.gradient.to), ...(el.gradient.stops ? { stops: el.gradient.stops.map((s) => ({ ...s, color: swap(s.color) })) } : {}) } : el.gradient,
       };
     }
   }
