@@ -117,7 +117,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   {
     name: "dev_slide",
-    description: "Builder tool. Drag a slider as a hand would: from where it is to `to`, about 60 moves a second for `ms` milliseconds (600 if left out), then let go. Answers how long each move took to handle and to reach the screen, so a lag can be measured. On a round angle dial, `to` is in degrees (0 points right, 90 down) and the hand goes round the short way. On a number box's letter (the X beside a number), drags the letter sideways until the number reads `to`, and says what the picked thing looked like halfway, so a number that only changes on letting go shows. On a colour wheel (\"Shadows wheel\", \"Midtones wheel\", \"Highlights wheel\"), pushes it toward the direction `to` in degrees (0 right is red, 90 up is green-yellow, 180 cyan, 270 blue-magenta) by `by` (0 to 100, 50 if left out), from where its dot is.",
+    description: "Builder tool. Drag a slider as a hand would: from where it is to `to`, (in the clip preview, the Start or End of the part, to `to` seconds of the clip), about 60 moves a second for `ms` milliseconds (600 if left out), then let go. Answers how long each move took to handle and to reach the screen, so a lag can be measured. On a round angle dial, `to` is in degrees (0 points right, 90 down) and the hand goes round the short way. On a number box's letter (the X beside a number), drags the letter sideways until the number reads `to`, and says what the picked thing looked like halfway, so a number that only changes on letting go shows. On a colour wheel (\"Shadows wheel\", \"Midtones wheel\", \"Highlights wheel\"), pushes it toward the direction `to` in degrees (0 right is red, 90 up is green-yellow, 180 cyan, 270 blue-magenta) by `by` (0 to 100, 50 if left out), from where its dot is.",
     inputSchema: { type: "object", properties: { ...which, to: num, ms: num, by: num }, required: ["to"] },
   },
   {
@@ -772,11 +772,36 @@ async function type(a: Args): Promise<ToolResult> {
 }
 
 /** Drags a slider in steps, timing each one: the work it caused, and when the screen next drew. */
+/** Drag the start or end of the marked part in the clip preview to `to` seconds of the clip, as a hand would (#322). */
+async function dragSourceMark(el: HTMLElement, a: Args): Promise<ToolResult> {
+  const bar = el.closest<HTMLElement>(".source-bar");
+  const said = document.querySelector(".source-time")?.textContent ?? "";
+  const m = said.match(/\/\s*(\d+):(\d+(?:\.\d+)?)/);
+  const length = m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+  const to = Number(a.to);
+  if (!bar || !length || !Number.isFinite(to)) return fail("Say where to drag it to, in seconds of the clip.");
+  const r = bar.getBoundingClientRect();
+  const own = el.getBoundingClientRect();
+  const x0 = own.left + own.width / 2;
+  const x1 = r.left + (to / length) * r.width;
+  const y = r.top + r.height / 2;
+  const at = (x: number) => ({ bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: x, clientY: y });
+  el.dispatchEvent(new PointerEvent("pointerdown", at(x0)));
+  for (let i = 1; i <= 12; i++) {
+    el.dispatchEvent(new PointerEvent("pointermove", at(x0 + ((x1 - x0) * i) / 12)));
+    await new Promise((done) => setTimeout(done, 16));
+  }
+  el.dispatchEvent(new PointerEvent("pointerup", at(x1)));
+  await settle();
+  return { text: `Dragged "${nameOf(el)}" to ${to} s. The preview says: ${document.querySelector(".source-part-words")?.textContent ?? "nothing"}.` };
+}
+
 async function slide(a: Args): Promise<ToolResult> {
   const el = find(a);
   if (typeof el === "string") return fail(el);
   if (el.classList.contains("angle-dial")) return turnDial(el, a);
   if (el.classList.contains("wheel-face")) return pushWheel(el, a);
+  if (el.classList.contains("source-mark")) return dragSourceMark(el, a);
   const letter = el.classList.contains("num-label") ? el : el.closest("label.f")?.querySelector<HTMLElement>(".num-label");
   if (letter) return scrubNumber(letter, a);
   if (!(el instanceof HTMLInputElement) || el.type !== "range") return fail(`"${nameOf(el)}" is not a slider.`);

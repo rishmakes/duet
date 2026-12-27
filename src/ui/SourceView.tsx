@@ -96,7 +96,11 @@ function SourceViewer({ s }: { s: Source }) {
     e.preventDefault();
     e.stopPropagation();
     const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // a pointer the system does not know, as from a check tool: the moves still come to this element
+    }
     move(timeAt(e.clientX));
     const onMove = (ev: PointerEvent) => move(timeAt(ev.clientX));
     const up = () => {
