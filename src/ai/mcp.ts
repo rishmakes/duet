@@ -5,7 +5,7 @@ import { outsideRules } from "./rules";
 import { outsideWorking } from "./outside";
 import { TOOLS, callTool } from "./tools";
 import { getChat, subscribeChat } from "./chat";
-import { fromChat, OUTSIDE, toolName } from "./who";
+import { callerName, fromChat, OUTSIDE, toolName } from "./who";
 import { readSeat } from "./aiHomes";
 import { recordStep, startTrace } from "./trace";
 
@@ -42,7 +42,7 @@ async function answer(rpc: Rpc, client?: string | null, seat?: string | null): P
       return { tools: builder ? [...TOOLS, ...builder.BUILDER_TOOLS] : TOOLS };
     case "tools/call": {
       const name = String(rpc.params?.name ?? "");
-      const tool = toolName(client);
+      const tool = callerName(client);
       // the chat marks the AI it starts, even through the bridge, so the same tool opened in a terminal is told apart
       const chats = fromChat(client);
       // a step remembers who made it, and whether that AI worked from its own window

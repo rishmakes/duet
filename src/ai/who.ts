@@ -18,6 +18,16 @@ export const FROM_CHAT = "chat:";
 
 export const fromChat = (client: string | null | undefined) => !!client && client.startsWith(FROM_CHAT);
 
+/** What an AI from outside that did not say its name is called (#521). */
+export const NAMELESS = "An AI tool";
+
+/**
+ * Who is calling Duet's tools: the name a designer knows, or NAMELESS for an AI from outside that gave none. Duet's own
+ * chat always marks the AI it starts, so a call with no name is from outside, and its questions must reach the designer
+ * (#521); taken for the chat's, they waited in the chat and its AI was never told. Undefined only for the chat's own.
+ */
+export const callerName = (client: string | null | undefined) => toolName(client) ?? (fromChat(client) ? undefined : NAMELESS);
+
 /** Added to the name kept on a step when the AI worked from its own window, not from Duet's chat. */
 export const OUTSIDE = " (outside)";
 export const isOutside = (by: string | null | undefined) => !!by && by.endsWith(OUTSIDE);

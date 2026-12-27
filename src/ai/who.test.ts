@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { stepMessage } from "../project/project";
-import { fromChat, toolName } from "./who";
+import { NAMELESS, callerName, fromChat, toolName } from "./who";
 
 describe("which AI tool is at work", () => {
   it("gives a known tool the name a designer knows", () => {
@@ -18,6 +18,14 @@ describe("which AI tool is at work", () => {
   it("has no name for a tool that did not say one", () => {
     expect(toolName(null)).toBeUndefined();
     expect(toolName("  ")).toBeUndefined();
+  });
+
+  it("calls an AI from outside that gave no name An AI tool, so its questions still reach the designer (#521)", () => {
+    expect(callerName(null)).toBe(NAMELESS);
+    expect(callerName("")).toBe(NAMELESS);
+    expect(callerName("claude-code")).toBe("Claude Code");
+    expect(callerName("chat:")).toBeUndefined();
+    expect(callerName("chat:Claude Code")).toBe("Claude Code");
   });
 
   it("knows a tool started from Duet's own chat", () => {
