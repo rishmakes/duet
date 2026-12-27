@@ -249,13 +249,13 @@ export default function BeforeAfter() {
     <div className="before-after" onPointerDown={() => select([])}>
       <div className="ba-window">
         <span className="ba-name">Before</span>
-        <div className="ba-pic">
+        <div className="ba-pic" data-name="before-picture">
           <canvas ref={before} onPointerDown={pick} />
         </div>
       </div>
       <div className="ba-window">
         <span className="ba-name on">After</span>
-        <div className="ba-pic">
+        <div className="ba-pic" data-name="after-picture">
           <canvas ref={after} onPointerDown={pick} />
         </div>
       </div>
