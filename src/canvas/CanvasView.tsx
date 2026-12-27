@@ -37,6 +37,8 @@ import {
   pointInRect,
   unionRect,
   unplaced,
+  unplacedVector,
+  linear,
   worldBounds,
   worldPos,
   worldRect,
@@ -67,7 +69,7 @@ import {
   useStore,
 } from "../state/store";
 import type { Tool } from "../state/store";
-import { EDIT_EDGE, HANDLES, TURN_CURSOR, TURN_REACH, handleCursor, resizeTurned, scaleDrag, scaleReading, toPercent, typingBox } from "./handles";
+import { EDIT_EDGE, HANDLES, TURN_CURSOR, TURN_REACH, crossedOver, handleCursor, resizeTurned, scaleDrag, scaleReading, toPercent, typingBox } from "./handles";
 import type { HandleKey } from "./handles";
 import { pickImages, placeFiles } from "../project/imageImport";
 import {
@@ -1599,7 +1601,17 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       }
       const rect = resizeTurned(d.orig, d.turn, d.handle, p.x - d.start.x, p.y - d.start.y, { keepRatio: e.shiftKey, fromCenter: e.altKey }, anchorOf(el), scaleOf(el));
       const parent = el.parentId ? worldPos(doc, el.parentId) : { x: 0, y: 0 };
-      dragPreview("resize_element", { id: d.id, x: rect.x - parent.x, y: rect.y - parent.y, width: rect.width, height: rect.height });
+      const sized = { id: d.id, x: rect.x - parent.x, y: rect.y - parent.y, width: rect.width, height: rect.height };
+      // a side pulled past the other one flips what is in the box that way (#284)
+      const own = unplacedVector(linear(d.turn, scaleOf(el)), p.x - d.start.x, p.y - d.start.y);
+      const over = crossedOver(d.orig, d.handle, own.x, own.y, e.altKey);
+      if (!over.x && !over.y) dragPreview("resize_element", sized);
+      else {
+        let next = runCommand(doc, "resize_element", sized);
+        if (over.x) next = runCommand(next, "flip_elements", { ids: [d.id], axis: "x" });
+        if (over.y) next = runCommand(next, "flip_elements", { ids: [d.id], axis: "y" });
+        dragPreviewDoc(next);
+      }
       return;
     }
 

@@ -122,6 +122,17 @@ export function resizeRect(orig: Rect, key: HandleKey, dx: number, dy: number, o
 }
 
 /**
+ * Which ways a handle has been pulled past the opposite side (#284): then what is in the box flips that way, as a
+ * hand pulling a side across expects. dx and dy are in the box's own units, as resizeRect takes them.
+ */
+export function crossedOver(orig: Rect, key: HandleKey, dx: number, dy: number, fromCenter = false): { x: boolean; y: boolean } {
+  const k = fromCenter ? 2 : 1;
+  const x = key.includes("e") ? orig.width + k * dx < 0 : key.includes("w") ? orig.width - k * dx < 0 : false;
+  const y = key.includes("s") ? orig.height + k * dy < 0 : key.includes("n") ? orig.height - k * dy < 0 : false;
+  return { x, y };
+}
+
+/**
  * In Motion a handle changes Scale, as in After Effects (#517): how much dragging `key` by (dx, dy) grows a thing
  * around its anchor point, as a share each way (1 is as it was, minus is dragged past the anchor point: a flip).
  * `box` is the box as you see it before it is turned, `an` where the anchor point sits in it, and (dx, dy) the
