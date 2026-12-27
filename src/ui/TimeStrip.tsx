@@ -78,6 +78,8 @@ interface Gap {
 }
 /** How far the timeline zooms in, as a multiple of showing the whole video. */
 const MOST_ZOOM = 200;
+/** Zoomed out a little past the whole scene, so its end has room around it, as editors do (#359). 1 fits the scene exactly. */
+const LEAST_ZOOM = 0.8;
 /** The height inside a video or sound bar in Edit, where its frames or sound are drawn. */
 const FOOTAGE_BAR = 38;
 /** A video bar is taller: its frames on top and its sound in a strip of its own underneath. */
@@ -492,7 +494,7 @@ export default function TimeStrip() {
       if (e.key === "-" || e.key === "_") {
         e.preventDefault();
         e.stopPropagation();
-        setZoom((z) => Math.max(1, z / 1.5));
+        setZoom((z) => Math.max(LEAST_ZOOM, z / 1.5));
         return;
       }
       if (e.key === "\\") {
@@ -630,7 +632,7 @@ export default function TimeStrip() {
     const was = lastLength.current;
     lastLength.current = frame ? { id: frame.id, length } : null;
     if (!frame || !was || was.id !== frame.id || !(was.length > 0) || !(length > 0) || was.length === length) return;
-    setZoom((z) => Math.max(1, Math.min(MOST_ZOOM, (z * length) / was.length)));
+    setZoom((z) => Math.max(LEAST_ZOOM, Math.min(MOST_ZOOM, (z * length) / was.length)));
   }, [frame?.id, length]);
 
   useEffect(() => {
@@ -648,7 +650,7 @@ export default function TimeStrip() {
   }, [clock.playing, clock.t, pps, zoom]);
 
   useEffect(() => {
-    if (zoom === 1 && lanes.current) {
+    if (zoom <= 1 && lanes.current) {
       lanes.current.scrollLeft = 0;
     }
   }, [zoom]);
@@ -662,7 +664,7 @@ export default function TimeStrip() {
     const box = lanes.current;
     if (!box) return;
     const { zoom: z, pps: per } = zoomNow.current;
-    const next = Math.max(1, Math.min(MOST_ZOOM, z * factor));
+    const next = Math.max(LEAST_ZOOM, Math.min(MOST_ZOOM, z * factor));
     if (next === z) return;
     const left = box.getBoundingClientRect().left;
     // several zoom steps can arrive before the screen catches up, so measure from where the last one is going
