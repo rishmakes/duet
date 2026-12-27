@@ -249,13 +249,13 @@ export default function BeforeAfter() {
     <div className="before-after" onPointerDown={() => select([])}>
       <div className="ba-window">
         <span className="ba-name">Before</span>
-        <div className="ba-pic" data-name="before-picture">
+        <div className="ba-pic" aria-label="Before picture" title="Pinch or Cmd + and Cmd - to zoom, Cmd 0 to fit">
           <canvas ref={before} onPointerDown={pick} />
         </div>
       </div>
       <div className="ba-window">
         <span className="ba-name on">After</span>
-        <div className="ba-pic" data-name="after-picture">
+        <div className="ba-pic" aria-label="After picture" title="Pinch or Cmd + and Cmd - to zoom, Cmd 0 to fit">
           <canvas ref={after} onPointerDown={pick} />
         </div>
       </div>
