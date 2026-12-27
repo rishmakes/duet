@@ -256,10 +256,11 @@ function ScrubFace({ m }: { m: Entry }) {
 }
 
 /**
- * The strip at the foot of Media's list (#530): the one picked thing, small, as the creator drew it. A video shows a still
- * and scrubs under the pointer, a picture shows, a sound shows its loudness, a scene its own picture.
+ * The strip at the foot of Media (#530): the one picked thing, as the creator drew it. In the list, small with its details
+ * beside it: a video shows a still and scrubs under the pointer, a picture shows, a sound its loudness, a scene its own
+ * picture. In the grid, the details alone.
  */
-function PreviewStrip({ doc, m, uses, folder }: { doc: Doc; m: Entry; uses: number; folder: string | null }) {
+function PreviewStrip({ doc, m, uses, folder, grid }: { doc: Doc; m: Entry; uses: number; folder: string | null; grid: boolean }) {
   const scene = isScene(m) ? doc.elements[m.id.slice(SCENE.length)] : undefined;
   const read = useKnown(m.kind, m.src, m.kind === "image" && m.src ? fileUrl(m.src) : undefined);
   const known = scene ? { width: scene.width, height: scene.height, length: scene.duration } : read;
@@ -272,17 +273,18 @@ function PreviewStrip({ doc, m, uses, folder }: { doc: Doc; m: Entry; uses: numb
     ) : (
       <TilePreviewFace item={m} />
     );
+  // in the grid the tiles already show the pictures, so the strip is the details alone (#530)
   return (
-    <div className="media-preview" data-name="media-preview">
-      <div className={`media-preview-face kind-${m.kind}`}>{face}</div>
+    <div className={`media-preview${grid ? " details-only" : ""}`} data-name="media-preview">
+      {!grid && <div className={`media-preview-face kind-${m.kind}`}>{face}</div>}
       <div className="media-preview-about">
         <div className="media-preview-name">{m.name}</div>
         <dl className="media-facts" data-name="media-facts">
           {facts.map(([k, v]) => (
-            <Fragment key={k}>
+            <div key={k} className="media-fact">
               <dt>{k}</dt>
               <dd>{v}</dd>
-            </Fragment>
+            </div>
           ))}
         </dl>
       </div>
@@ -815,7 +817,7 @@ export default function ClipsPanel() {
             {!nothing && hasFiles && <div className="media-hint">Drag a clip onto the timeline to use it.</div>}
             {nothing && <div className="empty pad">{filtering ? "Nothing here matches." : "This folder is empty. Drop clips here."}</div>}
           </div>
-          {view === "list" && one && one.kind !== "folder" && <PreviewStrip doc={doc} m={one} uses={one.src ? (used.get(one.src) ?? 0) : 0} folder={folderPath(one)} />}
+          {one && one.kind !== "folder" && <PreviewStrip doc={doc} m={one} uses={one.src ? (used.get(one.src) ?? 0) : 0} folder={folderPath(one)} grid={view === "grid"} />}
           {several && (
             <div className="media-foot">
               <span className="media-foot-count">{picks.ids.length} picked</span>

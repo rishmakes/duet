@@ -12775,8 +12775,21 @@ button.ctx-item.store-make-option:hover {
   margin: 4px 0 0;
   font-size: 11px;
 }
+.media-fact {
+  display: contents;
+}
 .media-facts dt {
   color: var(--muted);
+}
+/* in the grid: the details alone, in three short columns, each name over its value */
+.details-only .media-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+.details-only .media-fact {
+  display: block;
+  min-width: 0;
 }
 .media-facts dd {
   margin: 0;
