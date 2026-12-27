@@ -112,7 +112,7 @@ import {
   useBrushSettings,
   type BrushSettings,
 } from "./brushSettings";
-import { ANCHOR_REACH, anchorSpot, draw, getAlphaMask, labelRect, screenRect, setLiveMask, setOnlyFrame, setQuietCanvas, setSceneOnly, shownOn } from "./render";
+import { ANCHOR_REACH, anchorSpot, draw, getAlphaMask, labelRect, screenRect, setLiveMask, setOnlyFrame, setQuietCanvas, setSceneOnly, setTypingWords, shownOn, typingRect } from "./render";
 import { savePaintedMask } from "./maskPaint";
 import { openPage, usePageFocus } from "../ui/pageFocus";
 import { flipPageView } from "../ui/PageFlip";
@@ -1031,7 +1031,8 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     const doc = workDoc(s);
     const box = manyBox(doc, s.selection);
     if (editing() || (s.selection.length !== 1 && !box) || !doc.elements[s.selection[0]]) return null;
-    const rect = screenRect(s, box ?? worldRect(doc, s.selection[0]));
+    const whole = screenRect(s, box ?? worldRect(doc, s.selection[0]));
+    const rect = !box && s.editingId === s.selection[0] ? typingRect(doc.elements[s.selection[0]], whole, s.viewport.zoom) : whole;
     // while its words are typed, the handles sit on the typing box, a little outside the words' own box
     // the handles sit on the box as you see it, grown, and turn with it: turn the pointer back to meet them
     const o = box ? { box: rect, m: null } : outlineIn(doc.elements[s.selection[0]], rect);
@@ -2735,6 +2736,9 @@ function TextEditor({
     ref.current?.focus();
     ref.current?.select();
   }, []);
+  // the handles grow with the words as they are typed, not only once they are kept (#437)
+  useEffect(() => setTypingWords(value), [value]);
+  useEffect(() => () => setTypingWords(null), []);
 
   if (!el) return null;
   const pos = worldPos(doc, id);

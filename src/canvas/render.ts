@@ -721,6 +721,19 @@ const BLEND_OP: Record<Blend, GlobalCompositeOperation> = {
 /** The text being typed into right now on the canvas, if any. Set only while the editor's canvas is painted. */
 let typingId: string | null = null;
 
+/** The words being typed, so the handles follow them before they are kept (#437). */
+let typingWords: string | null = null;
+export function setTypingWords(text: string | null) {
+  typingWords = text;
+  window.dispatchEvent(new Event("duet:repaint"));
+}
+/** A text's box on the screen while its words are typed: as wide and as tall as the words so far. */
+export function typingRect(el: El, r: Rect, zoom: number): Rect {
+  if (typingWords === null || el.type !== "text") return r;
+  const box = layoutText({ ...el, text: typingWords || " " });
+  return { ...r, width: el.textFixed ? r.width : box.width * zoom, height: box.height * zoom };
+}
+
 /** How big a word that pops in is drawn, `since` seconds after it is said: from half its size, a touch past full, then settled. */
 export function popScale(since: number): number {
   const t = Math.min(1, Math.max(0, since / 0.18));
@@ -1424,7 +1437,8 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     ctx.restore();
   }
   if (sel.length === 1 && !s.overlay.nodeEdit) {
-    const rect = screenRect(s, worldRect(doc, sel[0]));
+    const whole = screenRect(s, worldRect(doc, sel[0]));
+    const rect = sel[0] === s.editingId ? typingRect(doc.elements[sel[0]], whole, s.viewport.zoom) : whole;
     const paintHandles = (r: Rect) => {
       for (const hd of HANDLES) {
         const hx = r.x + r.width * hd.fx;
