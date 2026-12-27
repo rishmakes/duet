@@ -1175,6 +1175,8 @@ export interface PlaceItem {
   seconds: number;
   width: number;
   height: number;
+  /** A part of a clip or sound: the second in its file where it starts (#322). Left out, from the start. */
+  clipFrom?: number;
 }
 
 export interface PlaceMediaArgs {
@@ -1274,7 +1276,7 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
         width,
         height,
         keepOrder: true,
-        props: { src: it.src, name: it.name.replace(/\.[^.]+$/, ""), start, end, ...(track ? { track } : {}) },
+        props: { src: it.src, name: it.name.replace(/\.[^.]+$/, ""), start, end, ...(track ? { track } : {}), ...(it.clipFrom && it.clipFrom > 0 && it.type !== "image" ? { clipFrom: it.clipFrom } : {}) },
       });
       const list = next.elements[a.id].childIds.filter((c) => c !== it.id);
       list.splice(Math.min(slot, list.length), 0, it.id);

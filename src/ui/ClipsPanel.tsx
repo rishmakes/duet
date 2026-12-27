@@ -18,6 +18,7 @@ import { choiceMenu, dropFrom, mediaMenu, rightClick } from "./popMenus";
 import { useOpenMenu } from "./PopMenu";
 import { noPicks, pick, type PickAct } from "./mediaPick";
 import { factsOf, useKnown } from "./mediaFacts";
+import { getSource, openSource } from "../video/sourceView";
 
 /** One thing in Media: a scene of this video, a clip, a sound, a picture, or a folder. */
 export type Entry = Omit<MediaItem, "kind"> & { kind: MediaItem["kind"] | "scene" };
@@ -517,6 +518,8 @@ export default function ClipsPanel() {
       },
       onDoubleClick: () => {
         if (folder && view === "grid") return (setAt(m.id), setFind(""));
+        // a clip or sound opens in the preview, to watch it and mark the part to use (#322)
+        if ((m.kind === "video" || m.kind === "sound") && "src" in m && m.src && !isScene(m)) openSource({ src: m.src, kind: m.kind, name: m.name, seconds: lengthOf({ ...m, kind: m.kind }, () => {}) ?? 0 });
       },
       onContextMenu: (e: React.MouseEvent) => {
         act({ type: "menu", id: m.id });
@@ -670,8 +673,8 @@ export default function ClipsPanel() {
         e.stopImmediatePropagation();
         setRenaming(toRename.current);
       } else if (e.key === "Escape") {
-        // an open menu closes first; the picks stay
-        if (menuOpen.current) return;
+        // an open menu closes first; the picks stay. A clip open in the preview closes before the picks go (#322)
+        if (menuOpen.current || getSource()) return;
         e.stopImmediatePropagation();
         act({ type: "none" });
       }

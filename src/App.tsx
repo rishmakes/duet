@@ -9,6 +9,7 @@ import { loadSkills } from "./ai/skills";
 import { loadScripts } from "./store/scripts";
 import { loadKits } from "./store/kits";
 import CanvasView from "./canvas/CanvasView";
+import SourceView from "./ui/SourceView";
 import { findProjects, flushPack, inTauri, openProject, openProjectAt, isCheckCopy, restoreLast, saveNow, startAutosave, trashList } from "./project/project";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -420,6 +421,7 @@ export default function App() {
             <Grip side="l" lw={lw} rw={rw} />
             <Grip side="r" lw={lw} rw={rw} />
             {isColorOpen(dock) && <BeforeAfter />}
+            <SourceView />
             <PageStrip />
             {!chatUnder && <ChatPanel />}
           </main>

@@ -161,8 +161,10 @@ export interface ToPlace {
   src: string;
   kind: MediaItem["kind"];
   name: string;
-  /** How long it runs, when Media knows: for the ghost on the timeline while it is dragged. */
+  /** How long it runs, when Media knows: for the ghost on the timeline while it is dragged. For a part, the part's length. */
   seconds?: number;
+  /** A part of a clip or sound marked in the clip preview: the second in its file where it starts (#322). */
+  from?: number;
 }
 
 /** What is being dragged from Media right now, so the timeline can show where it will land before it is let go. */
@@ -174,6 +176,14 @@ export const setDraggedFootage = (list: ToPlace[]) => (dragging = list);
  * Clips, sounds and pictures from Media put in a scene from a moment, one after another, in one step that one
  * undo takes back. Each file is read first for its length and size. Returns what could not be read.
  */
+/** How long a dropped clip runs and where in its file it starts: the marked part when there is one, inside the file, else all of it (#322). */
+export function partOf(item: ToPlace, fileSeconds: number): { seconds: number; clipFrom?: number } {
+  if (item.from === undefined || !item.seconds) return { seconds: fileSeconds };
+  const from = Math.max(0, Math.min(item.from, fileSeconds));
+  const seconds = Math.min(item.seconds, fileSeconds - from);
+  return seconds > 0 ? { seconds, ...(from > 0 ? { clipFrom: from } : {}) } : { seconds: fileSeconds };
+}
+
 export async function placeFromClips(sceneId: string, list: ToPlace | ToPlace[], at: number, where: PlaceWhere = {}): Promise<string[]> {
   const problems: string[] = [];
   const items: PlaceItem[] = [];
@@ -183,9 +193,9 @@ export async function placeFromClips(sceneId: string, list: ToPlace | ToPlace[],
       if (item.kind === "video") {
         const info = await invoke<{ duration: number; width: number; height: number; fps: number }>("video_info", { path: item.src });
         filmed ||= info.fps;
-        items.push({ id: newId("video"), type: "video", src: item.src, name: item.name, seconds: info.duration, width: info.width, height: info.height });
+        items.push({ id: newId("video"), type: "video", src: item.src, name: item.name, ...partOf(item, info.duration), width: info.width, height: info.height });
       } else if (item.kind === "sound") {
-        items.push({ id: newId("sound"), type: "sound", src: item.src, name: item.name, seconds: await fileLength(item.src), width: 1, height: 1 });
+        items.push({ id: newId("sound"), type: "sound", src: item.src, name: item.name, ...partOf(item, await fileLength(item.src)), width: 1, height: 1 });
       } else if (item.kind === "image") {
         const bin = atob(await invoke<string>("read_binary_file", { path: item.src }));
         const bytes = new Uint8Array(bin.length);

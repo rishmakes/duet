@@ -182,7 +182,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
     inputSchema: {
       type: "object",
       properties: {
-        item: { ...str, description: "The footage's name as Media shows it." },
+        item: { ...str, description: "The footage's name as Media shows it. Or preview, to drag the marked part from the clip preview (a clip double-clicked in Media)." },
         track: { ...str, description: "The name of the track to drop it on." },
         at: { ...num, description: "The second on the timeline where it lands." },
         keys: held,
@@ -1279,8 +1279,12 @@ async function timelineDropSpot(trackName: string, atRaw: number, top?: boolean)
 
 async function dropFootage(a: Args): Promise<ToolResult> {
   // a row in Media, by the name it shows (its length shows beside it)
-  const source = Array.from(document.querySelectorAll<HTMLElement>(".clip-row[draggable='true']")).find((r) => r.textContent?.trim().startsWith(String(a.item ?? "")));
-  if (!source) return fail(`Nothing in Media is called "${a.item}".`);
+  // preview: the marked part, from the clip preview's drag chip (#322)
+  const source =
+    a.item === "preview"
+      ? document.querySelector<HTMLElement>(".source-drag[draggable='true']")
+      : Array.from(document.querySelectorAll<HTMLElement>(".clip-row[draggable='true']")).find((r) => r.textContent?.trim().startsWith(String(a.item ?? "")));
+  if (!source) return fail(a.item === "preview" ? "The clip preview is not open." : `Nothing in Media is called "${a.item}".`);
   const target = await timelineDropSpot(String(a.track ?? ""), Number(a.at), Boolean(a.top));
   if ("text" in target) return target;
   const { row, spot, at, x, y } = target;
