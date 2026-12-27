@@ -1020,6 +1020,7 @@ function drawElementBody(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: num
   if (canCut(el)) {
     if (el.mix) drawMix(ctx, doc, el, x, y);
     else drawCutItem(ctx, el, x, y);
+    if (el.reference && onCanvas) markReference(ctx, el, x, y);
     return;
   }
 
@@ -1059,10 +1060,36 @@ function drawElementBody(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: num
   }
 }
 
+/** True only while the canvas itself is drawn: reference pictures show there and nowhere else (#19). */
+let onCanvas = false;
+
+/** A reference picture wears a dashed edge and a small tag on the canvas, so it is never taken for part of the design (#19). */
+function markReference(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
+  const m = ctx.getTransform();
+  // the same size on screen at any zoom: the canvas is drawn at the screen's pixel density as well as the zoom
+  const k = Math.hypot(m.a, m.b) / (window.devicePixelRatio || 1) || 1;
+  ctx.save();
+  ctx.strokeStyle = COLORS.accent;
+  ctx.lineWidth = 1.5 / k;
+  ctx.setLineDash([6 / k, 4 / k]);
+  ctx.strokeRect(x, y, el.width, el.height);
+  ctx.setLineDash([]);
+  ctx.font = `600 ${11 / k}px system-ui, sans-serif`;
+  const words = "Reference";
+  const pad = 4 / k;
+  const tw = ctx.measureText(words).width;
+  ctx.fillStyle = COLORS.accent;
+  ctx.fillRect(x, y, tw + pad * 2, 16 / k);
+  ctx.fillStyle = "#ffffff";
+  ctx.textBaseline = "middle";
+  ctx.fillText(words, x + pad, y + 8 / k);
+  ctx.restore();
+}
+
 /** Draw an element and everything inside it. ox and oy are where its parent sits. */
 export function drawElement(ctx: CanvasRenderingContext2D, doc: Doc, el: El, ox: number, oy: number) {
-  // a sound is only heard, and a hidden thing is not drawn anywhere
-  if (el.type === "sound" || hiddenHere(doc, el)) return;
+  // a sound is only heard, and a hidden thing is not drawn anywhere; a reference picture only on the canvas
+  if (el.type === "sound" || hiddenHere(doc, el) || (el.reference && !onCanvas)) return;
   const x = ox + el.x;
   const y = oy + el.y;
   // Copies (#528): the thing again and again, each a step further than the one before
@@ -1323,6 +1350,15 @@ function drawChecks(ctx: CanvasRenderingContext2D, el: El, zoom: number) {
 }
 
 export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: number, dpr: number) {
+  onCanvas = true;
+  try {
+    drawCanvas(ctx, s, w, h, dpr);
+  } finally {
+    onCanvas = false;
+  }
+}
+
+function drawCanvas(ctx: CanvasRenderingContext2D, s: State, w: number, h: number, dpr: number) {
   const doc = seenDoc(s);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = doc.background ?? COLORS.bg;

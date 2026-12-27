@@ -1393,6 +1393,22 @@ export default function PropertiesPanel() {
 
       {allText && <TextSection els={els} />}
 
+      {/* a reference picture is kept beside the work to check it against, and never exported (#19) */}
+      {allImages && (
+        <div className="sec">
+          <h4>Use</h4>
+          <Seg
+            value={first.reference ? "reference" : "design"}
+            options={[
+              ["design", "In the design"],
+              ["reference", "Reference"],
+            ]}
+            onPick={(v) => set({ reference: v === "reference" ? true : undefined }, v === "reference" ? "Make it a reference picture" : "Put the picture in the design")}
+          />
+          {first.reference && <div className="hint">Only on the canvas: left out of exports and Present. Ask the AI to compare your design with it. The AI can be wrong about facts, so check what it says against the picture.</div>}
+        </div>
+      )}
+
       {/* glass: what is behind a shape or frame shows through it blurred (#14) */}
       {els.every((e) => e.type === "rect" || e.type === "ellipse" || e.type === "frame" || (e.type === "path" && e.closed)) && (
         <div className="sec">

@@ -20,9 +20,10 @@ function describe(doc: Doc, el: El): string {
     if (el.textAlign !== "left") bits.push(el.textAlign);
     bits.push(el.fill);
   } else if (el.type === "image") {
-    bits.push(`picture ${el.src}`);
+    bits.push(el.reference ? `reference picture ${el.src} (only for checking the design against: left out of exports and Present)` : `picture ${el.src}`);
   } else if (el.type === "path") {
     bits.push(`${el.nodes.length} points${el.closed ? " closed" : ""}`);
+    if (el.blurBehind) bits.push(`glass ${el.blurBehind}px`);
     if (el.stroke) bits.push(`stroke ${el.stroke}`);
   } else if (el.type !== "group") {
     if (el.blurBehind) bits.push(`glass ${el.blurBehind}px`);

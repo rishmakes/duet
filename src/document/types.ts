@@ -313,6 +313,8 @@ export interface El {
   shadow: Shadow | null;
   /** A linear gradient used instead of the solid fill, or null. */
   gradient: Gradient | null;
+  /** A picture kept beside the work to check it against: shown on the canvas only, left out of every export, Present and frame picture, and named as a reference to the AI (#19). */
+  reference?: true;
   /** Glass: how far what sits behind a shape or frame is blurred through it, in pixels. Left out or 0: no blur (#14). */
   blurBehind?: number;
   /** Pictures and video clips only: how their colour is changed, or null to leave it as it is. */
