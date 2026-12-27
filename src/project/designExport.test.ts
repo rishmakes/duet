@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
-import { countFiles, designFileName, kindGroups, plannedFiles, standardEnding } from "./designExport";
+import { countFiles, designFileName, kindGroups, plannedFiles, readingOrder, standardEnding } from "./designExport";
 import { pickedTargets, screensByBoard, videoTarget } from "./exporter";
 
 function screens() {
@@ -21,6 +21,17 @@ describe("design export files", () => {
   it("keeps every screen in one PDF, named after the project", () => {
     const files = plannedFiles(screens(), ["a", "b"], { kind: "pdf", scale: 1, ending: "" }, "/out", "Site");
     expect(files).toEqual([{ ids: ["a", "b"], path: "/out/Site.pdf" }]);
+  });
+
+  it("puts a PDF's pages in reading order: top row first, each row left to right, whatever order the screens were made in (#458)", () => {
+    let d = emptyDoc();
+    const add = (id: string, x: number, y: number) => (d = runCommand(d, "create_element", { id, type: "frame", x, y, width: 100, height: 100 }));
+    add("late-left", 0, 4); // made last but sits first, a little lower than its row
+    add("second-row", 0, 200);
+    add("right", 400, 0);
+    add("middle", 200, -3);
+    expect(readingOrder(d, ["second-row", "right", "middle", "late-left"])).toEqual(["late-left", "middle", "right", "second-row"]);
+    expect(plannedFiles(d, ["right", "late-left"], { kind: "pdf", scale: 1, ending: "" }, "/out", "Site")[0].ids).toEqual(["late-left", "right"]);
   });
 
   it("makes a Photoshop file only from a frame", () => {

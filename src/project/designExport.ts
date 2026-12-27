@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { addJob } from "../ai/jobs";
 import type { Job } from "../ai/jobs";
+import { worldRect } from "../document/geometry";
 import { toSvg } from "../document/svg";
 import type { Doc } from "../document/types";
 import { exportsDir } from "../video/scene";
@@ -43,10 +44,27 @@ export const standardEnding = (f: Pick<DesignFile, "kind" | "scale">) => (takesS
 /** A kind of file in a few words, like "PNG 2x". */
 export const designFileName = (f: Pick<DesignFile, "kind" | "scale">) => (takesSize(f.kind) ? `${KIND_NAMES[f.kind]} ${f.scale}x` : KIND_NAMES[f.kind]);
 
-/** The files one kind makes: one per screen, or one PDF holding them all. A Photoshop file is made only from a frame. */
+/**
+ * Screens in the order a reader meets them on the canvas (#458): the top row first, each row left to right.
+ * A screen starts a new row when its top is below the middle of the row before it, so a slightly uneven row stays one row.
+ */
+export function readingOrder(doc: Doc, ids: string[]): string[] {
+  const placed = ids.filter((id) => doc.elements[id]).map((id) => ({ id, r: worldRect(doc, id) }));
+  placed.sort((a, b) => a.r.y - b.r.y || a.r.x - b.r.x);
+  const rows: { mid: number; items: typeof placed }[] = [];
+  for (const p of placed) {
+    const row = rows[rows.length - 1];
+    if (row && p.r.y < row.mid) {
+      row.items.push(p);
+    } else rows.push({ mid: p.r.y + p.r.height / 2, items: [p] });
+  }
+  return rows.flatMap((row) => row.items.sort((a, b) => a.r.x - b.r.x).map((p) => p.id));
+}
+
+/** The files one kind makes: one per screen, or one PDF holding them all, its pages in reading order. A Photoshop file is made only from a frame. */
 export function plannedFiles(doc: Doc, ids: string[], f: DesignFile, dir: string, project: string): { ids: string[]; path: string }[] {
   const ending = f.ending.replace(/[\\/:*?"<>|]+/g, "-").trimEnd();
-  if (f.kind === "pdf") return ids.length ? [{ ids, path: `${dir}/${safe(ids.length === 1 ? doc.elements[ids[0]].name : project)}${ending}.pdf` }] : [];
+  if (f.kind === "pdf") return ids.length ? [{ ids: readingOrder(doc, ids), path: `${dir}/${safe(ids.length === 1 ? doc.elements[ids[0]].name : project)}${ending}.pdf` }] : [];
   const use = f.kind === "psd" ? ids.filter((i) => doc.elements[i]?.type === "frame") : ids;
   const names = uniqueNames(use.map((i) => doc.elements[i].name));
   return use.map((id, k) => ({ ids: [id], path: `${dir}/${names[k]}${ending}.${f.kind}` }));
