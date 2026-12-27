@@ -15632,9 +15632,23 @@ button.ctx-item.store-make-option:hover {
 }
 .media-tile-face .media-used {
   position: absolute;
-  left: 6px;
-  bottom: 6px;
+  left: 25px;
+  bottom: 8px;
   margin: 0;
+}
+/* the kind of thing a tile is, bottom left, as the length sits bottom right (#530) */
+.media-tile-kind {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 15px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--muted);
+  pointer-events: none;
 }
 .media-ask {
   display: flex;

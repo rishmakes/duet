@@ -802,6 +802,10 @@ export default function ClipsPanel() {
                             <Icon name="trash" size={12} />
                           </button>
                         )}
+                        {/* what kind of thing it is, at a glance: "people should know which is what" (#530) */}
+                        <span className="media-tile-kind" data-name={`media-kind-${m.kind}`}>
+                          <Icon name={ICON[m.kind]} size={11} />
+                        </span>
                         {inVideo(m)}
                         {isScene(m) && m.id === SCENE + openScene && <i className="media-open media-tile-open" title="Open on the timeline">▶</i>}
                         {length !== null && <span className="media-tile-length">{lengthText(length)}</span>}
