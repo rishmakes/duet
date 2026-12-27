@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { runCommand } from "../commands";
-import { KEY_GROUPS, fileTimeAt, frameTimeAt, nestedScene, sceneOf, spanOf, stepFrames } from "../document/time";
+import { KEY_GROUPS, fileTimeAt, fpsOf, frameTimeAt, markerJump, nestedScene, sceneOf, spanOf, stepFrames, timecode } from "../document/time";
 import { trimPoints } from "../document/words";
 import { MOVING, playsFile, slipsInside } from "../document/types";
 import type { Doc, El, Marker, Moving, Track } from "../document/types";
 import { currentDoc, workDoc, dispatch, dragBase, dragCancel, dragCommit, dragPreview, dragPreviewDoc, getState, select, setFollowsFootage, useStore } from "../state/store";
 import { clipLength } from "../video/clips";
+import { timeText } from "../video/cut";
 import { cutNow } from "../video/edit";
 import { peaksOf } from "../video/faces";
 import { SILENCE_DEFAULT, findSilences } from "../video/silence";
@@ -88,8 +89,6 @@ interface Picked {
   t: number;
   props?: Moving[];
 }
-
-const clockText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 
 /** The frame on the page that holds this thing. */
 function pageFrame(doc: Doc, id: string | undefined): El | null {
@@ -374,6 +373,18 @@ export default function TimeStrip() {
     const key = (e: KeyboardEvent) => {
       const on = document.activeElement as HTMLElement | null;
       if (!(e.metaKey || e.ctrlKey) || e.altKey || (on && (on.tagName === "INPUT" || on.tagName === "TEXTAREA" || on.tagName === "SELECT" || on.isContentEditable))) return;
+      // Cmd Shift M goes to the marker before the playhead, as in Premiere; Shift M alone goes to the next one (#169)
+      if (e.key.toLowerCase() === "m" && e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const to = markerJump(currentDoc().elements[sceneId]?.markers, getState().clock.t, -1);
+        if (to !== null) {
+          pause();
+          seek(to);
+        }
+        return;
+      }
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         if (e.shiftKey) return;
         e.preventDefault();
@@ -498,6 +509,31 @@ export default function TimeStrip() {
           pause();
           seek(to);
         }
+        return;
+      }
+      // Shift M goes to the next marker (#169)
+      if (k === "m" && e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const to = markerJump(currentDoc().elements[sceneId]?.markers, getState().clock.t, 1);
+        if (to !== null) {
+          pause();
+          seek(to);
+        }
+        return;
+      }
+      // Home and End go to the start and the end of the scene; Page Up and Page Down step one frame, ten with Shift,
+      // as in After Effects (#68)
+      if (e.key === "Home" || e.key === "End" || e.key === "PageUp" || e.key === "PageDown") {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        const scene = currentDoc().elements[sceneId];
+        pause();
+        if (e.key === "Home") seek(0);
+        else if (e.key === "End") seek(scene?.duration ?? 0);
+        else seek(stepFrames(scene, getState().clock.t, (e.key === "PageUp" ? -1 : 1) * (e.shiftKey ? 10 : 1)));
         return;
       }
       // M puts a marker at the playhead, as in other video editors. On a marker, it takes it away.
@@ -1605,7 +1641,7 @@ export default function TimeStrip() {
             data-name="mark"
             data-key-id={el.id}
             data-key-t={t}
-            title={`${clockText(t)}. Click to pick, Delete to remove`}
+            title={`${timeText(t)}. Click to pick, Delete to remove`}
             onContextMenu={(e) => markMenu(e, el, t)}
             style={{ left: (t - span.start) * pps, cursor: "ew-resize" }}
             onPointerDown={(e) => dragMark(e, el, t)}
@@ -1686,7 +1722,7 @@ export default function TimeStrip() {
                 data-key-id={el.id}
                 data-key-t={t}
                 data-key-group={g.name}
-                title={`${g.name}, ${clockText(t)}. Click to pick, Delete to remove`}
+                title={`${g.name}, ${timeText(t)}. Click to pick, Delete to remove`}
                 onContextMenu={(e) => markMenu(e, el, t, g.props)}
                 style={{ left: t * pps, cursor: "ew-resize" }}
                 onPointerDown={(e) => dragMark(e, el, t, g.props)}
@@ -1726,7 +1762,7 @@ export default function TimeStrip() {
         )}
         <SceneName scene={frame} />
         <span className="time-now" data-name="time-now">
-          {clockText(clock.t)} / {clockText(length)}
+          {timecode(clock.t, fpsOf(frame))} / {timecode(length, fpsOf(frame))}
         </span>
         <label className="time-length" title="How long this frame plays, in seconds">
           <span
@@ -1955,7 +1991,7 @@ export default function TimeStrip() {
           <div className="time-lane" onPointerDown={scrub} style={{ width: laneWidth }}>
             {marks.map((t) => (
               <i key={t} style={{ left: t * pps }}>
-                {clockText(t).replace(/\.0$/, "")}
+                {timeText(t).replace(/\.0$/, "")}
               </i>
             ))}
             {frame.workArea && (
@@ -1977,7 +2013,7 @@ export default function TimeStrip() {
                 className="time-marker"
                 data-name="marker"
                 style={{ left: m.t * pps, "--marker": m.color } as React.CSSProperties}
-                title={`${m.name || "Marker"}, ${clockText(m.t)}. Click to go there, drag to move, double-click to rename, right-click for more`}
+                title={`${m.name || "Marker"}, ${timeText(m.t)}. Click to go there, drag to move, double-click to rename, right-click for more`}
                 onPointerDown={(e) => dragMarker(e, m)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
@@ -2017,7 +2053,7 @@ export default function TimeStrip() {
                   className={`time-comment ${c.by === "ai" ? "ai" : ""}`}
                   data-name="comment-marker"
                   style={{ left: c.t! * pps }}
-                  title={`${clockText(c.t!)} · ${c.text}`}
+                  title={`${timeText(c.t!)} · ${c.text}`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
                     pause();

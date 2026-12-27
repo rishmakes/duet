@@ -93,6 +93,17 @@ export const stepFrames = (scene: El | null | undefined, t: number, frames: numb
   const fps = fpsOf(scene);
   return Math.max(0, (Math.round(t * fps) + frames) / fps);
 };
+/** The playhead's place as minutes, seconds and frames at the scene's speed, as video editors show it: 1:02:05 (#68). */
+export const timecode = (t: number, fps: number): string => {
+  const frames = Math.max(0, Math.round(t * fps));
+  const secs = Math.floor(frames / fps);
+  return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}:${String(frames % fps).padStart(2, "0")}`;
+};
+/** The marker after the playhead (dir 1) or before it (dir -1), or null when there is none that way (#169). */
+export const markerJump = (markers: readonly { t: number }[] | undefined, t: number, dir: 1 | -1): number | null => {
+  const times = (markers ?? []).map((m) => m.t).filter((m) => (dir > 0 ? m > t + 0.01 : m < t - 0.01));
+  return times.length ? (dir > 0 ? Math.min(...times) : Math.max(...times)) : null;
+};
 /** The choice closest to what a clip was filmed at: 23.976 is 24, 29.97 is 30, 59.94 is 60. */
 export const nearestFps = (filmed: number): number => FPS_CHOICES.reduce((a, b) => (Math.abs(b - filmed) < Math.abs(a - filmed) ? b : a));
 /**
