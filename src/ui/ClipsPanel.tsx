@@ -208,13 +208,60 @@ function TilePreviewFace({ item, small }: { item: Entry; small?: boolean }) {
 }
 
 /**
- * The strip at the foot of Media's list (#530): the one picked thing, small, as the creator drew it. A video plays there
- * on its own, without sound, a picture shows, a sound shows its loudness, a scene its own picture.
+ * A video's preview in the strip: a still at rest, and with the pointer on it the clip follows the pointer, the left edge
+ * its start and the right edge its end, without sound, the way editors scrub a clip in their bins (#530). The creator:
+ * "just one normal image preview, like an on-hover preview". The clip is opened only once the pointer arrives.
+ */
+function ScrubFace({ m }: { m: Entry }) {
+  const box = useRef<HTMLDivElement>(null);
+  const clip = useRef<HTMLVideoElement | null>(null);
+  const [on, setOn] = useState(false);
+  useEffect(
+    () => () => {
+      clip.current?.remove();
+      clip.current = null;
+    },
+    [m.src],
+  );
+  // where the pointer is along the picture, 0 to 1: the clip jumps there once it can, always to the latest spot
+  const wanted = useRef(0);
+  const jump = () => {
+    const v = clip.current;
+    if (!v || !v.duration || v.seeking) return;
+    const t = wanted.current * v.duration;
+    if (Math.abs(v.currentTime - t) > 0.02) v.currentTime = t;
+  };
+  const follow = (e: React.PointerEvent) => {
+    const host = box.current;
+    if (!host || !m.src) return;
+    if (!clip.current) {
+      const v = Object.assign(document.createElement("video"), { src: playableUrl(m.src), muted: true, playsInline: true, preload: "auto", className: "media-preview-play" });
+      // one jump at a time: the next waits for the last to land, so a fast pointer never piles them up
+      v.addEventListener("loadedmetadata", jump);
+      v.addEventListener("seeked", jump);
+      host.appendChild(v);
+      clip.current = v;
+    }
+    const r = host.getBoundingClientRect();
+    wanted.current = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    jump();
+    setOn(true);
+  };
+  return (
+    <div ref={box} className={`media-preview-scrub${on ? " on" : ""}`} data-name="media-preview-scrub" title="Move across it to look through the clip" onPointerMove={follow} onPointerLeave={() => setOn(false)}>
+      <TilePreviewFace item={m} />
+    </div>
+  );
+}
+
+/**
+ * The strip at the foot of Media's list (#530): the one picked thing, small, as the creator drew it. A video shows a still
+ * and scrubs under the pointer, a picture shows, a sound shows its loudness, a scene its own picture.
  */
 function PreviewStrip({ doc, m }: { doc: Doc; m: Entry }) {
   const face =
     m.kind === "video" && m.src ? (
-      <video key={m.src} className="media-preview-play" src={playableUrl(m.src)} muted loop autoPlay playsInline />
+      <ScrubFace key={m.src} m={m} />
     ) : isScene(m) ? (
       <ScenePicture doc={doc} id={m.id} />
     ) : (

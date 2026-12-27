@@ -12743,12 +12743,25 @@ button.ctx-item.store-make-option:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
+.media-preview-scrub {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+}
+/* the clip under the pointer covers the still only while the pointer is on it */
 .media-preview-play {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+}
+.media-preview-scrub.on .media-preview-play {
+  opacity: 1;
 }
 .media-preview-name {
   min-width: 0;
