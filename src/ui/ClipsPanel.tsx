@@ -8,6 +8,7 @@ import { newId } from "../commands";
 import { inside as within, usedFiles } from "../commands/media";
 import type { Doc, MediaItem } from "../document/types";
 import { currentDoc, dispatch, getState, select, useStore } from "../state/store";
+import { playableUrl } from "../video/clips";
 import { drawLoudness, peaksOf, stripOf } from "../video/faces";
 import { openScene as openOnTimeline } from "../video/play";
 import { CLIP_DRAG, droppedFilesPaths, lengthOf, mediaFrom, mediaKind, pickFolderIntoClips, pickIntoClips, placeFromClips, PICTURE_SECONDS, setDraggedFootage } from "../video/media";
@@ -203,6 +204,27 @@ function TilePreviewFace({ item, small }: { item: Entry; small?: boolean }) {
         />
       )}
     </>
+  );
+}
+
+/**
+ * The strip at the foot of Media's list (#530): the one picked thing, small, as the creator drew it. A video plays there
+ * on its own, without sound, a picture shows, a sound shows its loudness, a scene its own picture.
+ */
+function PreviewStrip({ doc, m }: { doc: Doc; m: Entry }) {
+  const face =
+    m.kind === "video" && m.src ? (
+      <video key={m.src} className="media-preview-play" src={playableUrl(m.src)} muted loop autoPlay playsInline />
+    ) : isScene(m) ? (
+      <ScenePicture doc={doc} id={m.id} />
+    ) : (
+      <TilePreviewFace item={m} />
+    );
+  return (
+    <div className="media-preview" data-name="media-preview">
+      <div className={`media-preview-face kind-${m.kind}`}>{face}</div>
+      <div className="media-preview-name">{m.name}</div>
+    </div>
   );
 }
 
@@ -553,7 +575,7 @@ export default function ClipsPanel() {
   const menuOpen = useRef(false);
   const openPop = useOpenMenu();
   menuOpen.current = !!openPop;
-  // the one thing picked, if it can take a new name, for the rename key
+  // the one thing picked: the rename key renames it, and the strip under the list shows it (#530)
   const toRename = useRef<string | null>(null);
   const one = picks.ids.length === 1 ? byId.get(picks.ids[0]) : undefined;
   toRename.current = one ? one.id : null;
@@ -725,6 +747,7 @@ export default function ClipsPanel() {
             {!nothing && hasFiles && <div className="media-hint">Drag a clip onto the timeline to use it.</div>}
             {nothing && <div className="empty pad">{filtering ? "Nothing here matches." : "This folder is empty. Drop clips here."}</div>}
           </div>
+          {view === "list" && one && one.kind !== "folder" && <PreviewStrip doc={doc} m={one} />}
           {several && (
             <div className="media-foot">
               <span className="media-foot-count">{picks.ids.length} picked</span>

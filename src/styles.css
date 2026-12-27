@@ -12718,6 +12718,46 @@ button.ctx-item.store-make-option:hover {
   opacity: 0.35;
   cursor: default;
 }
+/* the one picked thing, small, at the foot of the list (#530): the picture keeps a 16 by 9 box, the name beside it */
+.media-preview {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--seam);
+  background: var(--panel-head);
+}
+.media-preview-face {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.media-preview-face.kind-scene {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.media-preview-play {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.media-preview-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
 /* the hint sits right under the clips it is about, never beside the bin */
 .media-hint {
   padding: 8px 14px;

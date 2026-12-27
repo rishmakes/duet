@@ -159,6 +159,16 @@ function askPreview(src: string) {
 }
 
 /**
+ * The address to play a file from in a page of its own, like Media's preview (#530): its light copy once Duet has
+ * made one, the file itself until then. Asking also starts the light copy.
+ */
+export function playableUrl(src: string): string {
+  const copy = copies.get(src);
+  if (!copy) askPreview(src);
+  return convertFileSrc(copy ?? src);
+}
+
+/**
  * The picture a clip is on right now, or null while it is not ready. With an id, the clip's player on its
  * original file, once seekClips has moved it. While a video is made, the canvas on screen keeps showing
  * its own light players where they were.
