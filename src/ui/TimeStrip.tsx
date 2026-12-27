@@ -48,6 +48,7 @@ import CutLinks from "./CutLinks";
 import CutMenu from "./CutMenu";
 import { seamsIn } from "../document/moves";
 import { isMissing, movedVersion, subscribeMoved } from "../project/movedFiles";
+import { getSource } from "../video/sourceView";
 
 /** The playhead shows only from the right edge of the names, however far the lanes have scrolled (--sl is set on scroll). #327 */
 /**
@@ -493,6 +494,8 @@ export default function TimeStrip() {
     const key = (e: KeyboardEvent) => {
       const on = document.activeElement as HTMLElement | null;
       if (e.metaKey || e.ctrlKey || e.altKey || (on && (on.tagName === "INPUT" || on.tagName === "TEXTAREA" || on.tagName === "SELECT" || on.isContentEditable))) return;
+      // a clip open in the preview has the keys: Space plays it, not the video, and nothing is cut (#322)
+      if (getSource()) return;
       if (e.key === "=" || e.key === "+") {
         e.preventDefault();
         e.stopPropagation();
