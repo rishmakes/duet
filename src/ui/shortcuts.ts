@@ -38,6 +38,7 @@ export const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
       ["Shift Cmd [", "Send to back"],
       ["Shift Cmd L", "Lock or unlock"],
       ["Shift A", "Add or remove auto layout"],
+      ["I", "Pick a colour for what is picked"],
       ["Shift H", "Flip across"],
       ["Shift V", "Flip up and down"],
       ["Cmd Option M", "Use as mask"],

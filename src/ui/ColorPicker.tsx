@@ -53,6 +53,17 @@ function canvasDropper(): Promise<string | null> {
   });
 }
 
+/** A colour picked from the screen: the system's own eyedropper where there is one, Duet's own on the canvas otherwise. Null when nothing was picked. */
+export function pickScreenColour(): Promise<string | null> {
+  const system = eyeDropper();
+  if (system)
+    return system
+      .open()
+      .then((r) => r.sRGBHex)
+      .catch(() => null);
+  return canvasDropper();
+}
+
 /** Follow the pointer across a strip or square from the press until it lets go, as fractions 0 to 1. */
 function dragger(onMove: (fx: number, fy: number) => void, onEnd: () => void) {
   return (e: React.PointerEvent<HTMLDivElement>) => {
@@ -164,15 +175,7 @@ export function ColorPicker({
           type="button"
           className="cpick-drop"
           title="Pick a colour from the canvas"
-          onClick={() => {
-            const system = eyeDropper();
-            if (system)
-              void system
-                .open()
-                .then((r) => pick(r.sRGBHex))
-                .catch(() => undefined);
-            else void canvasDropper().then((hex) => hex && pick(hex));
-          }}
+          onClick={() => void pickScreenColour().then((hex) => hex && pick(hex))}
         >
           <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M10.5 2.5a2 2 0 0 1 3 3L12 7l.8.8-1.2 1.2-.8-.8-5 5H3.5v-2.3l5-5-.8-.8L8.9 3.9l.8.8z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />

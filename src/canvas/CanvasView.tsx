@@ -125,6 +125,10 @@ import { getPickedTrack } from "../ui/pickedTrack";
 import { flipSelection, maskSelection } from "../ui/actions";
 import { isPhotoshopFile, openPhotoshopFile } from "../project/photoshop";
 import { isSvgFile, openSvgFile } from "../project/svgImport";
+import { pickScreenColour } from "../ui/ColorPicker";
+
+/** Things whose colour is their fill, for the dropper key (#195). */
+const FILLED = new Set<string | undefined>(["rect", "ellipse", "path", "text", "frame"]);
 
 let atNow: { doc: Doc; scene: string; t: number; out: Doc } | null = null;
 /** The design with only what plays at the moment the clock is on, so a click finds what is seen. */
@@ -2219,6 +2223,16 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         return;
       }
       if (mod) return;
+
+      // I: the colour dropper; the colour picked becomes the fill of what is picked (#195)
+      if (!e.shiftKey && !e.altKey && key === "i" && s.selection.length) {
+        const ids = s.selection.filter((id) => FILLED.has(workDoc(s).elements[id]?.type));
+        if (ids.length) {
+          e.preventDefault();
+          void pickScreenColour().then((hex) => hex && dispatch("set_props", { ids, props: { fill: hex }, label: "Pick a colour" }));
+          return;
+        }
+      }
 
       // flip what is picked across or up and down (#284)
       if (e.shiftKey && !e.altKey && (key === "h" || key === "v") && s.selection.length) {
