@@ -1905,6 +1905,12 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       enterNodeEdit(hit);
       return;
     }
+    // double-click a rectangle or an ellipse: it becomes a free shape and its points can be moved, looking the same until one does (#228)
+    if (hit && (doc.elements[hit].type === "rect" || doc.elements[hit].type === "ellipse") && !doc.elements[hit].locked && !doc.elements[hit].trim && !((doc.elements[hit].repeat ?? 1) > 1)) {
+      dispatch("make_editable", { id: hit });
+      if (workDoc().elements[hit]?.type === "path") enterNodeEdit(hit);
+      return;
+    }
     // double-click a group or a copy of a component to pick what is under the pointer inside it
     if (hit && (doc.elements[hit].type === "group" || doc.elements[hit].type === "instance")) {
       const inner = hitTest(doc, p.x, p.y, new Set(), true);

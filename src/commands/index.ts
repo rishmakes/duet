@@ -7,7 +7,7 @@ import { CUT_MOVES, MOVING, playsFile, restOf, slipsInside } from "../document/t
 import { soundChanged } from "../document/sound";
 import { CONTROL_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, canCut, cleanControls, clipBefore, usualSeconds } from "../document/moves";
 import type { ControlsAsked } from "../document/moves";
-import type { Blend, Comment, CommentMark, CutMoveKind, Doc, El, ElementType, Key, Layout, Moving, ShapeKey, TextStyle, Transcript } from "../document/types";
+import type { Blend, Comment, CommentMark, CutMoveKind, Doc, El, ElementType, Key, Layout, Moving, PathNode, ShapeKey, TextStyle, Transcript } from "../document/types";
 import { fixWords, withWords, wordsOfEdit } from "../document/words";
 import type { WordFix } from "../document/words";
 import { CAPTION_LOOKS, CAPTION_STYLE, CAPTIONS_TRACK, SPOKEN_COLOURS, boxedLook, captionChunks, captionMiddle, captionProps, captionRoom, captionText, captionsIn, sizeLook } from "../document/captions";
@@ -361,6 +361,61 @@ function scaleGroup(doc: Doc, id: string, width: number, height: number) {
     d.y *= sy;
   }
 }
+
+// ---- a rectangle or an ellipse turned into a free shape (#228) ----
+export interface MakeEditableArgs {
+  id: string;
+}
+
+/** How far a curve handle reaches to draw a quarter of a circle, as a share of its radius. */
+const QUARTER = 0.5523;
+
+/** The points of a rectangle (rounded or not) or an ellipse, as fractions of its box, going round clockwise from the top. */
+export function shapeNodes(el: El): PathNode[] | null {
+  const n = (x: number, y: number, ix = 0, iy = 0, ox = 0, oy = 0): PathNode => ({ x, y, ix, iy, ox, oy });
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  if (el.type === "ellipse") {
+    const k = r4(QUARTER / 2);
+    return [n(0.5, 0, -k, 0, k, 0), n(1, 0.5, 0, -k, 0, k), n(0.5, 1, k, 0, -k, 0), n(0, 0.5, 0, k, 0, -k)];
+  }
+  if (el.type !== "rect") return null;
+  const r = Math.max(0, Math.min(el.radius || 0, el.width / 2, el.height / 2));
+  if (!r) return [n(0, 0), n(1, 0), n(1, 1), n(0, 1)];
+  const rx = r4(r / el.width);
+  const ry = r4(r / el.height);
+  const kx = r4((r / el.width) * QUARTER);
+  const ky = r4((r / el.height) * QUARTER);
+  return [
+    n(rx, 0, -kx, 0, 0, 0),
+    n(1 - rx, 0, 0, 0, kx, 0),
+    n(1, ry, 0, -ky, 0, 0),
+    n(1, 1 - ry, 0, 0, 0, ky),
+    n(1 - rx, 1, kx, 0, 0, 0),
+    n(rx, 1, 0, 0, -kx, 0),
+    n(0, 1 - ry, 0, ky, 0, 0),
+    n(0, ry, 0, 0, 0, -ky),
+  ];
+}
+
+/**
+ * A rectangle or an ellipse becomes a free shape whose points can be moved, looking just the same until one moves (#228).
+ * Its name, colours, stroke, shadow and place stay; its rounded corners become curves.
+ */
+const makeEditable: CommandDef<MakeEditableArgs> = {
+  label: () => "Make the shape's points movable",
+  run: (doc, a) => {
+    const el = doc.elements[a.id];
+    const nodes = el && !el.locked ? shapeNodes(el) : null;
+    if (!nodes) return doc;
+    const next = clone(doc);
+    const e = next.elements[a.id];
+    e.type = "path";
+    e.nodes = nodes;
+    e.closed = true;
+    e.radius = 0;
+    return next;
+  },
+};
 
 const resizeElement: CommandDef<ResizeArgs> = {
   label: () => "Resize element",
@@ -3906,6 +3961,7 @@ export const commands = {
   move_guide: moveGuide,
   remove_guide: removeGuide,
   add_comment: addComment,
+  make_editable: makeEditable,
   resolve_comment: resolveComment,
   edit_comment: editComment,
   delete_comment: deleteComment,
