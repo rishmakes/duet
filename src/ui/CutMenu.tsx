@@ -119,7 +119,7 @@ export default function CutMenu({ doc }: { doc: Doc }) {
           type="button"
           className="cut-all"
           data-name="cut-all"
-          title="See every transition in Assets"
+          title="See every transition in the Library"
           onClick={() => {
             closeCutMenu();
             setAssetsChip("transitions");

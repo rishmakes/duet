@@ -1178,7 +1178,7 @@ export default function PropertiesPanel() {
           <button className="pill" onClick={() => dispatch("create_component", { id: one.id })}>
             Make a component
           </button>
-          <div className="hint2">Turn this into something you can reuse. Place copies from the Assets tab, and changing it changes them all.</div>
+          <div className="hint2">Turn this into something you can reuse. Place copies from the Library tab, and changing it changes them all.</div>
         </div>
       )}
 

@@ -1110,7 +1110,7 @@ export default function StorePage({ onClose, startOn }: StorePageProps) {
                         <div className="store-grid">{kits.map(renderKitRow)}</div>
                       ) : (
                         <div className="store-section-note">
-                          <span>Save a brand kit or design system in the Assets panel to use it here.</span>
+                          <span>Save a brand kit or design system in the Library to use it here.</span>
                         </div>
                       )}
                     </div>

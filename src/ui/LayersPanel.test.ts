@@ -109,8 +109,14 @@ describe("picking a range of layers", () => {
 });
 
 describe("the tabs in Video (#523)", () => {
-  it("read Media, Layers, Assets, Words, Captions, as the creator asked", () => {
-    expect(VIDEO_TABS.map((t) => t.name)).toEqual(["Media", "Layers", "Assets", "Words", "Captions"]);
+  it("read Media, Layers, Library, Words, Captions, as the creator asked", () => {
+    expect(VIDEO_TABS.map((t) => t.name)).toEqual(["Media", "Layers", "Library", "Words", "Captions"]);
+  });
+  it("call the ready-made things Library in every space, never Assets, which reads like your own files (#529)", () => {
+    for (const video of [false, true]) {
+      expect(leftTabs(video).map((t) => t.name)).toContain("Library");
+      expect(leftTabs(video).map((t) => t.name)).not.toContain("Assets");
+    }
   });
 });
 
