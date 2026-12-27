@@ -206,7 +206,8 @@ export default function App() {
     const stops: (() => void)[] = [];
     let alive = true;
     if (inTauri()) {
-      void listen<string>("open-file", (e) => void openProjectAt(e.payload));
+      // a project file double-clicked while Duet is open comes on screen, out from under Home (#357)
+      void listen<string>("open-file", (e) => (closePage(), void openProjectAt(e.payload)));
       // make sure the last save is in the file before the window closes
       // a slow or failed save must never keep the window open
       void getCurrentWindow().onCloseRequested(async (e) => {
