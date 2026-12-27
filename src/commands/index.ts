@@ -21,7 +21,8 @@ import type { Effect, EffectKind } from "../document/effects";
 import { freshName, keepTracks, newTrackId, stackByTrack, trackRows } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
-import { openBoard } from "../document/boards";
+import { boardsOf, openBoard } from "../document/boards";
+import { extractPayload } from "../document/clipboard";
 import { addMedia, inside, keepFootage, moveMedia, newFolder, relinkFiles, removeMedia, renameMedia } from "./media";
 import type { AddMediaArgs, MoveMediaArgs, NewFolderArgs, RelinkFilesArgs, RemoveMediaArgs, RenameMediaArgs } from "./media";
 import { addBoard, deleteBoard, moveBoard, moveToBoard, openBoardCmd, renameBoard } from "./boards";
@@ -3661,6 +3662,28 @@ const moveBoardDef: CommandDef<MoveBoardArgs> = {
   run: (doc, a) => moveBoard(doc, a),
 };
 
+export interface DuplicateBoardArgs {
+  id: string;
+  /** The new board's id, made up when left out. */
+  newId?: string;
+}
+
+/** A copy of a whole board with everything on it, in the same places, right after it and opened (#454). */
+const duplicateBoardDef: CommandDef<DuplicateBoardArgs> = {
+  label: () => "Duplicate board",
+  run: (doc, a) => {
+    const boards = boardsOf(doc);
+    const source = boards.find((b) => b.id === a.id);
+    if (!source) return doc;
+    const id = a.newId ?? newId("board");
+    let next = addBoard(doc, { id, name: `${source.name} copy` });
+    if (next === doc) return doc;
+    const payload = extractPayload(doc, source.rootIds.filter((r) => doc.elements[r] && !isDerived(r)));
+    if (payload) next = pasteElements.run(next, { payload, parentId: null, dx: 0, dy: 0 });
+    return moveBoard(next, { id, toIndex: boards.indexOf(source) + 1 });
+  },
+};
+
 const moveToBoardDef: CommandDef<MoveToBoardArgs> = {
   label: () => "Move to another board",
   run: (doc, a) => moveToBoard(doc, a),
@@ -3733,6 +3756,7 @@ export const commands = {
   move_media: moveMediaDef,
   relink_files: relinkFilesDef,
   add_board: addBoardDef,
+  duplicate_board: duplicateBoardDef,
   open_board: openBoardDef,
   rename_board: renameBoardDef,
   delete_board: deleteBoardDef,

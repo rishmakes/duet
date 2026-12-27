@@ -121,3 +121,23 @@ describe("boards", () => {
     expect(boardsOf(back).map((b) => b.rootIds)).toEqual([["f"], [], []]);
   });
 });
+
+describe("duplicate a board (#454)", () => {
+  it("copies everything on it, in the same places, right after it, and opens the copy", () => {
+    let d = runCommand(plain(), "add_board", { id: "b2", name: "Other" });
+    d = runCommand(d, "open_board", { id: "board-1" });
+    const next = runCommand(d, "duplicate_board", { id: "board-1", newId: "copy" });
+    expect(boardsOf(next).map((b) => b.name)).toEqual(["Board 1", "Board 1 copy", "Other"]);
+    expect(openBoard(next)).toBe("copy");
+    const copies = next.rootIds.map((id) => next.elements[id]);
+    expect(copies.map((e) => [e.type, e.x, e.y])).toEqual([
+      ["frame", 0, 0],
+      ["ellipse", 600, 0],
+    ]);
+    expect(copies.map((e) => e.id)).not.toContain("f");
+    const inside = next.elements[copies[0].childIds[0]];
+    expect([inside.type, inside.x, inside.y, inside.parentId]).toEqual(["rect", 10, 10, copies[0].id]);
+    // the first board keeps its own things
+    expect(boardsOf(next)[0].rootIds).toEqual(["f", "e"]);
+  });
+});

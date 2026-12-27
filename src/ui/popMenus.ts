@@ -312,7 +312,7 @@ export function trackMenu(sceneId: string, index: number, clips: number, rename:
 
 /** A board in the boards list. `remove` asks first when things are on it. */
 export function boardMenu(id: string, index: number, count: number, rename: () => void, remove: () => void): MenuEntry[] {
-  const out: MenuEntry[] = [{ label: "Rename", run: rename }];
+  const out: MenuEntry[] = [{ label: "Rename", run: rename }, { label: "Duplicate", run: () => dispatch("duplicate_board", { id }) }];
   if (index > 0) out.push({ label: "Move up", run: () => dispatch("move_board", { id, toIndex: index - 1 }) });
   if (index < count - 1) out.push({ label: "Move down", run: () => dispatch("move_board", { id, toIndex: index + 1 }) });
   out.push("line", { label: "Delete board", danger: true, run: remove });

@@ -24,8 +24,8 @@ describe("every place's menu (#513)", () => {
     expect(words(selectionMenu())).toEqual(["Paste"]);
   });
   it("a board can move only where there is room", () => {
-    expect(words(boardMenu("a", 0, 3, none, none))).toEqual(["Rename", "Move down", "-", "Delete board"]);
-    expect(words(boardMenu("c", 2, 3, none, none))).toEqual(["Rename", "Move up", "-", "Delete board"]);
+    expect(words(boardMenu("a", 0, 3, none, none))).toEqual(["Rename", "Duplicate", "Move down", "-", "Delete board"]);
+    expect(words(boardMenu("c", 2, 3, none, none))).toEqual(["Rename", "Duplicate", "Move up", "-", "Delete board"]);
   });
   it("a track says what goes with it before it goes", () => {
     expect(words(trackMenu("s", 0, 2, none)).slice(-1)[0]).toBe("Delete track and its 2 clips");
