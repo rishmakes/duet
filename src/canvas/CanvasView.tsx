@@ -11,6 +11,7 @@ import { RULER, gapsAround, snapEqualGaps, snapToGuides } from "./guides";
 import type { Gap } from "./guides";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setOpenComment, useOpenComment } from "../ui/commentFocus";
+import { copyStep, rememberCopy } from "./copyStep";
 import { newId, runCommand, sceneTextLook } from "../commands";
 import { extractPayload, payloadToText, textToPayload } from "../document/clipboard";
 import type { ClipPayload } from "../document/clipboard";
@@ -249,12 +250,15 @@ export function pastePayload(payload: ClipPayload, duplicate = false) {
   const pageFrame = !first.parentId && first.type === "frame";
   // Pasting on top of the original would hide it. Nudge, or put a copied screen beside its original.
   const sameSpot = payload.rootIds.every((id) => doc.elements[id]?.parentId === parentId);
-  const dx = pageFrame && sameSpot ? first.width + 40 : sameSpot || duplicate ? 16 : 0;
-  const dy = pageFrame && sameSpot ? 0 : sameSpot || duplicate ? 16 : 0;
+  // duplicate again after moving the last copy: the same step once more (#283)
+  const step = duplicate ? copyStep(doc, sel) : null;
+  const dx = step ? step.dx : pageFrame && sameSpot ? first.width + 40 : sameSpot || duplicate ? 16 : 0;
+  const dy = step ? step.dy : pageFrame && sameSpot ? 0 : sameSpot || duplicate ? 16 : 0;
   // a track picked on the timeline of this frame: clips go on it, the first starting at the playhead
   const track = getPickedTrack();
   const onTrack = !duplicate && track && track.frameId === parentId && doc.elements[parentId]?.duration > 0 ? { track: { index: track.index }, at: s.clock.t } : {};
   dispatch("paste_elements", { payload, parentId, dx, dy, idMap, above: duplicate, ...onTrack, label: duplicate ? "Duplicate" : "Paste" });
+  if (duplicate) rememberCopy(payload.rootIds, payload.rootIds.map((id) => idMap[id]));
   select(payload.rootIds.map((id) => idMap[id]));
 }
 
@@ -278,6 +282,7 @@ export function prepareDuplicate(doc: Doc, ids: string[]): { base: Doc; copyIds:
   const idMap: Record<string, string> = {};
   for (const [oldId, el] of Object.entries(payload.elements)) idMap[oldId] = newId(el.type);
   const copyIds = payload.rootIds.map((id) => idMap[id]);
+  rememberCopy(payload.rootIds, copyIds);
   const parentId = doc.elements[ids[0]]?.parentId ?? null;
   const base = runCommand(doc, "paste_elements", {
     payload,
