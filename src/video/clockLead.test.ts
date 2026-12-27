@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockLead } from "./clips";
+import { clockLead, nextLandBias } from "./clips";
 
 describe("clockLead", () => {
   it("lets a clip on time or ahead set the clock", () => {
@@ -14,5 +14,16 @@ describe("clockLead", () => {
   });
   it("lets a clip far ahead go too", () => {
     expect(clockLead(54, 52.5)).toBeNull();
+  });
+});
+
+describe("nextLandBias (#531)", () => {
+  it("learns how far behind a jump lands, half from the last guess and half from what was seen", () => {
+    expect(nextLandBias(0, -0.12)).toBeCloseTo(-0.06);
+    expect(nextLandBias(-0.06, -0.1)).toBeCloseTo(-0.08);
+  });
+  it("never learns more than 0.4 s either way, so one stalled file cannot throw every cut off", () => {
+    expect(nextLandBias(-0.4, -3)).toBe(-0.4);
+    expect(nextLandBias(0.4, 2)).toBe(0.4);
   });
 });

@@ -111,6 +111,8 @@ function letGoOfOldClips(keep: Set<string>, playing: boolean) {
     wanted.delete(v);
     heading.delete(v);
     rolling.delete(v);
+    landing.delete(v);
+    retries.delete(v);
     clearTimeout(settleTimers.get(v));
     settleTimers.delete(v);
   }
@@ -374,8 +376,10 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         if (gap > (clocked ? 0.3 : 1) || (v.paused && gap > 0.05)) {
           wanted.delete(v);
           clearTimeout(settleTimers.get(v));
-          jump(v, at, false);
-        }
+          retries.delete(v);
+          if (clocked) aim(v, at);
+          else jump(v, at, false);
+        } else if (clocked && !v.seeking && !v.paused) landed(v, at);
         if (v.paused) void v.play().catch((e) => logError("clip", e));
       } else {
         if (!v.paused) v.pause();
@@ -398,7 +402,8 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         if (lead <= ROLL_IN && from >= 0 && v.paused && !v.seeking && v.readyState >= 2) {
           v.volume = 0;
           v.playbackRate = rate;
-          jump(v, from, false);
+          retries.delete(v);
+          aim(v, from);
           rolling.add(v);
           void v.play().catch((e) => logError("clip", e));
           continue;
@@ -440,6 +445,41 @@ export function clipReport(doc: Doc, sceneId: string, t: number): string {
     out.push(v ? `${el.name}: at ${v.currentTime.toFixed(2)}, ready ${v.readyState}, paused ${v.paused}, seeking ${v.seeking}, error ${v.error?.code ?? "none"}` : `${el.name}: no player`);
   }
   return out.join("; ") || "no clip here";
+}
+
+/**
+ * Landing a jump on the voice (#531). A player that jumps while playing takes a moment to find its picture, and the
+ * voice on the audio clock runs on meanwhile, so it lands behind by that moment. Duet learns how long that is from
+ * each landing and aims that far ahead, and a picture that still lands more than a frame off is aimed again, at most
+ * twice. Before this a picture stayed up to 130 ms off the voice until the next cut.
+ */
+let landBias = 0;
+const landing = new Map<HTMLMediaElement, { when: number; shift: number }>();
+const retries = new Map<HTMLMediaElement, number>();
+
+function aim(v: HTMLMediaElement, at: number) {
+  const shift = -landBias;
+  landing.set(v, { when: performance.now(), shift });
+  jump(v, Math.max(0, at + shift), false);
+}
+
+function landed(v: HTMLMediaElement, at: number) {
+  const l = landing.get(v);
+  // a moment after landing, once it plays at its pace again, the picture says how far off it is
+  if (!l || performance.now() - l.when < 250) return;
+  landing.delete(v);
+  const off = v.currentTime - at;
+  landBias = nextLandBias(landBias, off - l.shift);
+  const tries = retries.get(v) ?? 0;
+  if (Math.abs(off) > 0.04 && tries < 2) {
+    retries.set(v, tries + 1);
+    aim(v, at);
+  } else retries.delete(v);
+}
+
+/** How far behind a jump lands, learned from the last one: half the old guess, half what was seen, kept within 0.4 s. */
+export function nextLandBias(old: number, seen: number): number {
+  return Math.min(0.4, Math.max(-0.4, old * 0.5 + seen * 0.5));
 }
 
 /**
