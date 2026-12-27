@@ -158,6 +158,15 @@ export const slipsInside = (el: { type: ElementType }) => playsFile(el) || el.ty
 /** Every blend a designer knows from Photoshop and After Effects, in their groups: darken, lighten, contrast, difference, colour (#133). */
 export const BLENDS = ["normal", "darken", "multiply", "color-burn", "lighten", "screen", "color-dodge", "add", "overlay", "soft-light", "hard-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"] as const;
 export type Blend = (typeof BLENDS)[number];
+/** The blends in their groups, as the Blend list shows them: what darkens, what lightens, contrast, comparing, and colour (#133). */
+export const BLEND_GROUPS: { label: string; blends: Blend[] }[] = [
+  { label: "", blends: ["normal"] },
+  { label: "Darker", blends: ["darken", "multiply", "color-burn"] },
+  { label: "Lighter", blends: ["lighten", "screen", "color-dodge", "add"] },
+  { label: "Contrast", blends: ["overlay", "soft-light", "hard-light"] },
+  { label: "Compare", blends: ["difference", "exclusion"] },
+  { label: "Colour", blends: ["hue", "saturation", "color", "luminosity"] },
+];
 
 export const MOVING = ["x", "y", "width", "height", "opacity", "rotation", "anchorX", "anchorY", "scaleX", "scaleY", "volume"] as const;
 export type Moving = (typeof MOVING)[number];

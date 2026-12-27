@@ -3,7 +3,7 @@ import ChatPanel from "./ChatPanel";
 import { useEffect, useRef, useState } from "react";
 import { dragCancel, dragPreview, getState, workDoc, dispatch, select, useStore, currentDoc } from "../state/store";
 import { playsFile } from "../document/types";
-import { BLENDS } from "../document/types";
+import { BLEND_GROUPS } from "../document/types";
 import type { Blend, El, Layout, Moving } from "../document/types";
 import SoundSection from "./SoundSection";
 import { canBeComponent, isLooseCopy } from "../document/components";
@@ -1292,11 +1292,20 @@ export default function PropertiesPanel() {
               title="How it mixes with what is under it. Screen makes black clear."
               onChange={(e) => set({ blend: e.target.value as Blend }, "Change blend")}
             >
-              {BLENDS.map((b) => (
-                <option key={b} value={b}>
-                  {BLEND_NAMES[b]}
-                </option>
-              ))}
+              {BLEND_GROUPS.map((g) => {
+                const options = g.blends.map((b) => (
+                  <option key={b} value={b}>
+                    {BLEND_NAMES[b]}
+                  </option>
+                ));
+                return g.label ? (
+                  <optgroup key={g.label} label={g.label}>
+                    {options}
+                  </optgroup>
+                ) : (
+                  options
+                );
+              })}
             </select>
             <svg
               className="f-chevron"
