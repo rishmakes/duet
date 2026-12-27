@@ -2504,6 +2504,8 @@ describe("send a copy", () => {
   it("names the copy after the project, in the same folder", () => {
     expect(copyNameFor("/Users/me/Documents/Duet/Burger Barn.duet")).toBe("/Users/me/Documents/Duet/Burger Barn copy.duet");
     expect(copyNameFor("C:\\work\\Menu.DUET")).toBe("C:\\work\\Menu copy.duet");
+    // Duplicate on Home counts up when a copy is already there (#57)
+    expect(copyNameFor("/Users/me/Duet/Menu.duet", 2)).toBe("/Users/me/Duet/Menu copy 2.duet");
   });
 
   it("says plainly what the copy leaves out", () => {

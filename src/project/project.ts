@@ -1432,9 +1432,32 @@ export interface CopyChoice {
   conversation: boolean;
 }
 
-/** The name a copy starts with: the project's own name with "copy" after it, in the same folder. */
-export function copyNameFor(file: string): string {
-  return file.replace(/(\.duet)?$/i, " copy.duet");
+/** The name a copy starts with: the project's own name with "copy" after it, in the same folder; the second copy is "copy 2". */
+export function copyNameFor(file: string, n = 1): string {
+  return file.replace(/(\.duet)?$/i, n > 1 ? ` copy ${n}.duet` : " copy.duet");
+}
+
+/**
+ * Duplicate a project in one click (#57): the copy lands beside it as "Name copy", or "Name copy 2" when that is
+ * taken, with its history, and shows on Home. The one on screen is saved first, so the copy holds the latest work.
+ */
+export async function duplicateProject(file: string): Promise<string | null> {
+  if (!inTauri()) return "Projects can be duplicated in the desktop app.";
+  if (getState().project.file === file) {
+    if (committed() !== lastSaved) await saveNow();
+    await flushPack();
+  }
+  for (let n = 1; n <= 50; n++) {
+    const to = copyNameFor(file, n);
+    try {
+      await invoke("copy_project", { from: file, to });
+      addRecent(to);
+      return null;
+    } catch (e) {
+      if (!String(e).startsWith("There is already")) return String(e);
+    }
+  }
+  return "There are already 50 copies of this project beside it.";
 }
 
 /**

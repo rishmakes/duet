@@ -24,7 +24,7 @@ import type { IconName } from "./Icons";
 import { MAC, WIN } from "./shortcuts";
 import { duplicateLook, removeLook } from "./customLooks";
 import type { Recent } from "../project/project";
-import { copyProject, moveProjectTo, removeRecent, TRASH_DAYS, trashProject } from "../project/project";
+import { copyProject, duplicateProject, moveProjectTo, removeRecent, TRASH_DAYS, trashProject } from "../project/project";
 import { message } from "./dialog";
 import { isProjectOpen, leaveProject } from "./ChatHome";
 
@@ -355,7 +355,8 @@ export function projectMenu(r: Recent, onRename?: (path: string) => void): MenuE
   if (onRename) out.push({ label: "Rename", icon: "pen", run: () => onRename(r.path) });
   out.push(
     { label: "Move to…", icon: "move-to", title: "Move the file to another folder. Its history and conversation go with it.", run: () => void moveProjectTo(r.path).then(warn("Move to")) },
-    { label: "Save a copy…", icon: "copy", title: "Save a second file somewhere else. This one stays as it is.", run: () => void copyProject(r.path).then(warn("Save a copy")) },
+    { label: "Duplicate", icon: "copy", title: "Make a copy beside this one, with its history. This one stays as it is.", run: () => void duplicateProject(r.path).then(warn("Duplicate")) },
+    { label: "Save a copy…", icon: "file", title: "Save a second file somewhere else. This one stays as it is.", run: () => void copyProject(r.path).then(warn("Save a copy")) },
   );
   if (isProjectOpen(r.path)) out.push({ label: "Close", icon: "close", title: "Your work is saved.", run: () => void leaveProject(r.path) });
   out.push(
