@@ -206,6 +206,27 @@ export function planSounds(doc: Doc, scene: El, t: number, ids: string[], ready:
   return out;
 }
 
+/** How long every sound takes to come in and to go out, in seconds: short enough not to be heard, long enough that a cut never clicks (#72). */
+export const EDGE = 0.005;
+
+/**
+ * The volume of a planned sound over time with its edges softened (#72): from silence up to its first volume over EDGE,
+ * its own changes in the middle, and down to silence over EDGE at its end. Times are seconds after it begins; a ramp glides
+ * to its value, a step jumps there. A sound too short to soften keeps its volumes as they are.
+ */
+export function softEdges(gains: [number, number][], length: number): { at: number; value: number; ramp: boolean }[] {
+  const steps = gains.map(([at, value]) => ({ at, value, ramp: false }));
+  if (length < EDGE * 4 || !gains.length) return steps;
+  const valueAt = (s: number) => [...gains].reverse().find(([at]) => at <= s)?.[1] ?? gains[0][1];
+  return [
+    { at: 0, value: 0, ramp: false },
+    { at: EDGE, value: valueAt(EDGE), ramp: true },
+    ...steps.filter((g) => g.at > EDGE && g.at < length - EDGE),
+    { at: length - EDGE, value: valueAt(length - EDGE), ramp: false },
+    { at: length, value: 0, ramp: true },
+  ];
+}
+
 // ---- playing ----
 
 type Running = { source: AudioBufferSourceNode; gain: GainNode };
@@ -294,9 +315,14 @@ function schedule(doc: Doc, scene: El, t: number, ids: string[]) {
   for (const p of plan) {
     const gain = c.createGain();
     gain.connect(c.destination);
-    gain.gain.setValueAtTime(p.gains[0]?.[1] ?? 1, now);
     const when = now + p.after;
-    for (const [s, g] of p.gains) gain.gain.setValueAtTime(g, when + s);
+    // every piece comes in and goes out over a few thousandths of a second, so no cut clicks (#72)
+    const edges = softEdges(p.gains, p.length);
+    gain.gain.setValueAtTime(edges[0]?.value ?? 1, now);
+    for (const e of edges) {
+      if (e.ramp) gain.gain.linearRampToValueAtTime(e.value, when + e.at);
+      else gain.gain.setValueAtTime(e.value, when + e.at);
+    }
     const buf = buffers.get(p.src);
     if (!buf) {
       longParts.push({ plan: p, when, gain, sounded: new Set() });

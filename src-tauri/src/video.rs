@@ -365,6 +365,16 @@ fn volume_filter(s: &Sound) -> String {
     format!("volume='{}':eval=frame", parts.join("+"))
 }
 
+/// Every piece of sound comes in and goes out over a few thousandths of a second, so a cut never clicks (#72).
+/// The same length as playback's EDGE. A piece too short to soften is left as it is.
+fn soft_edges(length: f64) -> String {
+    const EDGE: f64 = 0.005;
+    if length < EDGE * 4.0 {
+        return String::new();
+    }
+    format!(",afade=t=in:st=0:d={EDGE:.3},afade=t=out:st={:.3}:d={EDGE:.3}", length - EDGE)
+}
+
 fn one() -> f64 {
     1.0
 }
@@ -452,7 +462,7 @@ fn scene_args(fps: u32, seconds: f64, quality: u32, sounds: &[Sound], out: &str,
         args.extend(["-ss".into(), format!("{:.3}", s.from.max(0.0)), "-t".into(), format!("{:.3}", s.length.max(0.05) * s.speed), "-i".into(), s.path.clone()]);
         let wait = (s.at.max(0.0) * 1000.0).round() as u64;
         let pace = if (s.speed - 1.0).abs() > 0.0001 { format!("{},", tempo(s.speed)) } else { String::new() };
-        graph += &format!("[{}:a]{SOUND_IN},{pace}{},adelay={wait}:all=1[a{i}];", i + 1, volume_filter(s));
+        graph += &format!("[{}:a]{SOUND_IN},{pace}{}{},adelay={wait}:all=1[a{i}];", i + 1, volume_filter(s), soft_edges(s.length));
     }
     args.extend(["-map".into(), "0:v".into()]);
     if !sounds.is_empty() {
@@ -845,6 +855,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_piece_of_sound_is_softened_at_its_edges() {
+        assert_eq!(soft_edges(2.0), ",afade=t=in:st=0:d=0.005,afade=t=out:st=1.995:d=0.005");
+        assert_eq!(soft_edges(0.01), "");
+    }
+
+    #[test]
     fn chapters_are_written_in_milliseconds_with_safe_names() {
         let text = chapters_text(&[Chapter { start: 0.0, end: 12.5, name: "Intro".into() }, Chapter { start: 12.5, end: 30.0, name: "Part = two; #2".into() }]);
         assert_eq!(text, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=12500\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=12500\nEND=30000\ntitle=Part   two   2\n");
@@ -959,7 +975,8 @@ mod tests {
         assert!(args.contains("-f rawvideo -pix_fmt rgb48le -s 1920x1080 -framerate 30 -i -"));
         assert!(args.contains("format=yuv420p") && args.contains("-color_primaries bt709"));
         assert!(args.contains("-ss 1.000 -t 3.000 -i a.mp4"));
-        assert!(args.contains("volume=0.5000,adelay=2500:all=1[a0]"));
+        // every clip comes in and goes out over 5 ms, so its cuts never click (#72)
+        assert!(args.contains("volume=0.5000,afade=t=in:st=0:d=0.005,afade=t=out:st=2.995:d=0.005,adelay=2500:all=1[a0]"));
         // a file whose sound starts after its picture keeps that gap, so the voice does not slip (#401)
         assert!(args.contains("[1:a]aresample=48000:async=1:first_pts=0,"));
         assert!(args.contains("atrim=duration=10.000[a]"));
