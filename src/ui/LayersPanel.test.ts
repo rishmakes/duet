@@ -113,6 +113,12 @@ describe("the tabs in Video (#523)", () => {
     expect(VIDEO_TABS.map((t) => t.name)).toEqual(["Media", "Layers", "Library", "Components", "Words", "Captions"]);
     expect(leftTabs(false).map((t) => t.name)).toEqual(["Layers", "Library", "Components"]);
   });
+  it("give every tab its own icon: the Library has books, Components the old Assets icon (#529)", () => {
+    const icons = VIDEO_TABS.map((t) => t.icon);
+    expect(new Set(icons).size).toBe(icons.length);
+    expect(VIDEO_TABS.find((t) => t.name === "Library")?.icon).toBe("library");
+    expect(VIDEO_TABS.find((t) => t.name === "Components")?.icon).toBe("assets");
+  });
   it("call the ready-made things Library in every space, never Assets, which reads like your own files (#529)", () => {
     for (const video of [false, true]) {
       expect(leftTabs(video).map((t) => t.name)).toContain("Library");

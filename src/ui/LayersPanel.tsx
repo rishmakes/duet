@@ -21,7 +21,7 @@ export type LeftTab = "clips" | "captions" | "words" | "layers" | "assets" | "co
 /** The left panel's tabs, the same in every space: Video adds what a video is made from and what is said in it. */
 export const ALL_TABS: { key: LeftTab; name: string; icon: IconName }[] = [
   { key: "layers", name: "Layers", icon: "layers" },
-  { key: "assets", name: "Library", icon: "assets" },
+  { key: "assets", name: "Library", icon: "library" },
   // what this design is built from, apart from what is ready-made: "Library is library" (#529)
   { key: "components", name: "Components", icon: "assets" },
 ];
