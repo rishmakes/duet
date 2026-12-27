@@ -45,6 +45,16 @@ export function dabAlpha(r: number, radius: number, softness: number): number {
 }
 
 /**
+ * A stroke lays about eight dabs over every spot (they sit 12% of a width apart), and their faint edges add up until
+ * a soft brush looks hard (#438). Each dab's faint part is thinned so the dabs together fade the way one dab does:
+ * eight dabs of 1 - (1 - a)^0.3 come back to about a. The solid middle stays solid, and a hard brush is unchanged.
+ */
+const STACKED = 0.3;
+export function strokeAlpha(a: number): number {
+  return a >= 1 ? 1 : a <= 0 ? 0 : 1 - Math.pow(1 - a, STACKED);
+}
+
+/**
  * Pressure scaling for dab diameter:
  * - Pen: e.pressure with p^1.35 scaling size down to 20% (0.2 + 0.8 * p^1.35).
  * - Mouse or other inputs: always 1.
@@ -214,7 +224,7 @@ export function renderDabCanvas(
     for (let x = 0; x < d; x++) {
       const dx = x + 0.5 - cx;
       const dist = Math.hypot(dx, dy);
-      const alpha = dabAlpha(dist, radius, softness);
+      const alpha = strokeAlpha(dabAlpha(dist, radius, softness));
       const idx = (y * d + x) * 4;
       data[idx] = r;
       data[idx + 1] = g;
