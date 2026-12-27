@@ -20,6 +20,7 @@ import { useLayout } from "./layout";
 import Star from "./Star";
 import { faveOf, useFavourites } from "./favourites";
 import { TRANSITION_DRAG, putTransition, usePickedCut } from "./pickedCut";
+import { keyWords } from "./shortcuts";
 
 /** Pixel steps or numbers parsed from a comma-separated string. */
 function parseNumbers(raw: string): number[] {
@@ -618,7 +619,7 @@ function Components({ list }: { list: ReturnType<typeof componentsIn> }) {
     <>
       {list.length === 0 && (
         <div className="empty">
-          Select anything, such as a logo, a picture, a button or a whole frame, and press Cmd Option K to make it a component. Then you can place as many copies as you like, and changing the original changes them all.
+          Select anything, such as a logo, a picture, a button or a whole frame, and press {keyWords("Cmd Option K")} to make it a component. Then you can place as many copies as you like, and changing the original changes them all.
         </div>
       )}
       {list.map((c) => (

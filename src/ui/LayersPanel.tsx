@@ -16,6 +16,7 @@ import { LAYER_DRAG, layerPictures, setDraggedFootage } from "../video/media";
 import { ask } from "./dialog";
 import { boardMenu, rightClick, selectionMenu } from "./popMenus";
 import SidePanel from "./SidePanel";
+import { keyWords } from "./shortcuts";
 
 export type LeftTab = "clips" | "captions" | "words" | "layers" | "assets" | "components";
 /** The left panel's tabs, the same in every space: Video adds what a video is made from and what is said in it. */
@@ -375,7 +376,7 @@ function Row({ doc, id, depth, dnd, folded, onToggleFold }: RowProps) {
         </span>
         <span
           className={`lockbtn ${el.locked ? "on" : ""}`}
-          title={el.locked ? "Unlock" : "Lock, so it cannot be picked on the canvas (Shift Cmd L)"}
+          title={el.locked ? "Unlock" : `Lock, so it cannot be picked on the canvas (${keyWords("Shift Cmd L")})`}
           onClick={(e) => {
             e.stopPropagation();
             dispatch("set_props", { ids: [id], props: { locked: !el.locked }, label: el.locked ? "Unlock" : "Lock" });
@@ -521,7 +522,7 @@ export default function LayersPanel() {
         <FoldButton side={swapped ? "r" : "l"} folding title="Put the layers panel away" onClick={() => setLayout({ leftHidden: true })} />
       </div>
       {tab === "layers" && boardsPlace(video) === "top" && <Boards doc={doc} dragging={dragging} onDropped={end} />}
-      {tab === "layers" && <div className="tip-line">Click a layer to find it. Cmd or Ctrl click to zoom to it.</div>}
+      {tab === "layers" && <div className="tip-line">Click a layer to find it. {keyWords("Cmd")} click to zoom to it.</div>}
         </div>
       }
     >

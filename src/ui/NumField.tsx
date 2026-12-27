@@ -4,6 +4,7 @@ import type { El, Moving } from "../document/types";
 import { restOf } from "../document/types";
 import { MOST_COPIES } from "../document/repeat";
 import { captionMates } from "../document/captions";
+import { keyWords } from "./shortcuts";
 
 /** A number to type, or to drag: its label sideways, its box up and down. Shared by the right panel and the timeline. */
 export function NumField({
@@ -171,7 +172,7 @@ export function NumField({
     <label className={`f${mark ? ` moves-${mark.state}` : ""}`}>
       <span
         className="num-label"
-        title={mark && !diamond ? `Option click to key ${label} on its own` : undefined}
+        title={mark && !diamond ? `${keyWords("Option")} click to key ${label} on its own` : undefined}
         onPointerDown={(e) => startDrag(e, "x")}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}

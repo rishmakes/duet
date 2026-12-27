@@ -17,6 +17,7 @@ import Icon from "./Icons";
 import FpsPick from "./FpsPick";
 import LiquidBar from "./LiquidBar";
 import { useLayout } from "./layout";
+import { SHOW_FILE } from "./shortcuts";
 
 /**
  * Export, as its own page. Export: how a scene, or a design's screens, are made into files. Queue: every
@@ -192,7 +193,7 @@ function QueueTab() {
                 </div>
                 {j.state === "done" && j.file && (
                   <button className="pill" data-name="export-show" onClick={() => show(j.file!)}>
-                    Show in Finder
+                    {SHOW_FILE}
                   </button>
                 )}
                 <button className="export-x" data-name="export-remove" onClick={() => stopJob(j.n)} title="Take it off the list. The file stays where it is.">

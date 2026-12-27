@@ -1,5 +1,5 @@
 import PageFlipButton from "./ui/PageFlip";
-import { MAC, WIN } from "./ui/shortcuts";
+import { MAC, WIN, keyWords } from "./ui/shortcuts";
 import { WinTitleBar } from "./ui/WindowBar";
 import { useEffect, useRef, useState } from "react";
 import { detectAgent, startAgentListeners, stopAll, workingNow } from "./ai/agent";
@@ -376,7 +376,7 @@ export default function App() {
         <div className="top-side end" data-tauri-drag-region>
           {/* Present comes and goes with Design; the light and dark switch always sits just before Export */}
           {!cooking && dock.mode === "design" && !exportOpen && (
-            <button className="pill" disabled={!hasFrames} onClick={() => setPresenting(true)} title="Click through your screens (Cmd or Ctrl Enter)">
+            <button className="pill" disabled={!hasFrames} onClick={() => setPresenting(true)} title={`Click through your screens (${keyWords("Cmd Enter")})`}>
               Present
             </button>
           )}

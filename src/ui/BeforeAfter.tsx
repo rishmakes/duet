@@ -6,6 +6,7 @@ import type { Doc, El } from "../document/types";
 import { getState, seenDoc, select, subscribe, useStore } from "../state/store";
 import { pickedColour, pickingColour } from "./colourPick";
 import { hexToHsva } from "./color";
+import { keyWords } from "./shortcuts";
 
 /** The thing on the board that holds this one: a frame, a group, or a picture on its own. */
 export function rootOf(doc: Doc, id: string | undefined): El | null {
@@ -249,18 +250,18 @@ export default function BeforeAfter() {
     <div className="before-after" onPointerDown={() => select([])}>
       <div className="ba-window">
         <span className="ba-name">Before</span>
-        <div className="ba-pic" aria-label="Before picture" title="Pinch or Cmd + and Cmd - to zoom, Cmd 0 to fit">
+        <div className="ba-pic" aria-label="Before picture" title={`Pinch or ${keyWords("Cmd +")} and ${keyWords("Cmd -")} to zoom, ${keyWords("Cmd 0")} to fit`}>
           <canvas ref={before} onPointerDown={pick} />
         </div>
       </div>
       <div className="ba-window">
         <span className="ba-name on">After</span>
-        <div className="ba-pic" aria-label="After picture" title="Pinch or Cmd + and Cmd - to zoom, Cmd 0 to fit">
+        <div className="ba-pic" aria-label="After picture" title={`Pinch or ${keyWords("Cmd +")} and ${keyWords("Cmd -")} to zoom, ${keyWords("Cmd 0")} to fit`}>
           <canvas ref={after} onPointerDown={pick} />
         </div>
       </div>
       <p className="ba-note">
-        Click a picture to pick it. Click around them to see the whole board. Pinch or Cmd and scroll to zoom both windows.
+        Click a picture to pick it. Click around them to see the whole board. Pinch or {keyWords("Cmd")} and scroll to zoom both windows.
         {looking.zoom > 1 && (
           <button className="pill" data-name="ba-fit" onClick={(e) => { e.stopPropagation(); look(FIT); }}>
             Fit

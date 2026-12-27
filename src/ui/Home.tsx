@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { MAC } from "./shortcuts";
+import { MAC, SHOW_FILE } from "./shortcuts";
 import { newId } from "../commands";
 import { dispatch, getState, select, setPagesView } from "../state/store";
 import { getTabs, getUntitled, listedProjects, newProjectTab, openProject, openProjectAt } from "../project/project";
@@ -482,7 +482,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
                     <button
                       type="button"
                       className="recent-more"
-                      title="More: show in Finder, close, move to Trash"
+                      title={`More: ${SHOW_FILE.toLowerCase()}, close, move to Trash`}
                       onClick={(e) => {
                         e.stopPropagation();
                         dropFrom(e.currentTarget, projectMenu(r));

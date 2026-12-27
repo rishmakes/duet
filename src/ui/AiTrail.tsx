@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { clearTrace, subscribeTrace, tally, traceFolder, traceSteps, type TraceStep } from "../ai/trace";
+import { SHOW_FILE } from "./shortcuts";
 
 /**
  * Duet dev only: the AI trail, live. Each step an AI takes in Duet, newest on top: what it asked for and what it got
@@ -30,7 +31,7 @@ export default function AiTrail() {
           <input type="checkbox" checked={builderToo} onChange={(e) => setBuilderToo(e.target.checked)} /> Show checking tools (dev_)
         </label>
         <button className="mini" onClick={() => void traceFolder().then((f) => (f ? revealItemInDir(f).catch(() => undefined) : undefined))}>
-          Show in Finder
+          {SHOW_FILE}
         </button>
         <button className="mini" onClick={clearTrace}>
           Clear

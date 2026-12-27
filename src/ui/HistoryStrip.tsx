@@ -8,6 +8,7 @@ import { goTo, redo, undo, useStore } from "../state/store";
 import { childOf, directionOf } from "../state/directions";
 import DuetMark from "./DuetMark";
 import type { Actor } from "../commands";
+import { keyWords } from "./shortcuts";
 
 const STEP = 30;
 const OLD_STEP = 10;
@@ -151,10 +152,10 @@ export default function HistoryStrip({ dev }: { dev?: boolean }) {
       </div>
 
       <div className="hist-actions">
-        <button className="mini" disabled={cursor === 0} onClick={undo} title="Undo (Ctrl or Cmd Z)">
+        <button className="mini" disabled={cursor === 0} onClick={undo} title={`Undo (${keyWords("Cmd Z")})`}>
           Undo
         </button>
-        <button className="mini" disabled={childOf(timeline, cursor) < 0} onClick={redo} title="Redo (Shift Ctrl or Cmd Z)">
+        <button className="mini" disabled={childOf(timeline, cursor) < 0} onClick={redo} title={`Redo (${keyWords("Shift Cmd Z")})`}>
           Redo
         </button>
         <button data-toggle="versions" className="mini" onClick={() => window.dispatchEvent(new CustomEvent("duet:versions", { detail: "toggle" }))}>

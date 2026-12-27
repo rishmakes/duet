@@ -9,6 +9,7 @@ import type { TimeTool } from "./layout";
 import { useDismiss } from "./useDismiss";
 import { FRAME_PRESETS, newId } from "../commands";
 import type { FramePreset } from "../commands";
+import { keyWords } from "./shortcuts";
 
 /** The tools over the canvas. Edit swaps the drawing tools for the cutting ones: in Edit you work on clips, not shapes. */
 
@@ -166,7 +167,7 @@ export default function Toolbar({ row = false }: { row?: boolean }) {
           {row && t.tool === "comment" && "Comment"}
         </button>
       ))}
-      <button className="tool" title="Image (Shift Cmd K)" onClick={() => void pickImages()}>
+      <button className="tool" title={`Image (${keyWords("Shift Cmd K")})`} onClick={() => void pickImages()}>
         <Icon name="image" />
       </button>
       {menuOpen && (

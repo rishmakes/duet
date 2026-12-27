@@ -2,12 +2,13 @@ import { useState } from "react";
 import Icon, { type IconName } from "./Icons";
 import { setLayout, useLayout, type Mode } from "./layout";
 import { useDismiss } from "./useDismiss";
+import { keyWords } from "./shortcuts";
 
 /** What Studio is for, with the icon Studio wears while you are in it. */
 export const STUDIO_FOR: { mode: Mode; name: string; icon: IconName; keys: string }[] = [
-  { mode: "design", name: "Design", icon: "shapes", keys: "Cmd or Ctrl 1" },
-  { mode: "motion", name: "Video", icon: "film", keys: "Cmd or Ctrl 2" },
-  { mode: "photo", name: "Photo", icon: "image", keys: "Cmd or Ctrl 3" },
+  { mode: "design", name: "Design", icon: "shapes", keys: keyWords("Cmd 1") },
+  { mode: "motion", name: "Video", icon: "film", keys: keyWords("Cmd 2") },
+  { mode: "photo", name: "Photo", icon: "image", keys: keyWords("Cmd 3") },
 ];
 
 export const studioIcon = (mode: Mode): IconName => STUDIO_FOR.find((k) => k.mode === mode)?.icon ?? "shapes";

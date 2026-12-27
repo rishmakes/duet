@@ -17,6 +17,7 @@ import { useAiSign } from "../ai/activity";
 import DuetMark from "./DuetMark";
 import { askFeedback } from "./Feedback";
 import { goHome, leaveForWork, openRecipes, openStore } from "./pages";
+import { keyWords } from "./shortcuts";
 
 /** How long ago, in plain words. */
 function ago(ms: number): string {
@@ -598,7 +599,7 @@ export function ProjectsSidebar() {
             <span className="rail-early" title="Duet is in early access. Some things are unfinished and you may meet bugs. Save versions of work that matters.">
               Early access
             </span>
-            <button className="rail-btn" title="Tell the creator what went wrong or what you want. Cmd or Ctrl, Shift, F" onClick={askFeedback}>
+            <button className="rail-btn" title={`Tell the creator what went wrong or what you want. ${keyWords("Shift Cmd F")}`} onClick={askFeedback}>
               <Icon name="feedback" size={18} />
             </button>
             <button className="rail-btn" title="Settings" onClick={() => window.dispatchEvent(new Event("duet:settings"))}>
@@ -678,7 +679,7 @@ export function ProjectsSidebar() {
             <i className="early-tag" title="Duet is in early access. Some things are unfinished and you may meet bugs. Save versions of work that matters.">
               Early access
             </i>
-            <button className="rail-btn" title="Tell the creator what went wrong or what you want. Cmd or Ctrl, Shift, F" onClick={askFeedback}>
+            <button className="rail-btn" title={`Tell the creator what went wrong or what you want. ${keyWords("Shift Cmd F")}`} onClick={askFeedback}>
               <Icon name="feedback" size={16} />
             </button>
           </div>

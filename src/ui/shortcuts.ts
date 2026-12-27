@@ -113,3 +113,7 @@ export const MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.plat
 export const WIN = typeof navigator !== "undefined" && /Win/.test(navigator.platform);
 
 export const keyText = (keys: string, mac: boolean) => (mac ? keys : keys.replace(/\bCmd\b/g, "Ctrl").replace(/\bOption\b/g, "Alt"));
+/** A shortcut written the way this computer says it, for tips and words in the interface (#197): Cmd Option K on a Mac, Ctrl Alt K on Windows. */
+export const keyWords = (k: string) => keyText(k, MAC);
+/** Each computer's own name for where files are shown (#197). */
+export const SHOW_FILE = MAC ? "Show in Finder" : WIN ? "Show in Explorer" : "Show in folder";

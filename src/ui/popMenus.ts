@@ -21,7 +21,7 @@ import { boardsOf, onOpenBoard, openBoard } from "../document/boards";
 import { closeMenu, getOpenMenu, openMenu } from "./PopMenu";
 import type { MenuEntry } from "./PopMenu";
 import type { IconName } from "./Icons";
-import { MAC, WIN } from "./shortcuts";
+import { MAC, SHOW_FILE } from "./shortcuts";
 import { duplicateLook, removeLook } from "./customLooks";
 import type { Recent } from "../project/project";
 import { copyProject, duplicateProject, moveProjectTo, removeRecent, TRASH_DAYS, trashProject } from "../project/project";
@@ -34,8 +34,6 @@ import { isProjectOpen, leaveProject } from "./ChatHome";
  * same commands as the buttons and keys. To give a place a menu, or a menu a new item, add it here.
  */
 
-/** Each computer's own name for where files are shown. */
-const SHOW_FILE = MAC ? "Show in Finder" : WIN ? "Show in Explorer" : "Show in folder";
 
 /** Open a menu where the pointer is, instead of the system's own. */
 export function rightClick(e: { clientX: number; clientY: number; preventDefault(): void; stopPropagation(): void }, entries: MenuEntry[]) {

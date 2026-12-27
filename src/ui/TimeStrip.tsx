@@ -35,7 +35,7 @@ import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
 import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
-import { MAC } from "./shortcuts";
+import { MAC, keyWords } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
 import { rowLook, shiftedRows, trackRows } from "../document/tracks";
@@ -1804,7 +1804,7 @@ export default function TimeStrip() {
         <button className="pill play-btn" data-name="play" onClick={togglePlay} title={clock.playing ? "Pause" : "Play"} aria-label={clock.playing ? "Pause" : "Play"}>
           <Icon name={clock.playing ? "pause" : "play"} size={15} />
         </button>
-        <button className={`pill loop-btn${loop ? " on" : ""}`} data-name="loop" onClick={() => setLayout({ loop: !loop })} title={loop ? "Loop is on: playing starts again at the end. Cmd L" : "Loop: play round and round. Cmd L"} aria-label="Loop" aria-pressed={loop}>
+        <button className={`pill loop-btn${loop ? " on" : ""}`} data-name="loop" onClick={() => setLayout({ loop: !loop })} title={loop ? `Loop is on: playing starts again at the end. ${keyWords("Cmd L")}` : `Loop: play round and round. ${keyWords("Cmd L")}`} aria-label="Loop" aria-pressed={loop}>
           <Icon name="loop" size={14} />
         </button>
         {/* the scene this timeline shows, so it is always clear where dropped clips land */}

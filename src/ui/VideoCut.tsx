@@ -17,6 +17,7 @@ import {
   useCut,
   videoReady,
 } from "../video/cut";
+import { SHOW_FILE } from "./shortcuts";
 
 export default function VideoCut({ onClose }: { onClose: () => void }) {
   const cut = useCut();
@@ -181,9 +182,9 @@ export default function VideoCut({ onClose }: { onClose: () => void }) {
               <button
                 className="pill"
                 onClick={() => void revealItemInDir(exportedFile)}
-                title="Show in Finder"
+                title={SHOW_FILE}
               >
-                Show in Finder
+                {SHOW_FILE}
               </button>
             </span>
           )}
