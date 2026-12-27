@@ -97,11 +97,33 @@ export const labelText = (el: El) =>
 /** How long a scene plays, as minutes and seconds. */
 export const lengthText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
+/**
+ * A screen's name as it fits over its screen: whole, cut short with "…", or nothing when not even one letter fits.
+ * So names of screens side by side never run into one line when zoomed out (#464, #244).
+ */
+export function fitLabel(text: string, room: number, width: (t: string) => number): string {
+  if (width(text) <= room) return text;
+  const chars = [...text];
+  const cut = (n: number) => chars.slice(0, n).join("").trimEnd() + "…";
+  let lo = 0;
+  let hi = chars.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (width(cut(mid)) <= room) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? cut(lo) : "";
+}
+
+/** The name over a screen, as drawn now. */
+const shownLabel = (el: El, sr: Rect) => fitLabel(labelText(el), sr.width, (t) => measureText(t, 12).width);
+
 export function labelRect(s: State, doc: Doc, id: string): Rect {
   const el = doc.elements[id];
   const sr = screenRect(s, worldRect(doc, id));
-  const w = measureText(labelText(el), 12).width + 6;
-  return { x: sr.x, y: sr.y - 20, width: w, height: 18 };
+  const shown = shownLabel(el, sr);
+  const w = shown ? measureText(shown, 12).width + 6 : 0;
+  return { x: sr.x, y: sr.y - 20, width: w, height: shown ? 18 : 0 };
 }
 
 function roundedPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -1263,8 +1285,10 @@ export function draw(ctx: CanvasRenderingContext2D, s: State, w: number, h: numb
     const el = doc.elements[id];
     if (!el || (el.type !== "frame" && el.type !== "instance")) continue;
     const sr = screenRect(s, worldRect(doc, id));
+    const shown = shownLabel(el, sr);
+    if (!shown) continue;
     ctx.fillStyle = s.selection.includes(id) || el.component ? COLORS.accent : COLORS.muted;
-    ctx.fillText(labelText(el), sr.x, sr.y - 7);
+    ctx.fillText(shown, sr.x, sr.y - 7);
   }
 
   // hover outline
