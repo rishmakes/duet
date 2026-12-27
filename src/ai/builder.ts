@@ -141,6 +141,8 @@ export const BUILDER_TOOLS: ToolDef[] = [
         noSnap: { ...bool, description: "True to turn snapping off (the magnet) for this drag, so it does not snap to edges." },
         trace: { ...bool, description: "True to sample [data-row] heights and the clip's track after each move and include a JSON summary." },
         park: { ...num, description: "Number of extra pointer moves held at the exact seam between the clip's track and `track`." },
+        edge: { type: "string", enum: ["left", "right"], description: "After the drag, take the pointer to that edge of the timeline and hold it there before letting go, as a hand does to take a clip further than the timeline shows (#380)." },
+        hold: { ...num, description: "With edge: seconds to hold there, up to 5. 1 if left out." },
       },
       required: ["clip", "by"],
     },
@@ -1046,14 +1048,30 @@ async function dragClip(a: Args): Promise<ToolResult> {
     await new Promise((done) => setTimeout(done, 16));
     if (trace) samples.push(readSample(x1, y1));
   }
+  // held at an edge of the timeline: the pointer stays there, moving a little as a hand does, while the timeline scrolls
+  const box = document.querySelector<HTMLElement>(".time-lanes");
+  let endX = x1;
+  let scrolled = "";
+  if ((a.edge === "left" || a.edge === "right") && box) {
+    const r = box.getBoundingClientRect();
+    const names = box.querySelector<HTMLElement>(".time-name")?.getBoundingClientRect().width ?? 150;
+    endX = a.edge === "left" ? r.left + names + 6 : r.right - 6;
+    const was = box.scrollLeft;
+    const until = performance.now() + Math.min(5, Math.max(0.1, Number(a.hold) || 1)) * 1000;
+    while (performance.now() < until) {
+      (document.elementFromPoint(endX, y1) ?? document.body).dispatchEvent(new PointerEvent("pointermove", { ...base, buttons: 1, clientX: endX, clientY: y1 }));
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    scrolled = ` Held at the ${a.edge} edge: the timeline scrolled ${Math.round(box.scrollLeft - was)} px.`;
+  }
   await settle();
   const said = document.querySelector(".time-drag-hint")?.textContent?.trim();
-  (document.elementFromPoint(x1, y1) ?? document.body).dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0, clientX: x1, clientY: y1 }));
+  (document.elementFromPoint(endX, y1) ?? document.body).dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0, clientX: endX, clientY: y1 }));
   if (a.noSnap) setLayout({ snapping: snapWas });
   await settle();
   const ms = (l: number[]) => l.map((v) => Math.round(v)).join(",");
   const traceText = trace ? `\nTrace: ${JSON.stringify(summarizeDragTrace(samples, seamY, park))}\nMove work ms: ${ms(work)}\nUntil on screen ms: ${ms(shown)}` : "";
-  return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}. During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.${traceText}\nNow:\n${timelineNow()}` };
+  return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}.${scrolled} During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.${traceText}\nNow:\n${timelineNow()}` };
 }
 
 async function dragBox(a: Args): Promise<ToolResult> {

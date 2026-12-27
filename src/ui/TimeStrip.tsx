@@ -1127,9 +1127,11 @@ export default function TimeStrip() {
     // an edge dragged with Cmd held, which moves the clips after it too
     let rippled = false;
     let lastMove: PointerEvent | null = null;
+    // the timeline scrolled since the drag began counts too, so the clip stays under the pointer (#380)
+    const scrollFrom = lanes.current?.scrollLeft ?? 0;
     const move = (ev: PointerEvent) => {
       lastMove = ev;
-      const by = (ev.clientX - from) / pps;
+      const by = (ev.clientX - from + (lanes.current?.scrollLeft ?? scrollFrom) - scrollFrom) / pps;
       if (Math.abs(ev.clientX - from) < 2 && (part !== "all" || Math.abs(ev.clientY - fromY) < 6) && !moved) return;
       if (!moved && part === "all" && look === "cut") setDragSnap(startSnap);
       moved = true;
@@ -1273,7 +1275,31 @@ export default function TimeStrip() {
         dragPreview("set_timing", { ids: [el.id], start: span.start, end });
       }
     };
+    // held near the left or right edge, the timeline scrolls that way, faster the nearer the edge (#380)
+    let edgeRaf = 0;
+    const edgeScroll = () => {
+      edgeRaf = 0;
+      const box = lanes.current;
+      const ev = lastMove;
+      if (!box || !ev || !moved) return;
+      const r = box.getBoundingClientRect();
+      const zone = 48;
+      const left = r.left + NAMES + zone;
+      const right = r.right - zone;
+      const push = ev.clientX < left ? ev.clientX - left : ev.clientX > right ? ev.clientX - right : 0;
+      if (!push) return;
+      const was = box.scrollLeft;
+      box.scrollLeft = Math.max(0, was + Math.sign(push) * Math.min(28, 2 + Math.abs(push) * 0.4));
+      if (box.scrollLeft === was) return;
+      edgeRaf = requestAnimationFrame(edgeScroll);
+      move(ev);
+    };
+    const nearEdge = () => {
+      if (!edgeRaf) edgeRaf = requestAnimationFrame(edgeScroll);
+    };
     const finish = () => {
+      cancelAnimationFrame(edgeRaf);
+      window.removeEventListener("pointermove", nearEdge);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
@@ -1302,6 +1328,7 @@ export default function TimeStrip() {
       if (!moved) anchor.current = el.id;
     };
     window.addEventListener("pointermove", move);
+    window.addEventListener("pointermove", nearEdge);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", key);
