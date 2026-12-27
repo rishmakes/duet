@@ -13792,18 +13792,23 @@ button.ctx-item.store-make-option:hover {
   width: 100%;
   height: 100%;
 }
+/* at rest the still photo shows, dimmed under the icon; the clip stays hidden until the pointer is on the tile (#529) */
+.t-cover .t-still,
 .t-cover video {
   object-fit: cover;
   filter: brightness(0.78);
-  transition: filter 0.3s ease;
 }
-.t-cover img {
+.t-cover video {
+  opacity: 0;
+}
+.t-cover .t-icon {
   transition: opacity 0.3s ease;
 }
 .t-cover.playing video {
+  opacity: 1;
   filter: none;
 }
-.t-cover.playing img {
+.t-cover.playing .t-icon {
   opacity: 0;
 }
 .asset-tile-face.t-cover {

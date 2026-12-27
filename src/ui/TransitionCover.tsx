@@ -2,10 +2,11 @@ import { useEffect, useRef } from "react";
 import type { CutMoveKind } from "../document/types";
 
 /**
- * A transition's cover, the same in Assets and in the menu on a cut (#476). At rest: Amit's photo with the
- * transition's big faded icon. With the pointer on the tile it sits in: the real transition, made by Duet
+ * A transition's cover, the same in the Library and in the menu on a cut (#476). At rest: Amit's photo with the
+ * transition's big faded icon. The photo is a still picture, so it shows as fast as the icon when tiles change;
+ * it used to be the clip's first frame, which waited for every clip to open (#529). With the pointer on the tile it sits in: the real transition, made by Duet
  * itself, plays at once and loops while the icon fades away (Rish: "no delay, hover immediate"). Pointer gone: it stops and the icon comes back.
- * The clips and icons are files in public/transitions/, so they cost nothing until shown.
+ * The clips, stills and icons are files in public/transitions/, so they cost nothing until shown.
  */
 export default function TransitionCover({ kind, className = "" }: { kind: CutMoveKind; className?: string }) {
   const cover = useRef<HTMLSpanElement>(null);
@@ -34,9 +35,9 @@ export default function TransitionCover({ kind, className = "" }: { kind: CutMov
   }, []);
   return (
     <span ref={cover} className={`t-cover ${className}`} aria-hidden="true">
-      {/* "#t=0.001" makes the Mac's web view show the first frame while it waits */}
-      <video ref={clip} src={`/transitions/${kind}.mp4#t=0.001`} muted loop playsInline preload="auto" />
-      <img src={`/transitions/icons/${kind}.svg`} alt="" draggable={false} />
+      <img className="t-still" src={`/transitions/posters/${kind}.jpg`} alt="" draggable={false} />
+      <video ref={clip} src={`/transitions/${kind}.mp4`} muted loop playsInline preload="auto" />
+      <img className="t-icon" src={`/transitions/icons/${kind}.svg`} alt="" draggable={false} />
     </span>
   );
 }
