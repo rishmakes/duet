@@ -117,8 +117,8 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   {
     name: "dev_slide",
-    description: "Builder tool. Drag a slider as a hand would: from where it is to `to`, about 60 moves a second for `ms` milliseconds (600 if left out), then let go. Answers how long each move took to handle and to reach the screen, so a lag can be measured. On a round angle dial, `to` is in degrees (0 points right, 90 down) and the hand goes round the short way. On a number box's letter (the X beside a number), drags the letter sideways until the number reads `to`, and says what the picked thing looked like halfway, so a number that only changes on letting go shows.",
-    inputSchema: { type: "object", properties: { ...which, to: num, ms: num }, required: ["to"] },
+    description: "Builder tool. Drag a slider as a hand would: from where it is to `to`, about 60 moves a second for `ms` milliseconds (600 if left out), then let go. Answers how long each move took to handle and to reach the screen, so a lag can be measured. On a round angle dial, `to` is in degrees (0 points right, 90 down) and the hand goes round the short way. On a number box's letter (the X beside a number), drags the letter sideways until the number reads `to`, and says what the picked thing looked like halfway, so a number that only changes on letting go shows. On a colour wheel (\"Shadows wheel\", \"Midtones wheel\", \"Highlights wheel\"), pushes it toward the direction `to` in degrees (0 right is red, 90 up is green-yellow, 180 cyan, 270 blue-magenta) by `by` (0 to 100, 50 if left out), from where its dot is.",
+    inputSchema: { type: "object", properties: { ...which, to: num, ms: num, by: num }, required: ["to"] },
   },
   {
     name: "dev_key",
@@ -746,6 +746,7 @@ async function slide(a: Args): Promise<ToolResult> {
   const el = find(a);
   if (typeof el === "string") return fail(el);
   if (el.classList.contains("angle-dial")) return turnDial(el, a);
+  if (el.classList.contains("wheel-face")) return pushWheel(el, a);
   const letter = el.classList.contains("num-label") ? el : el.closest("label.f")?.querySelector<HTMLElement>(".num-label");
   if (letter) return scrubNumber(letter, a);
   if (!(el instanceof HTMLInputElement) || el.type !== "range") return fail(`"${nameOf(el)}" is not a slider.`);
@@ -859,6 +860,27 @@ async function turnDial(el: HTMLElement, a: Args): Promise<ToolResult> {
   return {
     text: `Turned "${nameOf(el)}" from ${from} degrees to ${now?.getAttribute?.("aria-valuenow")} degrees in ${steps} moves.${kept ? "" : " The dial was built again while it turned, so the drag lost hold of it: a hand would lose it too."}`,
   };
+}
+
+/** A colour wheel pushed as a hand would: press on it, move toward a direction, let go. The wheel moves its dot at half the hand's pace. */
+async function pushWheel(el: HTMLElement, a: Args): Promise<ToolResult> {
+  const deg = Number(a.to);
+  if (!Number.isFinite(deg)) return fail("Say which way to push, in degrees: 0 is right (red), 90 up.");
+  const by = Math.min(100, Math.max(0, typeof a.by === "number" ? a.by : 50));
+  const r = el.getBoundingClientRect();
+  // the wheel moves its dot half the hand's distance, in steps of its radius
+  const reach = (r.width / 2 - 4) * 2 * (by / 100);
+  const rad = (deg * Math.PI) / 180;
+  const steps = Math.max(2, Math.round((typeof a.ms === "number" && a.ms > 0 ? a.ms : 600) / 16));
+  const point = (k: number) => ({ clientX: r.left + r.width / 2 + Math.cos(rad) * reach * k, clientY: r.top + r.height / 2 - Math.sin(rad) * reach * k, bubbles: true, pointerId: 1, button: 0 });
+  el.dispatchEvent(new PointerEvent("pointerdown", point(0)));
+  for (let i = 1; i <= steps; i++) {
+    el.dispatchEvent(new PointerEvent("pointermove", point(i / steps)));
+    await new Promise((done) => setTimeout(done, 16));
+  }
+  el.dispatchEvent(new PointerEvent("pointerup", point(1)));
+  await settle();
+  return { text: `Pushed "${nameOf(el)}" toward ${deg} degrees by ${by}.${errors.length ? ` ${errors.length} errors or warnings are waiting in dev_errors.` : ""}` };
 }
 
 async function key(a: Args): Promise<ToolResult> {

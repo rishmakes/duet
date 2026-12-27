@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanCurve, colourAt, curveTable, gradablesIn, withColour, isNeutral, mergeGrade, neutralGrade, noCurves, turn } from "./grade";
+import { cleanCurve, colourAt, curveTable, gradablesIn, withColour, isNeutral, mergeGrade, neutralGrade, noCurves, turn, wheelPush, wheelSteps } from "./grade";
 import type { CurvePoint } from "./grade";
 import gradeFixtures from "./grade-fixtures.json";
 
@@ -20,6 +20,18 @@ describe("gradablesIn", () => {
 });
 
 describe("the colour maths shared with the export engine", () => {
+  it("works out the colour wheels exactly as the export engine does (#506)", () => {
+    for (const c of gradeFixtures.wheels) {
+      const got = wheelSteps({ ...neutralGrade(), ...c.grade });
+      for (const k of ["lift", "gamma", "gain"] as const) got[k].forEach((v, i) => expect(v).toBeCloseTo(c[k][i], 5));
+    }
+  });
+  it("a wheel push changes colour, not brightness, and the middle of a wheel changes nothing", () => {
+    for (const [x, y] of [[100, 0], [0, 100], [-40, 70]]) expect(wheelPush(x, y).reduce((a, b) => a + b)).toBeCloseTo(0, 9);
+    expect(wheelSteps(neutralGrade())).toEqual({ lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1] });
+    expect(isNeutral({ ...neutralGrade(), midLevel: 20 })).toBe(false);
+    expect(mergeGrade(null, { darkX: 400 })?.darkX).toBe(100);
+  });
   it("works out curves exactly as the export engine does", () => {
     for (const c of gradeFixtures.tables) {
       const t = curveTable(c.points as CurvePoint[], c.round, c.middle);

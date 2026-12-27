@@ -44,6 +44,20 @@ export interface Grade {
   skinTone: number;
   /** -100 to 100. Skin darker or brighter. Only skin moves. */
   skinLight: number;
+  /**
+   * The colour wheels (#506): the dark, middle and bright parts of the picture, each pushed toward a colour (x and y,
+   * -100 to 100, where on its wheel: right is red, up is green-yellow, left is cyan, down is blue-magenta) and made
+   * darker or brighter (level, -100 to 100). Shadows lift, midtones bend and highlights scale, as graders know them.
+   */
+  darkX: number;
+  darkY: number;
+  darkLevel: number;
+  midX: number;
+  midY: number;
+  midLevel: number;
+  lightX: number;
+  lightY: number;
+  lightLevel: number;
 }
 
 /** A point on a curve: x is what comes in, y what goes out, both 0 to 1. */
@@ -78,7 +92,7 @@ export const noCurves = (): Curves => ({ light: [], red: [], green: [], blue: []
 export type GradeNumber = Exclude<keyof Grade, "look" | "curves">;
 
 /** The controls, in the order they are worked through and shown, with their ranges. */
-export const GRADE_CONTROLS: { key: GradeNumber; label: string; min: number; max: number; step: number; group: "light" | "colour" | "look" }[] = [
+export const GRADE_CONTROLS: { key: GradeNumber; label: string; min: number; max: number; step: number; group: "light" | "colour" | "look" | "wheels" }[] = [
   { key: "temperature", label: "Temperature", min: -100, max: 100, step: 1, group: "colour" },
   { key: "tint", label: "Tint", min: -100, max: 100, step: 1, group: "colour" },
   { key: "exposure", label: "Exposure", min: -5, max: 5, step: 0.05, group: "light" },
@@ -95,7 +109,38 @@ export const GRADE_CONTROLS: { key: GradeNumber; label: string; min: number; max
   { key: "skinKeep", label: "Keep skin natural", min: 0, max: 100, step: 1, group: "colour" },
   { key: "skinTone", label: "Skin tone", min: -100, max: 100, step: 1, group: "colour" },
   { key: "skinLight", label: "Skin brightness", min: -100, max: 100, step: 1, group: "light" },
+  ...(["dark", "mid", "light"] as const).flatMap((w) => [
+    { key: `${w}X` as const, label: `${w} wheel across`, min: -100, max: 100, step: 0.1, group: "wheels" as const },
+    { key: `${w}Y` as const, label: `${w} wheel up`, min: -100, max: 100, step: 0.1, group: "wheels" as const },
+    { key: `${w}Level` as const, label: `${w} wheel level`, min: -100, max: 100, step: 1, group: "wheels" as const },
+  ]),
 ];
+
+/** The three colour wheels, in the panel's order, with the grade numbers each one moves. */
+export const WHEELS = [
+  { key: "dark", label: "Shadows", x: "darkX", y: "darkY", level: "darkLevel" },
+  { key: "mid", label: "Midtones", x: "midX", y: "midY", level: "midLevel" },
+  { key: "light", label: "Highlights", x: "lightX", y: "lightY", level: "lightLevel" },
+] as const;
+
+type V3 = [number, number, number];
+/** Which way a wheel pushes red, green and blue for a spot on it (-100 to 100 each way). The three add up to nothing, so a push changes colour, not brightness. */
+export function wheelPush(x: number, y: number): V3 {
+  const a = x / 100;
+  const b = y / 100;
+  const s = Math.sqrt(3) / 2;
+  return [(2 / 3) * a, (2 / 3) * (-a / 2 + b * s), (2 / 3) * (-a / 2 - b * s)];
+}
+
+/**
+ * What the wheels do to each of red, green and blue, in the open lift, gamma and gain maths: out = in * gain, then
+ * lifted toward 1 by lift (white stays), then bent by the power 1 / gamma. Worked out the same in the export engine.
+ */
+export function wheelSteps(g: Pick<Grade, (typeof WHEELS)[number]["x" | "y" | "level"]>): { lift: V3; gamma: V3; gain: V3 } {
+  const part = (w: (typeof WHEELS)[number]) => wheelPush(g[w.x] ?? 0, g[w.y] ?? 0).map((c) => c + (g[w.level] ?? 0) / 100) as V3;
+  const [dark, mid, light] = WHEELS.map(part);
+  return { lift: dark.map((v) => v * 0.3) as V3, gamma: mid.map((v) => 2 ** (v * 0.9)) as V3, gain: light.map((v) => 2 ** (v * 0.7)) as V3 };
+}
 
 export const neutralGrade = (): Grade => ({
   exposure: 0,
@@ -116,6 +161,15 @@ export const neutralGrade = (): Grade => ({
   skinKeep: 0,
   skinTone: 0,
   skinLight: 0,
+  darkX: 0,
+  darkY: 0,
+  darkLevel: 0,
+  midX: 0,
+  midY: 0,
+  midLevel: 0,
+  lightX: 0,
+  lightY: 0,
+  lightLevel: 0,
 });
 
 /** Things whose colour can be graded. */

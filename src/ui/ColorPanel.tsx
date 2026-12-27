@@ -7,6 +7,7 @@ import { canGrade, isNeutral, neutralGrade } from "../document/grade";
 import type { GradeNumber } from "../document/grade";
 import { lookFailed } from "../canvas/grade";
 import { CurvesBox, GradeSlider, OneColour, SkinBox } from "./ColorTools";
+import { ColourWheels } from "./ColourWheels";
 import SidePanel from "./SidePanel";
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -68,6 +69,7 @@ export default function ColorPanel({ els, every, top, brush }: { els: El[]; ever
           <GradeSlider key={key} ids={ids} grade={grade} k={key} />
         ))}
       </div>
+      <ColourWheels ids={ids} grade={grade} />
       <CurvesBox ids={ids} grade={grade} />
       <OneColour ids={ids} grade={grade} />
       <SkinBox ids={ids} grade={grade} />

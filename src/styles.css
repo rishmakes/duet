@@ -6770,6 +6770,17 @@ button.agent-perm {
   justify-content: flex-end;
 }
 /* a long name ("Keep skin natural") takes a second line and the row grows with it, never running into the row below (#507) */
+/* the colour wheels (#506): three in a row, a slider and a name under each */
+.wheels { display: flex; justify-content: space-between; gap: 6px; }
+.wheel { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.wheel-face { position: relative; width: 76px; height: 76px; border-radius: 50%; cursor: grab; touch-action: none; }
+.wheel-face:active { cursor: grabbing; }
+.wheel-face canvas { display: block; border-radius: 50%; }
+.wheel-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); pointer-events: none; }
+.wheel input[type="range"] { width: 76px; }
+.wheel-name { font-size: 11px; color: var(--muted); }
+.wheel.moved .wheel-name { color: var(--text); }
+
 .grade-row {
   display: grid;
   grid-template-columns: 76px 1fr 44px;

@@ -38,6 +38,32 @@ pub struct Grade {
     pub skin_keep: f32,
     pub skin_tone: f32,
     pub skin_light: f32,
+    /// The colour wheels: see src/document/grade.ts.
+    pub dark_x: f32,
+    pub dark_y: f32,
+    pub dark_level: f32,
+    pub mid_x: f32,
+    pub mid_y: f32,
+    pub mid_level: f32,
+    pub light_x: f32,
+    pub light_y: f32,
+    pub light_level: f32,
+}
+
+/// Which way a wheel pushes red, green and blue for a spot on it; the three add up to nothing. See wheelPush in grade.ts.
+pub fn wheel_push(x: f32, y: f32) -> [f32; 3] {
+    let (a, b) = (x / 100.0, y / 100.0);
+    let s = 3f32.sqrt() / 2.0;
+    [2.0 / 3.0 * a, 2.0 / 3.0 * (-a / 2.0 + b * s), 2.0 / 3.0 * (-a / 2.0 - b * s)]
+}
+
+/// Lift, gamma and gain for each of red, green and blue, from the three wheels. See wheelSteps in grade.ts.
+pub fn wheel_steps(g: &Grade) -> ([f32; 3], [f32; 3], [f32; 3]) {
+    let part = |x: f32, y: f32, level: f32| wheel_push(x, y).map(|c| c + level / 100.0);
+    let lift = part(g.dark_x, g.dark_y, g.dark_level).map(|v| v * 0.3);
+    let gamma = part(g.mid_x, g.mid_y, g.mid_level).map(|v| 2f32.powf(v * 0.9));
+    let gain = part(g.light_x, g.light_y, g.light_level).map(|v| 2f32.powf(v * 0.7));
+    (lift, gamma, gain)
 }
 
 /// Each curve is a list of points, x in and y out, 0 to 1. See src/document/grade.ts.
@@ -366,6 +392,8 @@ pub struct Ready {
     look: Option<Lut>,
     /// light, red, green, blue, hue to hue, hue to colourfulness, hue to light, light to colourfulness
     tables: Vec<Vec<f32>>,
+    /// the colour wheels: lift, gamma and gain
+    wheels: ([f32; 3], [f32; 3], [f32; 3]),
 }
 
 impl Ready {
@@ -378,7 +406,8 @@ impl Ready {
             .iter()
             .map(|(pts, round, middle)| curve_table(pts, *round, *middle))
             .collect();
-        Ready { grade, balance, gain, contrast, look, tables }
+        let wheels = wheel_steps(&grade);
+        Ready { grade, balance, gain, contrast, look, tables, wheels }
     }
 
     /// One pixel, display light in and display light out, 0 to 1. x and y say where it is in the
@@ -401,6 +430,9 @@ impl Ready {
             }
         }
         let mut out = lin.map(to_display);
+        // the colour wheels: highlights scale, shadows lift toward white, midtones bend
+        let (lift, gamma, gain) = self.wheels;
+        out = [0, 1, 2].map(|i| (out[i] * gain[i] * (1.0 - lift[i]) + lift[i]).max(0.0).powf(1.0 / gamma[i]));
         if let Some(lut) = &self.look {
             let amount = g.look_amount.clamp(0.0, 1.0);
             let looked = lut.sample(out);
@@ -573,6 +605,14 @@ mod tests {
             let t = curve_table(&pts, case["round"].as_bool().unwrap(), case["middle"].as_bool().unwrap());
             for (i, want) in case["at"].as_array().unwrap().iter().zip(case["values"].as_array().unwrap()) {
                 assert!((t[i.as_u64().unwrap() as usize] - want.as_f64().unwrap() as f32).abs() < 1e-5, "curve {pts:?} at {i}");
+            }
+        }
+        for case in fixtures["wheels"].as_array().unwrap() {
+            let grade: Grade = serde_json::from_value(case["grade"].clone()).unwrap();
+            let (lift, gamma, gain) = wheel_steps(&grade);
+            for (got, key) in [(lift, "lift"), (gamma, "gamma"), (gain, "gain")] {
+                let want: [f32; 3] = serde_json::from_value(case[key].clone()).unwrap();
+                assert!(close(got, want, 1e-5), "{} {key}: got {got:?}, want {want:?}", case["name"]);
             }
         }
         for case in fixtures["balance"].as_array().unwrap() {

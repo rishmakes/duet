@@ -551,6 +551,159 @@
         0.5,
         0.4000000059604645
       ]
+    },
+    {
+      "name": "wheels: warm shadows",
+      "grade": {
+        "darkX": 60,
+        "darkY": 20
+      },
+      "in": [
+        0.1,
+        0.1,
+        0.1
+      ],
+      "out": [
+        0.208,
+        0.07718,
+        0.01482
+      ]
+    },
+    {
+      "name": "wheels: warm shadows",
+      "grade": {
+        "darkX": 60,
+        "darkY": 20
+      },
+      "in": [
+        0.5,
+        0.4,
+        0.3
+      ],
+      "out": [
+        0.56,
+        0.38478,
+        0.23375
+      ]
+    },
+    {
+      "name": "wheels: warm shadows",
+      "grade": {
+        "darkX": 60,
+        "darkY": 20
+      },
+      "in": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "out": [
+        0.912,
+        0.89746,
+        0.89054
+      ]
+    },
+    {
+      "name": "wheels: brighter midtones",
+      "grade": {
+        "midLevel": 40
+      },
+      "in": [
+        0.1,
+        0.1,
+        0.1
+      ],
+      "out": [
+        0.16628,
+        0.16628,
+        0.16628
+      ]
+    },
+    {
+      "name": "wheels: brighter midtones",
+      "grade": {
+        "midLevel": 40
+      },
+      "in": [
+        0.5,
+        0.4,
+        0.3
+      ],
+      "out": [
+        0.5827,
+        0.48971,
+        0.39137
+      ]
+    },
+    {
+      "name": "wheels: brighter midtones",
+      "grade": {
+        "midLevel": 40
+      },
+      "in": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "out": [
+        0.92119,
+        0.92119,
+        0.92119
+      ]
+    },
+    {
+      "name": "wheels: blue highlights, a little darker",
+      "grade": {
+        "lightX": -30,
+        "lightY": -50,
+        "lightLevel": -15
+      },
+      "in": [
+        0.1,
+        0.1,
+        0.1
+      ],
+      "out": [
+        0.08438,
+        0.08485,
+        0.11228
+      ]
+    },
+    {
+      "name": "wheels: blue highlights, a little darker",
+      "grade": {
+        "lightX": -30,
+        "lightY": -50,
+        "lightLevel": -15
+      },
+      "in": [
+        0.5,
+        0.4,
+        0.3
+      ],
+      "out": [
+        0.42191,
+        0.33939,
+        0.33683
+      ]
+    },
+    {
+      "name": "wheels: blue highlights, a little darker",
+      "grade": {
+        "lightX": -30,
+        "lightY": -50,
+        "lightLevel": -15
+      },
+      "in": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "out": [
+        0.75943,
+        0.76362,
+        1
+      ]
     }
   ],
   "tables": [
@@ -743,6 +896,74 @@
         0.6000000238418579,
         0.8999999761581421,
         0.10000000149011612
+      ]
+    }
+  ],
+  "wheels": [
+    {
+      "name": "warm shadows",
+      "grade": {
+        "darkX": 60,
+        "darkY": 20
+      },
+      "lift": [
+        0.12,
+        -0.025359,
+        -0.094641
+      ],
+      "gamma": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gain": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "brighter midtones",
+      "grade": {
+        "midLevel": 40
+      },
+      "lift": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gamma": [
+        1.283426,
+        1.283426,
+        1.283426
+      ],
+      "gain": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "blue highlights, a little darker",
+      "grade": {
+        "lightX": -30,
+        "lightY": -50,
+        "lightLevel": -15
+      },
+      "lift": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "gamma": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gain": [
+        0.843816,
+        0.848465,
+        1.122778
       ]
     }
   ]

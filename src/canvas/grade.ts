@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { CURVE_KEYS, CURVE_STEPS, MIDDLE_CURVES, ROUND_CURVES, curveTable, isNeutral, neutralGrade, noCurves } from "../document/grade";
+import { CURVE_KEYS, CURVE_STEPS, MIDDLE_CURVES, ROUND_CURVES, curveTable, isNeutral, neutralGrade, noCurves, wheelSteps } from "../document/grade";
 import type { Grade } from "../document/grade";
 import { logError } from "../errorLog";
 
@@ -97,6 +97,9 @@ uniform float skinKeep;
 uniform float skinTone;
 uniform float skinLight;
 uniform int showSkin;
+uniform vec3 wLift;
+uniform vec3 wGamma;
+uniform vec3 wGain;
 in vec2 uv;
 out vec4 color;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -182,6 +185,8 @@ void main() {
   float y = dot(lin, LUMA);
   if (y > 1e-6) lin *= exp2(toneShift(log2(y / GREY)));
   vec3 o = toDisplay(lin);
+  // the colour wheels: highlights scale, shadows lift toward white, midtones bend
+  o = pow(max(o * wGain * (1.0 - wLift) + wLift, 0.0), 1.0 / wGamma);
   if (lookDim > 0) o = mix(o, look(o), clamp(lookAmount, 0.0, 1.0));
   o = vec3(table(0, o.r), table(0, o.g), table(0, o.b));
   o = vec3(table(1, o.r), table(2, o.g), table(3, o.b));
@@ -267,7 +272,7 @@ function context(): WebGL2RenderingContext | null {
     const at = g.getAttribLocation(program, "at");
     g.enableVertexAttribArray(at);
     g.vertexAttribPointer(at, 2, g.FLOAT, false, 0, 0);
-    for (const name of ["src", "cube", "curve", "lookDim", "lookSize", "lookMin", "lookMax", "lookAmount", "balance", "gain", "contrast", "shadows", "highlights", "whites", "blacks", "saturation", "vibrance", "tables", "hue", "vignette", "skinKeep", "skinTone", "skinLight", "showSkin"]) {
+    for (const name of ["src", "cube", "curve", "lookDim", "lookSize", "lookMin", "lookMax", "lookAmount", "balance", "gain", "contrast", "shadows", "highlights", "whites", "blacks", "saturation", "vibrance", "tables", "hue", "vignette", "skinKeep", "skinTone", "skinLight", "showSkin", "wLift", "wGamma", "wGain"]) {
       where[name] = g.getUniformLocation(program, name);
     }
     g.uniform1i(where.src, 0);
@@ -368,6 +373,10 @@ function run(pic: TexImageSource, w: number, h: number, given: Grade): boolean {
   c.uniform1f(where.contrast, contrastPower(g.contrast));
   for (const k of ["shadows", "highlights", "whites", "blacks", "saturation", "vibrance", "hue", "vignette", "skinKeep", "skinTone", "skinLight"] as const) c.uniform1f(where[k], g[k]);
   c.uniform1i(where.showSkin, skinShown ? 1 : 0);
+  const wheels = wheelSteps(g);
+  c.uniform3fv(where.wLift, wheels.lift);
+  c.uniform3fv(where.wGamma, wheels.gamma);
+  c.uniform3fv(where.wGain, wheels.gain);
   const curvesKey = JSON.stringify(g.curves);
   if (curvesKey !== tablesFor) {
     const data = new Float32Array(CURVE_STEPS * CURVE_KEYS.length);
