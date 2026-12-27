@@ -10,18 +10,25 @@ import type { CutMoveKind } from "../document/types";
  */
 export default function TransitionCover({ kind, className = "" }: { kind: CutMoveKind; className?: string }) {
   const cover = useRef<HTMLSpanElement>(null);
-  const clip = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     // the whole tile or row it sits in is what the pointer goes over, not only the picture
     const host = cover.current?.parentElement;
-    const video = clip.current;
-    if (!host || !video) return;
+    const face = cover.current;
+    if (!host || !face) return;
+    // the clip is made the first time the pointer arrives, so showing a folder of tiles opens no video players:
+    // picking Transitions opened all 28 at once and felt slow, as the creator noticed (#529)
+    let video: HTMLVideoElement | null = null;
     const enter = () => {
-      cover.current?.classList.add("playing");
+      if (!video) {
+        video = Object.assign(document.createElement("video"), { src: `/transitions/${kind}.mp4`, muted: true, loop: true, playsInline: true });
+        face.insertBefore(video, face.querySelector(".t-icon"));
+      }
+      face.classList.add("playing");
       void video.play().catch(() => undefined);
     };
     const leave = () => {
-      cover.current?.classList.remove("playing");
+      face.classList.remove("playing");
+      if (!video) return;
       video.pause();
       video.currentTime = 0;
     };
@@ -29,14 +36,14 @@ export default function TransitionCover({ kind, className = "" }: { kind: CutMov
     host.addEventListener("pointerleave", leave);
     return () => {
       leave();
+      video?.remove();
       host.removeEventListener("pointerenter", enter);
       host.removeEventListener("pointerleave", leave);
     };
-  }, []);
+  }, [kind]);
   return (
     <span ref={cover} className={`t-cover ${className}`} aria-hidden="true">
       <img className="t-still" src={`/transitions/posters/${kind}.jpg`} alt="" draggable={false} />
-      <video ref={clip} src={`/transitions/${kind}.mp4`} muted loop playsInline preload="auto" />
       <img className="t-icon" src={`/transitions/icons/${kind}.svg`} alt="" draggable={false} />
     </span>
   );
