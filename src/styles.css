@@ -12700,7 +12700,7 @@ button.ctx-item.store-make-option:hover {
   left: 5px;
   top: 3px;
 }
-/* the foot of Media: remove what is picked on the left, list or grid on the right, pinned at the bottom */
+/* the foot of Media, only while several things are picked: how many, remove them, or let go (#530: list or grid moved to the top row) */
 .media-foot {
   flex: none;
   display: flex;
@@ -12717,9 +12717,6 @@ button.ctx-item.store-make-option:hover {
 .clips-btn:disabled {
   opacity: 0.35;
   cursor: default;
-}
-.media-foot-gap {
-  flex: 1;
 }
 /* the hint sits right under the clips it is about, never beside the bin */
 .media-hint {

@@ -610,11 +610,8 @@ export default function ClipsPanel() {
         <div className="media-scroll">{welcome}</div>
       ) : (
         <>
+          {/* one top row, as the creator drew it: what shows and adding on the left, Find in the middle, the view on the right (#530) */}
           <div className="clips-actions">
-            <label className="clips-find">
-              <Icon name="search" size={12} />
-              <input value={find} placeholder="Find" onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => (e.stopPropagation(), e.key === "Escape" && setFind(""))} />
-            </label>
             <button
               className={`clips-btn media-show ${show !== "all" ? "on" : ""}`}
               data-name="media-show"
@@ -638,6 +635,18 @@ export default function ClipsPanel() {
             >
               <Icon name="folder" size={13} />
             </button>
+            <label className="clips-find">
+              <Icon name="search" size={12} />
+              <input value={find} placeholder="Find" onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => (e.stopPropagation(), e.key === "Escape" && setFind(""))} />
+            </label>
+            <div className="media-views">
+              <button className={`clips-btn ${view === "list" ? "on" : ""}`} data-name="media-view-list" title="List: folders open in place" onClick={() => setView("list")}>
+                <Icon name="list" size={13} />
+              </button>
+              <button className={`clips-btn ${view === "grid" ? "on" : ""}`} data-name="media-view-grid" title="Grid: double-click a folder to go inside" onClick={() => setView("grid")}>
+                <Icon name="grid" size={13} />
+              </button>
+            </div>
           </div>
           {view === "grid" && inside && !filtering && (
             <div
@@ -716,36 +725,25 @@ export default function ClipsPanel() {
             {!nothing && hasFiles && <div className="media-hint">Drag a clip onto the timeline to use it.</div>}
             {nothing && <div className="empty pad">{filtering ? "Nothing here matches." : "This folder is empty. Drop clips here."}</div>}
           </div>
-          <div className="media-foot">
-            {several && (
-              <>
-                <span className="media-foot-count">{picks.ids.length} picked</span>
-                {removable.length > 0 && (
-                  <button
-                    className="media-remove"
-                    data-name="media-remove"
-                    title={removable.length < picks.ids.length ? "Remove from Media. The files stay on your computer. Scenes stay." : "Remove from Media. The files stay on your computer."}
-                    onClick={() => (remove(removable), act({ type: "none" }))}
-                  >
-                    <Icon name="trash" size={12} />
-                    Remove
-                  </button>
-                )}
-                <button className="media-select" title="Let go of everything (Esc)" onClick={() => act({ type: "none" })}>
-                  Cancel
+          {several && (
+            <div className="media-foot">
+              <span className="media-foot-count">{picks.ids.length} picked</span>
+              {removable.length > 0 && (
+                <button
+                  className="media-remove"
+                  data-name="media-remove"
+                  title={removable.length < picks.ids.length ? "Remove from Media. The files stay on your computer. Scenes stay." : "Remove from Media. The files stay on your computer."}
+                  onClick={() => (remove(removable), act({ type: "none" }))}
+                >
+                  <Icon name="trash" size={12} />
+                  Remove
                 </button>
-              </>
-            )}
-            <span className="media-foot-gap" />
-            <div className="media-views">
-              <button className={`clips-btn ${view === "list" ? "on" : ""}`} data-name="media-view-list" title="List: folders open in place" onClick={() => setView("list")}>
-                <Icon name="list" size={13} />
-              </button>
-              <button className={`clips-btn ${view === "grid" ? "on" : ""}`} data-name="media-view-grid" title="Grid: double-click a folder to go inside" onClick={() => setView("grid")}>
-                <Icon name="grid" size={13} />
+              )}
+              <button className="media-select" title="Let go of everything (Esc)" onClick={() => act({ type: "none" })}>
+                Cancel
               </button>
             </div>
-          </div>
+          )}
         </>
       )}
       {ask && (
