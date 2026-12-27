@@ -48,15 +48,17 @@ function busy(text: string | null) {
 /**
  * The markers inside the part being made, as chapters of the video (#533): each starts at its marker,
  * counted from the start of the part, and runs to the next one or to the end. Markers with no name get one from their time.
+ * A video file always starts its first chapter at the very start, so before a later first marker comes a chapter called Start.
  */
 export function chaptersOf(markers: { t: number; name: string }[], from: number, to: number): { start: number; end: number; name: string }[] {
   const inside = markers.filter((m) => m.t >= from && m.t < to).sort((a, b) => a.t - b.t);
   const seconds = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-  return inside.map((m, i) => {
+  const chapters = inside.map((m, i) => {
     const start = Math.round((m.t - from) * 1000) / 1000;
     const end = Math.round(((inside[i + 1]?.t ?? to) - from) * 1000) / 1000;
     return { start, end, name: m.name.trim() || `Chapter at ${seconds(start)}` };
   }).filter((c) => c.end > c.start);
+  return chapters.length && chapters[0].start > 0 ? [{ start: 0, end: chapters[0].start, name: "Start" }, ...chapters] : chapters;
 }
 
 export async function keepDropped(files: File[]): Promise<string[]> {
