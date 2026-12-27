@@ -42,7 +42,7 @@ import { rowLook, shiftedRows, trackRows } from "../document/tracks";
 import type { TrackRow } from "../document/tracks";
 import { pickTrack, usePickedTrack } from "./pickedTrack";
 import { ASK_TRANSCRIBE, HearingCard, HearingLine, TranscribeBox, useHearingAll } from "./Transcribe";
-import { AutoCaptionsBox } from "./AutoCaptions";
+import { AutoCaptionsBox, useMakingCaptions } from "./AutoCaptions";
 import CutSeams from "./CutSeams";
 import CutLinks from "./CutLinks";
 import CutMenu from "./CutMenu";
@@ -620,6 +620,7 @@ export default function TimeStrip() {
 
   // while Duet listens for words, the buttons that started it say so
   const listening = useHearingAll().length > 0;
+  const makingCaptions = useMakingCaptions();
   const length = frame?.duration ?? 0;
   const laneWidth = wide * zoom;
   const pps = length > 0 ? laneWidth / length : 1;
@@ -2450,7 +2451,7 @@ export default function TimeStrip() {
               icon="captions"
               label="Auto captions"
               name="auto-captions"
-              busy={listening}
+              busy={makingCaptions}
               on={captioning}
               hint={pickedHeard.length ? "Make captions from what is said in the picked clips" : "Make captions from what is said in the whole video"}
               onClick={() => {

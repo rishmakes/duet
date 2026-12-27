@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { currentDoc, dispatch, useStore } from "../state/store";
 import type { El } from "../document/types";
 import { CAPTION_FONTS, CAPTION_LOOKS, SPOKEN_COLOURS } from "../document/captions";
@@ -35,6 +35,22 @@ function remember(key: string, v: string) {
 }
 
 
+/** Auto captions is making captions. Only then does its button show it is busy, not while Transcribe alone listens (#368). */
+let making = false;
+const watchers = new Set<() => void>();
+const setMaking = (on: boolean) => {
+  making = on;
+  watchers.forEach((w) => w());
+};
+export const useMakingCaptions = () =>
+  useSyncExternalStore(
+    (w) => {
+      watchers.add(w);
+      return () => watchers.delete(w);
+    },
+    () => making,
+  );
+
 export function AutoCaptionsBox({ scene, clips, picked, onClose, onError }: { scene: El; clips: El[]; picked: boolean; onClose: () => void; onError: (note: string) => void }) {
   useCaptionFonts();
   const [look, setLook] = useState<CaptionLook>(() => remembered(LOOK, (v) => CAPTION_LOOKS.some((l) => l.key === v), "bold" as CaptionLook, (v) => v as CaptionLook));
@@ -57,11 +73,14 @@ export function AutoCaptionsBox({ scene, clips, picked, onClose, onError }: { sc
       openVoiceInStore();
       return;
     }
+    setMaking(true);
     try {
       for (const src of missing) await transcribe(src, lang);
     } catch (e) {
       onError(e instanceof Error ? e.message : "Voice to text could not hear this clip.");
       return;
+    } finally {
+      setMaking(false);
     }
     // the look's font comes along; the captions show in the computer's font until it is here
     void fetchFamily(CAPTION_FONTS[look]);
