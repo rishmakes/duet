@@ -14,7 +14,8 @@ import { captionMates, isCaption } from "../document/captions";
 import type { AlignArgs, AlignHow } from "../commands";
 import { useLayout, setLayout, getLayout } from "./layout";
 import type { RightTab } from "./layout";
-import { KEY_GROUPS, entranceOf, sceneOf, spanOf } from "../document/time";
+import { KEY_GROUPS, entranceOf, fpsOf, sceneOf, spanOf, timecode } from "../document/time";
+import SceneSettings from "./SceneSettings";
 import { useKeyFocus } from "./keyFocus";
 import type { Entrance } from "../document/time";
 import SpeedGraph from "./SpeedGraph";
@@ -987,6 +988,27 @@ export default function PropertiesPanel() {
         <div className="empty pad">
           {els.length ? "Pick one thing to connect it." : "Pick a button or a card. Drag the dot beside it onto the screen it should open. Press Present at the top to click through."}
         </div>
+      </SidePanel>
+    );
+  }
+
+  // in Video with nothing picked, the panel is about the scene on the timeline, not the design's background (#302)
+  const shownScene = openScene ? doc.elements[openScene] : null;
+  if (els.length === 0 && mode === "motion" && shownScene) {
+    return (
+      <SidePanel side="right" top={switchElement}>
+        <div className="panel-title">{shownScene.name}</div>
+        <div className="sec scene-sum" data-name="scene-summary">
+          <div>
+            {Math.round(shownScene.width)} × {Math.round(shownScene.height)}
+          </div>
+          <div>
+            {timecode(shownScene.duration, fpsOf(shownScene))} long, {fpsOf(shownScene)} frames a second
+          </div>
+          <SceneSettings scene={shownScene} />
+        </div>
+        <div className="empty pad">Pick a clip to change it.</div>
+        <CommentsList />
       </SidePanel>
     );
   }
