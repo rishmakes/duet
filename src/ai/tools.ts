@@ -761,7 +761,7 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: "add_comment",
-    description: "Pin a short note on the canvas for the designer, at page pixels x and y, such as a question about one spot. Use it rarely: talk in the chat first. To point at an area, add a mark: a box (points x1,y1,x2,y2), an arrow (from x,y to x,y) or a freehand line (x,y pairs).",
+    description: "Pin a short note on the canvas for the designer, at page pixels x and y, such as a question about one spot. With a video open, it belongs to the moment the playhead is on and shows only around it, with a mark on the timeline. Use it rarely: talk in the chat first. To point at an area, add a mark: a box (points x1,y1,x2,y2), an arrow (from x,y to x,y) or a freehand line (x,y pairs).",
     inputSchema: {
       type: "object",
       properties: {
@@ -1045,7 +1045,9 @@ function prepare(tool: string, raw: Args, doc = R.currentDoc()): { args: Args } 
       if (typeof a.x !== "number" || typeof a.y !== "number" || typeof a.text !== "string" || !a.text.trim()) return { error: "Give x and y as numbers, and the text." };
       const m = a.mark as { kind?: unknown; points?: unknown } | undefined;
       if (m !== undefined && (!["box", "arrow", "free"].includes(String(m?.kind)) || !Array.isArray(m?.points) || m.points.length < 4 || m.points.some((n) => typeof n !== "number"))) return { error: "A mark needs kind box, arrow or free, and at least 4 numbers in points." };
-      return { args: { x: a.x, y: a.y, text: a.text, by: "ai", ...(m ? { mark: m } : {}) } };
+      // with a video open, the note belongs to the moment the playhead is on, like a designer's (#386)
+      const clk = R.getState().clock;
+      return { args: { x: a.x, y: a.y, text: a.text, by: "ai", ...(m ? { mark: m } : {}), ...(clk.scene ? { scene: clk.scene, t: clk.t } : {}) } };
     }
     case "create_element": {
       if (!["frame", "rect", "ellipse", "text", "path"].includes(String(a.type))) return { error: "type must be frame, rect, ellipse, text or path." };
