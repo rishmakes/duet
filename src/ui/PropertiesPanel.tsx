@@ -40,7 +40,7 @@ import CaptionCustomize from "./CaptionCustomize";
 import SidePanel from "./SidePanel";
 import { KeyDiamond, NumField, ScaleChain, fieldValue, keyMark, setField } from "./NumField";
 
-const BLEND_NAMES: Record<Blend, string> = { normal: "Normal", multiply: "Multiply", screen: "Screen", overlay: "Overlay", "soft-light": "Soft light", darken: "Darken", lighten: "Lighten", add: "Add" };
+const BLEND_NAMES: Record<Blend, string> = { normal: "Normal", darken: "Darken", multiply: "Multiply", "color-burn": "Colour burn", lighten: "Lighten", screen: "Screen", "color-dodge": "Colour dodge", add: "Add", overlay: "Overlay", "soft-light": "Soft light", "hard-light": "Hard light", difference: "Difference", exclusion: "Exclusion", hue: "Hue", saturation: "Saturation", color: "Colour", luminosity: "Luminosity" };
 
 function Seg<T extends string>({ value, options, onPick }: { value: T; options: [T, string][]; onPick: (v: T) => void }) {
   return (

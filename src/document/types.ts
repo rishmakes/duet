@@ -155,7 +155,8 @@ export const playsFile = (el: { type: ElementType }) => el.type === "video" || e
 export const slipsInside = (el: { type: ElementType }) => playsFile(el) || el.type === "instance";
 
 /** The properties that can change over time. */
-export const BLENDS = ["normal", "multiply", "screen", "overlay", "soft-light", "darken", "lighten", "add"] as const;
+/** Every blend a designer knows from Photoshop and After Effects, in their groups: darken, lighten, contrast, difference, colour (#133). */
+export const BLENDS = ["normal", "darken", "multiply", "color-burn", "lighten", "screen", "color-dodge", "add", "overlay", "soft-light", "hard-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"] as const;
 export type Blend = (typeof BLENDS)[number];
 
 export const MOVING = ["x", "y", "width", "height", "opacity", "rotation", "anchorX", "anchorY", "scaleX", "scaleY", "volume"] as const;

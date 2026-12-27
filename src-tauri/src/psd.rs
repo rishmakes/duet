@@ -147,7 +147,7 @@ pub struct PsdRead {
     pub left_out: Vec<String>,
 }
 
-const DUET_BLENDS: [(&str, BlendMode); 8] = [
+const DUET_BLENDS: [(&str, BlendMode); 17] = [
     ("normal", BlendMode::Normal),
     ("multiply", BlendMode::Multiply),
     ("screen", BlendMode::Screen),
@@ -156,6 +156,15 @@ const DUET_BLENDS: [(&str, BlendMode); 8] = [
     ("darken", BlendMode::Darken),
     ("lighten", BlendMode::Lighten),
     ("add", BlendMode::LinearDodge),
+    ("hard-light", BlendMode::HardLight),
+    ("color-dodge", BlendMode::ColorDodge),
+    ("color-burn", BlendMode::ColorBurn),
+    ("difference", BlendMode::Difference),
+    ("exclusion", BlendMode::Exclusion),
+    ("hue", BlendMode::Hue),
+    ("saturation", BlendMode::Saturation),
+    ("color", BlendMode::Color),
+    ("luminosity", BlendMode::Luminosity),
 ];
 
 fn to_duet_blend(m: BlendMode) -> String {

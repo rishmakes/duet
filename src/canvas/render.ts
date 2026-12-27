@@ -669,6 +669,15 @@ const BLEND_OP: Record<Blend, GlobalCompositeOperation> = {
   darken: "darken",
   lighten: "lighten",
   add: "lighter",
+  "hard-light": "hard-light",
+  "color-dodge": "color-dodge",
+  "color-burn": "color-burn",
+  difference: "difference",
+  exclusion: "exclusion",
+  hue: "hue",
+  saturation: "saturation",
+  color: "color",
+  luminosity: "luminosity",
 };
 
 /** The text being typed into right now on the canvas, if any. Set only while the editor's canvas is painted. */
