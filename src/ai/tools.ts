@@ -51,6 +51,7 @@ import { outsideRules, skillsText } from "./rules";
 import { isOutside, toolLabel } from "./who";
 import { getPage } from "../ui/pages";
 import { getSkills, keepTaughtSkill } from "./skills";
+import { changedIds } from "./changed";
 
 /**
  * What an agent can do in Duet. These are the same commands the interface uses.
@@ -2451,13 +2452,6 @@ function startedIn(room: Room, by?: string) {
   R = was;
 }
 
-/** Ids whose element was added, changed or removed between two versions of the design. */
-function changedIds(a: Doc, b: Doc): string[] {
-  const out: string[] = [];
-  for (const id in b.elements) if (a.elements[id] !== b.elements[id]) out.push(id);
-  for (const id in a.elements) if (!b.elements[id]) out.push(id);
-  return out;
-}
 
 // ---- scripts: the same tools, kept to the design ----
 
@@ -2751,7 +2745,7 @@ async function answerTool(name: string, raw: unknown, by?: string): Promise<Tool
   const before = R.currentDoc();
   const result = await apply(name, check.args, by);
   const after = R.currentDoc();
-  const touched = changedIds(before, after).filter((id) => after.elements[id]);
+  const touched = changedIds(before, after);
   R.noteAiWork(touched, by);
   return result.isError ? result : { ...result, text: result.text + layoutNote(before, after, touched) };
 }
