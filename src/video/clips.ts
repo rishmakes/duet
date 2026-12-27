@@ -126,6 +126,7 @@ function moveToCopy(v: HTMLMediaElement, copy: string) {
   v.addEventListener(
     "loadedmetadata",
     () => {
+      jumpLog.push({ v, why: "moved to light copy", when: performance.now() });
       v.currentTime = at;
     },
     { once: true },
@@ -233,6 +234,13 @@ export function clipShownOf(el: { id: string; src: string }): HTMLVideoElement |
 
 // ---- scrubbing: one jump at a time, and only to where the playhead is now ----
 
+/** Every jump a player was told to make, and why, so a test can say what made a picture jump (#531). */
+const jumpLog: { v: HTMLMediaElement; why: string; when: number }[] = [];
+export const jumpsOf = (el: { id: string }, since: number) => {
+  const v = clipPlayers.get(el.id);
+  return jumpLog.filter((j) => j.v === v && j.when >= since).map((j) => j.why);
+};
+
 /** Where each player should be, and where its jump in flight is heading. */
 const wanted = new Map<HTMLMediaElement, number>();
 const heading = new Map<HTMLMediaElement, number>();
@@ -242,7 +250,9 @@ const settleTimers = new Map<HTMLMediaElement, ReturnType<typeof setTimeout>>();
  * Every jump of a player on the canvas goes through here. Its picture is kept first, so that while the jump
  * is in flight the canvas shows the picture just seen, not an older one kept the last time it was paused (#462).
  */
-function jump(v: HTMLMediaElement, at: number, quick: boolean) {
+function jump(v: HTMLMediaElement, at: number, quick: boolean, why = "scrub") {
+  jumpLog.push({ v, why, when: performance.now() });
+  if (jumpLog.length > 500) jumpLog.splice(0, 250);
   if (v instanceof HTMLVideoElement && v.readyState >= 2 && !v.seeking && v.videoWidth) keepPicture(v);
   heading.set(v, at);
   // a quick jump lands on the nearest picture that is fast to show; the exact one follows when the hand stops
@@ -377,8 +387,8 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
           wanted.delete(v);
           clearTimeout(settleTimers.get(v));
           retries.delete(v);
-          if (clocked) aim(v, at);
-          else jump(v, at, false);
+          if (clocked) aim(v, at, "far off");
+          else jump(v, at, false, "far off");
         } else if (clocked && !v.seeking && !v.paused) landed(v, at);
         if (v.paused) void v.play().catch((e) => logError("clip", e));
       } else {
@@ -403,7 +413,7 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
           v.volume = 0;
           v.playbackRate = rate;
           retries.delete(v);
-          aim(v, from);
+          aim(v, from, "cut coming");
           rolling.add(v);
           void v.play().catch((e) => logError("clip", e));
           continue;
@@ -412,7 +422,7 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         const at = Math.max(0, fileTimeAt(el, real, start));
         if (v.paused && !v.seeking && v.readyState >= 1 && Math.abs(v.currentTime - at) > 0.05) {
           wanted.set(v, at);
-          jump(v, at, false);
+          jump(v, at, false, "waiting at its start");
         }
       }
     }
@@ -457,10 +467,10 @@ let landBias = 0;
 const landing = new Map<HTMLMediaElement, { when: number; shift: number }>();
 const retries = new Map<HTMLMediaElement, number>();
 
-function aim(v: HTMLMediaElement, at: number) {
+function aim(v: HTMLMediaElement, at: number, why: string) {
   const shift = -landBias;
   landing.set(v, { when: performance.now(), shift });
-  jump(v, Math.max(0, at + shift), false);
+  jump(v, Math.max(0, at + shift), false, why);
 }
 
 function landed(v: HTMLMediaElement, at: number) {
@@ -473,7 +483,7 @@ function landed(v: HTMLMediaElement, at: number) {
   const tries = retries.get(v) ?? 0;
   if (Math.abs(off) > 0.04 && tries < 2) {
     retries.set(v, tries + 1);
-    aim(v, at);
+    aim(v, at, "landed off");
   } else retries.delete(v);
 }
 
