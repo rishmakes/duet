@@ -6807,6 +6807,22 @@ button.agent-perm {
 .grade-row.moved .grade-name {
   color: var(--text);
 }
+.grade-name {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.grade-reset {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.grade-reset:hover {
+  color: var(--accent);
+}
 .grade-row input[type="range"] {
   width: 100%;
   height: 4px;

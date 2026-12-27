@@ -4,6 +4,7 @@ import { GRADE_CONTROLS, colourAt, curveTable, neutralGrade, noCurves, withColou
 import type { CurveKey, CurvePoint, Grade, GradeNumber } from "../document/grade";
 import { setShowSkin, showingSkin } from "../canvas/grade";
 import { onPickedColour, pickColour, pickingColour } from "./colourPick";
+import Icon from "./Icons";
 
 /** The curves the picked pictures have now, as kept, not as the drag shows them. */
 const keptCurves = (ids: string[]) => {
@@ -65,6 +66,12 @@ function Line({
     <div className={`grade-row ${className}${value !== rest ? " moved" : ""}`}>
       <span className="grade-name" title="Double click to put it back" onDoubleClick={() => onDone(rest)}>
         {label}
+        {/* a moved setting shows its own way back, so one can be put back without resetting the panel (#428) */}
+        {value !== rest && (
+          <button className="grade-reset" aria-label={`Put back ${label}`} title={`Put back ${label}`} onClick={() => onDone(rest)}>
+            <Icon name="restore" size={11} />
+          </button>
+        )}
       </span>
       <input
         type="range"
