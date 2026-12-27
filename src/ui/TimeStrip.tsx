@@ -223,7 +223,8 @@ export default function TimeStrip() {
   };
   // the track picked by its name, which paste puts clips on, and the menu of a track's name
   const trackPick = usePickedTrack();
-  useDismiss(hushing, () => setHushing(false), ".hush-anchor");
+  // the pause tabs on the ruler belong to Cut silences: pressing one keeps it open (#348)
+  useDismiss(hushing, () => setHushing(false), ".hush-anchor, .time-silence-tab");
   useDismiss(captioning, () => setCaptioning(false), "[data-card='act-captions']");
   const [markerEdit, setMarkerEdit] = useState<string | null>(null);
   const draggedMarker = useRef(false);
