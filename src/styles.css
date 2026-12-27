@@ -1265,7 +1265,8 @@ body.eyedropping * {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
+  /* a touch small, so the longest name, Components, fits its tab (#529) */
+  font-size: 11px;
   cursor: pointer;
 }
 .tab span {
