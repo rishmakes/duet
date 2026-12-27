@@ -1114,6 +1114,8 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
     const p = point(e);
     const s = getState();
     hold(e.pointerId);
+    // a press anywhere else on the canvas closes the open comment; a press on a comment stops before it gets here (#308)
+    if (e.button === 0) setOpenComment(null);
 
     // beside the chat the canvas only looks: any drag moves the view
     if (viewOnly || e.button === 1 || spaceRef.current || s.tool === "hand") {
