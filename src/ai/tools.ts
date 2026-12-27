@@ -484,7 +484,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "picture_of_duet",
     description:
-      "Save a picture of the whole Duet window, as the designer sees it, for the website, docs or release notes. Duet draws it itself: the screen is not used, so it works while Duet is in the background or on another desktop. Choose what shows first: space is design, video or photo (the tools) or chat (the AI beside the projects); panel is properties or colour (the right panel in Video and Photo); select is a list of ids to pick and show whole. path is the full path of the new file and must end in .png (~ works). It never replaces a file. Use a demo project with stock pictures, never the designer's own work.",
+      "Save a picture of the whole Duet window, as the designer sees it, for the website, docs or release notes. Duet draws it itself: the screen is not used, so it works while Duet is in the background or on another desktop. Choose what shows first: space is design, video or photo (the tools) or chat (the AI beside the projects); panel is properties or colour (the right panel in Video and Photo); select is a list of ids to pick and show whole. clean true leaves out the designer's other projects (their rows beside the work and their cards on Home), so a picture for the site shows nothing private. path is the full path of the new file and must end in .png (~ works). It never replaces a file. Use a demo project with stock pictures, never the designer's own work.",
     inputSchema: {
       type: "object",
       properties: {
@@ -492,6 +492,7 @@ export const TOOLS: ToolDef[] = [
         space: { type: "string", enum: ["design", "video", "photo", "chat"] },
         panel: { type: "string", enum: ["properties", "colour"] },
         select: { type: "array", items: str },
+        clean: { type: "boolean" },
       },
       required: ["path"],
     },
@@ -1192,6 +1193,7 @@ function prepare(tool: string, raw: Args, doc = R.currentDoc()): { args: Args } 
       if (a.space !== undefined && !["design", "video", "photo", "chat"].includes(String(a.space))) return { error: "space must be design, video, photo or chat." };
       if (a.panel !== undefined && !["properties", "colour"].includes(String(a.panel))) return { error: "panel must be properties or colour." };
       if (a.select !== undefined && (!Array.isArray(a.select) || a.select.some((id) => !doc.elements[String(id)]))) return { error: "select must be a list of ids from get_document." };
+      if (a.clean !== undefined && typeof a.clean !== "boolean") return { error: "clean must be true or false." };
       return { args: a };
     }
     case "export_frame": {
@@ -2133,8 +2135,9 @@ async function pictureOfDuet(args: Args): Promise<ToolResult> {
   // let the panels settle and the canvas draw before the picture is taken
   await preloadPictures(R.currentDoc());
   await new Promise((done) => setTimeout(done, 600));
-  // the dev copy's own marks stay out of the picture
+  // the dev copy's own marks stay out of the picture, and with clean the designer's other projects too (#142)
   document.body.classList.add("picturing");
+  if (args.clean === true) document.body.classList.add("picturing-clean");
   // a hidden window gets no animation frames, so never wait on them alone (#339)
   await new Promise((done) => {
     requestAnimationFrame(() => requestAnimationFrame(done));
@@ -2145,7 +2148,7 @@ async function pictureOfDuet(args: Args): Promise<ToolResult> {
   } catch (e) {
     return fail(`Could not take the picture. ${String(e)}`);
   } finally {
-    document.body.classList.remove("picturing");
+    document.body.classList.remove("picturing", "picturing-clean");
   }
   return { text: `Saved a picture of the Duet window as ${path}. Look at it before using it. The design was not changed.` };
 }

@@ -3310,6 +3310,12 @@ option {
 .picturing-dev .top-file-folder {
   display: none;
 }
+/* a clean picture leaves out the designer's other projects: their rows beside the work and their cards on Home (#142) */
+.picturing-clean .chathome-row:not(.on),
+.picturing-clean .chathome-label,
+.picturing-clean .recent-card {
+  display: none;
+}
 .checkmark {
   margin-left: 8px;
   padding: 2px 7px;
