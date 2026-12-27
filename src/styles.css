@@ -259,6 +259,15 @@ button {
   justify-content: center;
   min-width: 40px;
 }
+.loop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.loop-btn.on {
+  color: var(--accent);
+}
 .mode-switch.pill {
   position: absolute;
   left: 50%;

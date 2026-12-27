@@ -67,6 +67,7 @@ export const SHORTCUTS: { group: string; keys: [string, string][] }[] = [
     group: "Video",
     keys: [
       ["Space", "Play or stop"],
+      ["Cmd L", "Loop: playing starts again at the end, or at the end of the work area"],
       ["J, K and L", "Back, stop, forward. J or L again doubles the speed, up to eight times"],
       ["Cmd Left and Right", "Step one frame back or forward. With Shift, ten frames"],
       ["K with J or L", "Step one frame back or forward"],

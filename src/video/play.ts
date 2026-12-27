@@ -2,6 +2,7 @@ import { currentDoc, getState, select, setClock, subscribe } from "../state/stor
 import { clipReport, clipsIn, clockFromClip, onClipPicture, syncClips } from "./clips";
 import { clockNow, onSoundReady, syncSound } from "./audioClock";
 import { logError } from "../errorLog";
+import { getLayout } from "../ui/layout";
 import type { El } from "../document/types";
 
 /** Playing a frame that has a length: the clock runs, the canvas follows, and clips keep in step. */
@@ -45,6 +46,8 @@ function tick(now: number) {
     raf = 0;
     rate = 1;
     setClock({ t: stop, playing: false });
+    // with Loop on it starts again, the way pressing Play at the end does, so the sound and the clips start cleanly (#463)
+    if (getLayout().loop) requestAnimationFrame(() => play());
     return;
   }
   setClock({ t });

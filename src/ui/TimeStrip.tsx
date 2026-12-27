@@ -110,6 +110,7 @@ export default function TimeStrip() {
   const mode = useLayout((d) => d.mode);
   const colorOpen = useLayout(isColorOpen);
   const look = useLayout((d) => d.timeLook ?? "layers");
+  const loop = useLayout((d) => d.loop === true);
   const snapping = useLayout((d) => d.snapping !== false);
   const keysOpen = useLayout((d) => d.keysOpen);
   const keyReveal = useLayout((d) => d.keyReveal);
@@ -373,6 +374,14 @@ export default function TimeStrip() {
     const key = (e: KeyboardEvent) => {
       const on = document.activeElement as HTMLElement | null;
       if (!(e.metaKey || e.ctrlKey) || e.altKey || (on && (on.tagName === "INPUT" || on.tagName === "TEXTAREA" || on.tagName === "SELECT" || on.isContentEditable))) return;
+      // Cmd L turns Loop on or off, as in Premiere (#463)
+      if (e.key.toLowerCase() === "l" && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setLayout({ loop: !getLayout().loop });
+        return;
+      }
       // Cmd Shift M goes to the marker before the playhead, as in Premiere; Shift M alone goes to the next one (#169)
       if (e.key.toLowerCase() === "m" && e.shiftKey) {
         e.preventDefault();
@@ -1764,6 +1773,9 @@ export default function TimeStrip() {
       <div className="time-bar">
         <button className="pill play-btn" data-name="play" onClick={togglePlay} title={clock.playing ? "Pause" : "Play"} aria-label={clock.playing ? "Pause" : "Play"}>
           <Icon name={clock.playing ? "pause" : "play"} size={15} />
+        </button>
+        <button className={`pill loop-btn${loop ? " on" : ""}`} data-name="loop" onClick={() => setLayout({ loop: !loop })} title={loop ? "Loop is on: playing starts again at the end. Cmd L" : "Loop: play round and round. Cmd L"} aria-label="Loop" aria-pressed={loop}>
+          <Icon name="loop" size={14} />
         </button>
         {/* the scene this timeline shows, so it is always clear where dropped clips land */}
         {outsideOf(frame.id) && (

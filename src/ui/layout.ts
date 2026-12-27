@@ -58,6 +58,8 @@ export interface Dock {
   rulers: boolean;
   /** The timeline takes the whole window below the top bar, for a closer look. Never kept between runs. */
   timeMax: boolean;
+  /** Playing goes round: at the end of the work area, or of the scene, it starts again (#463). Kept between sessions. */
+  loop: boolean;
   /** How wide the names beside the timeline's rows are, pulled by their right edge. */
   namesW: number;
   /** The comment pins on the canvas are put away. */
@@ -140,6 +142,7 @@ export const defaults = (): Dock => ({
   gradeEvery: false,
   rulers: false,
   timeMax: false,
+  loop: false,
   namesW: 150,
   commentsHidden: false,
   prototyping: false,
