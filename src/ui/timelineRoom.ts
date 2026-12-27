@@ -101,3 +101,15 @@ export const onLetGoInTimeline = (f: () => void) => {
 /** What a click may land on and keep a picked gap: the gap itself, its right-click menu, or the bar's Close gap. Anything else lets it go (the creator, 26 Dec). */
 const KEEPS_GAP = ".time-gap, .ctx, [data-name='act-close-gap']";
 export const keepsGap = (target: Pick<Element, "closest"> | null) => !!target?.closest(KEEPS_GAP);
+
+/**
+ * Where a layer goes in its frame when its bar is pulled from row `own` onto row `over` in Layers (#160): pulled up,
+ * in front of the layer on that row; pulled down, behind it. `childIds` run from the back, as the frame keeps them;
+ * `rowIds` run from the front, as the rows show them. Null when the row holds no layer.
+ */
+export function layerIndexFor(childIds: readonly string[], rowIds: readonly (string | undefined)[], own: number, over: number): number | null {
+  const target = rowIds[over];
+  const at = target ? childIds.indexOf(target) : -1;
+  if (at < 0 || over === own) return null;
+  return over < own ? at + 1 : at;
+}

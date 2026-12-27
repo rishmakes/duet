@@ -33,7 +33,7 @@ import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getL
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
-import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
@@ -1110,6 +1110,8 @@ export default function TimeStrip() {
       name: sr.name,
     }));
     let moved = false;
+    // in Layers, a bar pulled onto another row puts its layer there, in front of or behind that one (#160)
+    let reordered = false;
     // an edge dragged with Cmd held, which moves the clips after it too
     let rippled = false;
     let lastMove: PointerEvent | null = null;
@@ -1171,6 +1173,16 @@ export default function TimeStrip() {
         }
         next = runCommand(next, "set_timing", { ids: [el.id], start, end: start + long });
         for (const o of others) next = runCommand(next, "set_timing", { ids: [o.id], start: o.span.start + shift, end: o.span.end + shift });
+        reordered = false;
+        if (look === "layers") {
+          const own = rowOf(el.id);
+          const index = own >= 0 && over !== null && over !== own ? layerIndexFor(frame.childIds, startRows.map((r) => r.items[0]?.id), own, over) : null;
+          if (index !== null) {
+            const ids = things.filter((t) => all.includes(t.id)).map((t) => t.id).reverse();
+            next = runCommand(next, "reparent_elements", { ids, parentId: frame.id, index });
+            reordered = true;
+          }
+        }
         // it covers what it lands on; with Cmd held, what is later on the track moves along instead
         const landed = next;
         // moved along its own track, it pushes what was after it ahead of it, never landing inside one (#452)
@@ -1272,7 +1284,7 @@ export default function TimeStrip() {
     const up = () => {
       finish();
       if (!moved && cmdClick) return pick(e, el.id);
-      if (moved) dragCommit(stretch ? "Stretch to change speed" : rippled ? "Trim and move the rest along" : others.length ? `Move ${others.length + 1} clips in time` : "Change when it shows");
+      if (moved) dragCommit(stretch ? "Stretch to change speed" : rippled ? "Trim and move the rest along" : reordered ? "Reorder layer" : others.length ? `Move ${others.length + 1} clips in time` : "Change when it shows");
       // a click without a drag picks just this one
       else if (others.length) select([el.id]);
       if (!moved) anchor.current = el.id;

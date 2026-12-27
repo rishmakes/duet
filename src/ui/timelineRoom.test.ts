@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { El, Track } from "../document/types";
 import type { TrackRow } from "../document/tracks";
-import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
 import type { DragRowSnap } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
@@ -196,5 +196,24 @@ describe("freezeDragRows (#499)", () => {
 
     expect(out).toHaveLength(3);
     expect(out.map((r) => r.items.map((el) => el.id))).toEqual([["group"], ["missing"], ["unknown"]]);
+  });
+});
+
+// in Layers a clip's bar pulled up or down puts its layer on that row, as pulling its name does (#160)
+describe("layerIndexFor", () => {
+  // the frame keeps a (back), b, c (front); the rows show c, b, a
+  const kids = ["a", "b", "c"];
+  const rows = ["c", "b", "a"];
+  it("pulled up onto a row, the layer goes in front of the one there", () => {
+    expect(layerIndexFor(kids, rows, 2, 0)).toBe(3); // a in front of c
+    expect(layerIndexFor(kids, rows, 2, 1)).toBe(2); // a in front of b
+  });
+  it("pulled down onto a row, it goes behind the one there", () => {
+    expect(layerIndexFor(kids, rows, 0, 2)).toBe(0); // c behind a
+    expect(layerIndexFor(kids, rows, 0, 1)).toBe(1); // c behind b
+  });
+  it("on its own row, or a row with no layer, nothing moves", () => {
+    expect(layerIndexFor(kids, rows, 1, 1)).toBeNull();
+    expect(layerIndexFor(kids, [...rows, undefined], 1, 3)).toBeNull();
   });
 });
