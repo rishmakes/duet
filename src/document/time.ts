@@ -56,7 +56,12 @@ export const KEY_GROUPS: { name: string; props: Moving[] }[] = [
   { name: "Opacity", props: ["opacity"] },
   // the shape's own size, after the Transform ones as in After Effects
   { name: "Size", props: ["width", "height"] },
+  // only on a thing that uses them, see keyGroupsOf
+  { name: "Trim paths", props: ["trimStart", "trimEnd", "trimOffset"] },
 ];
+
+/** The kinds of change that get a row in Motion for this thing: Trim paths only once it is on or moving (#527). */
+export const usesGroup = (el: El, g: (typeof KEY_GROUPS)[number]) => g.name !== "Trim paths" || !!el.trim || g.props.some((p) => el.keys[p]?.length);
 
 /** The value at one moment. Before the first key it holds the first value, after the last it holds the last. */
 export function valueAt(keys: Key[], t: number): number {

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { runCommand } from "../commands";
-import { KEY_GROUPS, fileTimeAt, fpsOf, frameTimeAt, markerJump, nestedScene, sceneOf, spanOf, stepFrames, timecode } from "../document/time";
+import { KEY_GROUPS, usesGroup, fileTimeAt, fpsOf, frameTimeAt, markerJump, nestedScene, sceneOf, spanOf, stepFrames, timecode } from "../document/time";
 import { trimPoints } from "../document/words";
 import { MOVING, playsFile, slipsInside } from "../document/types";
 import type { Doc, El, Marker, Moving, Track } from "../document/types";
@@ -1693,7 +1693,7 @@ export default function TimeStrip() {
     // its numbers where the playhead is, to read and change without the right panel (#503)
     const seen = posed.elements[el.id] ?? el;
     // a group or a frame has no anchor point of its own, so no row for it
-    const groups = KEY_GROUPS.filter((g) => (g.name !== "Anchor point" && g.name !== "Scale") || hasAnchor(doc, el.id));
+    const groups = KEY_GROUPS.filter((g) => ((g.name !== "Anchor point" && g.name !== "Scale") || hasAnchor(doc, el.id)) && usesGroup(el, g));
     return groups.filter((g) => !revealed(el) || !!keyReveal?.groups.includes(g.name)).map((g) => {
       const times = [...new Set(g.props.flatMap((p) => (el.keys[p] ?? []).map((k) => k.t)))].sort((a, b) => a - b);
       const first = times[0] ?? 0;
