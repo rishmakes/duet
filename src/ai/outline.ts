@@ -25,6 +25,7 @@ function describe(doc: Doc, el: El): string {
     bits.push(`${el.nodes.length} points${el.closed ? " closed" : ""}`);
     if (el.stroke) bits.push(`stroke ${el.stroke}`);
   } else if (el.type !== "group") {
+    if (el.blurBehind) bits.push(`glass ${el.blurBehind}px`);
     if (el.gradient) bits.push(`${el.gradient.kind === "radial" ? "round gradient" : "gradient"} ${[el.gradient.from, ...(el.gradient.stops ?? []).map((s) => `${s.color}@${Math.round(s.at * 100)}%`), el.gradient.to].join(">")}`);
     else if (el.fill && el.fill !== "#00000000" && el.fill !== "#ffffff00") bits.push(`fill ${el.fill}`);
     if (el.stroke) bits.push(`stroke ${el.stroke} ${el.strokeWidth}`);

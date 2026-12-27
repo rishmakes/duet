@@ -14,7 +14,7 @@ import { getPicture, isLivePicture, paintKey, pictureOf, pictureSize } from "../
 import type { Picture } from "../project/assets";
 import { clipShownOf, drawingVideoNow, madePicture } from "../video/clips";
 import { graded } from "./grade";
-import { applyEffects, cameraPicture, mixInLight } from "./effects";
+import { applyEffects, blurredCopy, cameraPicture, mixInLight } from "./effects";
 import { getChat } from "../ai/chat";
 import { nameOf } from "../ai/names";
 import { HANDLES, typingBox } from "./handles";
@@ -159,6 +159,49 @@ export function makeGradient(ctx: CanvasRenderingContext2D, g: NonNullable<El["g
   return grad;
 }
 
+/** One sheet for glass, reused, so a glass shape does not make a new canvas every time it is drawn. */
+let glassSheet: HTMLCanvasElement | null = null;
+
+/**
+ * Glass (#14): what is already drawn behind a shape shows through it blurred, inside the shape's current outline.
+ * Called with the outline traced and before the fill, so a see-through fill tints the frosted picture.
+ */
+function blurBehind(ctx: CanvasRenderingContext2D, amount: number, x: number, y: number, w: number, h: number) {
+  const m = ctx.getTransform();
+  const k = Math.hypot(m.a, m.b);
+  const px = amount * k;
+  if (!(px > 0.25) || !(w > 0) || !(h > 0)) return;
+  const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([cx, cy]) => [m.a * cx + m.c * cy + m.e, m.b * cx + m.d * cy + m.f]);
+  // the blur reaches in from around the shape, so read a little more than its box, but never past the canvas
+  const pad = Math.ceil(px * 2);
+  const left = Math.max(0, Math.floor(Math.min(...corners.map((c) => c[0]))) - pad);
+  const top = Math.max(0, Math.floor(Math.min(...corners.map((c) => c[1]))) - pad);
+  const right = Math.min(ctx.canvas.width, Math.ceil(Math.max(...corners.map((c) => c[0]))) + pad);
+  const bottom = Math.min(ctx.canvas.height, Math.ceil(Math.max(...corners.map((c) => c[1]))) + pad);
+  const sw = right - left;
+  const sh = bottom - top;
+  if (sw <= 0 || sh <= 0) return;
+  // a big blur looks the same worked out on a smaller copy, and costs a quarter or less
+  const small = px >= 32 ? 0.25 : px >= 8 ? 0.5 : 1;
+  const [gw, gh] = [Math.max(1, Math.round(sw * small)), Math.max(1, Math.round(sh * small))];
+  glassSheet ??= document.createElement("canvas");
+  if (glassSheet.width !== gw || glassSheet.height !== gh) [glassSheet.width, glassSheet.height] = [gw, gh];
+  const sctx = glassSheet.getContext("2d");
+  if (!sctx) return;
+  sctx.clearRect(0, 0, gw, gh);
+  sctx.drawImage(ctx.canvas as CanvasImageSource, left, top, sw, sh, 0, 0, gw, gh);
+  try {
+    const frosted = blurredCopy(glassSheet, px * small);
+    ctx.save();
+    ctx.clip();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(frosted, left, top, sw, sh);
+    ctx.restore();
+  } catch (e) {
+    logError("glass", e);
+  }
+}
+
 /** Shadow sizes are in screen pixels, so they follow the zoom, and the direction follows the turn of the shape. */
 function castShadow(ctx: CanvasRenderingContext2D, shadow: NonNullable<El["shadow"]>) {
   const m = ctx.getTransform();
@@ -215,6 +258,7 @@ function drawLine(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
     ctx.shadowOffsetY = 0;
   };
   if (el.closed) {
+    if (el.blurBehind) blurBehind(ctx, el.blurBehind, x, y, el.width, el.height);
     ctx.fillStyle = el.gradient ? makeGradient(ctx, el.gradient, x, y, el.width, el.height) : el.fill;
     shadow();
     if (holes.length) ctx.fill("evenodd");
@@ -985,6 +1029,7 @@ function drawElementBody(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: num
   } else {
     roundedPath(ctx, x, y, el.width, el.height, el.radius);
   }
+  if (el.blurBehind) blurBehind(ctx, el.blurBehind, x, y, el.width, el.height);
   ctx.fillStyle = el.gradient ? makeGradient(ctx, el.gradient, x, y, el.width, el.height) : el.fill;
   if (el.shadow) castShadow(ctx, el.shadow);
   ctx.fill();

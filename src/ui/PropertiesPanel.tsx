@@ -1393,6 +1393,25 @@ export default function PropertiesPanel() {
 
       {allText && <TextSection els={els} />}
 
+      {/* glass: what is behind a shape or frame shows through it blurred (#14) */}
+      {els.every((e) => e.type === "rect" || e.type === "ellipse" || e.type === "frame" || (e.type === "path" && e.closed)) && (
+        <div className="sec">
+          <h4>Glass</h4>
+          <div className="field">
+            <NumField
+              label="Blur behind"
+              value={first.blurBehind ?? 0}
+              min={0}
+              max={200}
+              onCommit={(n) => set({ blurBehind: Math.max(0, Math.min(200, Math.round(n))) || undefined }, "Change glass")}
+              onDrag={(n) => preview({ blurBehind: Math.max(0, Math.min(200, Math.round(n))) || undefined })}
+            />
+            <div />
+          </div>
+          {(first.blurBehind ?? 0) > 0 && colorOpacity(first.fill) >= 100 && !first.gradient && <div className="hint">The fill hides the blur: lower its % under Fill to see through.</div>}
+        </div>
+      )}
+
       <div className="sec">
         <h4>Opacity</h4>
         <div className="field">

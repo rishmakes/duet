@@ -313,6 +313,8 @@ export interface El {
   shadow: Shadow | null;
   /** A linear gradient used instead of the solid fill, or null. */
   gradient: Gradient | null;
+  /** Glass: how far what sits behind a shape or frame is blurred through it, in pixels. Left out or 0: no blur (#14). */
+  blurBehind?: number;
   /** Pictures and video clips only: how their colour is changed, or null to leave it as it is. */
   grade: Grade | null;
   /** Pictures and video clips: live effects drawn on top (blur, sharpen, grain, glow, pixelate). */

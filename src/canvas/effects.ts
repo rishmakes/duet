@@ -555,6 +555,12 @@ function picDimensions(
   return [0, 0];
 }
 
+/** A picture blurred by this many of its own pixels, with the same blur as the Blur effect: what glass shows through it (#14). */
+export function blurredCopy(pic: HTMLCanvasElement, px: number): CanvasImageSource {
+  const box = { width: pic.width, height: pic.height } as El;
+  return applyEffects(pic, [{ id: "blur-behind", kind: "blur", on: true, values: { amount: px } } as Effect], box, null);
+}
+
 /**
  * Runs active effects on the input picture with WebGL2 and returns the modified CanvasImageSource.
  */
