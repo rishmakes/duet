@@ -17,6 +17,7 @@ import { MAC } from "./shortcuts";
 import { choiceMenu, dropFrom, mediaMenu, rightClick } from "./popMenus";
 import { useOpenMenu } from "./PopMenu";
 import { noPicks, pick, type PickAct } from "./mediaPick";
+import { factsOf, useKnown } from "./mediaFacts";
 
 /** One thing in Media: a scene of this video, a clip, a sound, a picture, or a folder. */
 export type Entry = Omit<MediaItem, "kind"> & { kind: MediaItem["kind"] | "scene" };
@@ -258,7 +259,11 @@ function ScrubFace({ m }: { m: Entry }) {
  * The strip at the foot of Media's list (#530): the one picked thing, small, as the creator drew it. A video shows a still
  * and scrubs under the pointer, a picture shows, a sound shows its loudness, a scene its own picture.
  */
-function PreviewStrip({ doc, m }: { doc: Doc; m: Entry }) {
+function PreviewStrip({ doc, m, uses, folder }: { doc: Doc; m: Entry; uses: number; folder: string | null }) {
+  const scene = isScene(m) ? doc.elements[m.id.slice(SCENE.length)] : undefined;
+  const read = useKnown(m.kind, m.src, m.kind === "image" && m.src ? fileUrl(m.src) : undefined);
+  const known = scene ? { width: scene.width, height: scene.height, length: scene.duration } : read;
+  const facts = factsOf(m, known, uses, folder);
   const face =
     m.kind === "video" && m.src ? (
       <ScrubFace key={m.src} m={m} />
@@ -270,7 +275,17 @@ function PreviewStrip({ doc, m }: { doc: Doc; m: Entry }) {
   return (
     <div className="media-preview" data-name="media-preview">
       <div className={`media-preview-face kind-${m.kind}`}>{face}</div>
-      <div className="media-preview-name">{m.name}</div>
+      <div className="media-preview-about">
+        <div className="media-preview-name">{m.name}</div>
+        <dl className="media-facts" data-name="media-facts">
+          {facts.map(([k, v]) => (
+            <Fragment key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      </div>
     </div>
   );
 }
@@ -622,6 +637,12 @@ export default function ClipsPanel() {
   const menuOpen = useRef(false);
   const openPop = useOpenMenu();
   menuOpen.current = !!openPop;
+  /** The folders a thing sits in, outermost first, for its details (#530); null at the top. */
+  const folderPath = (m: Entry) => {
+    const names: string[] = [];
+    for (let f = m.folderId ? byId.get(m.folderId) : undefined; f; f = f.folderId ? byId.get(f.folderId) : undefined) names.unshift(f.name);
+    return names.length ? names.join(" / ") : null;
+  };
   // the one thing picked: the rename key renames it, and the strip under the list shows it (#530)
   const toRename = useRef<string | null>(null);
   const one = picks.ids.length === 1 ? byId.get(picks.ids[0]) : undefined;
@@ -794,7 +815,7 @@ export default function ClipsPanel() {
             {!nothing && hasFiles && <div className="media-hint">Drag a clip onto the timeline to use it.</div>}
             {nothing && <div className="empty pad">{filtering ? "Nothing here matches." : "This folder is empty. Drop clips here."}</div>}
           </div>
-          {view === "list" && one && one.kind !== "folder" && <PreviewStrip doc={doc} m={one} />}
+          {view === "list" && one && one.kind !== "folder" && <PreviewStrip doc={doc} m={one} uses={one.src ? (used.get(one.src) ?? 0) : 0} folder={folderPath(one)} />}
           {several && (
             <div className="media-foot">
               <span className="media-foot-count">{picks.ids.length} picked</span>

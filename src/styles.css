@@ -12763,6 +12763,28 @@ button.ctx-item.store-make-option:hover {
 .media-preview-scrub.on .media-preview-play {
   opacity: 1;
 }
+.media-preview-about {
+  min-width: 0;
+  flex: 1;
+}
+/* each detail a name and its value, in two short columns */
+.media-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 10px;
+  margin: 4px 0 0;
+  font-size: 11px;
+}
+.media-facts dt {
+  color: var(--muted);
+}
+.media-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .media-preview-name {
   min-width: 0;
   overflow: hidden;
