@@ -502,7 +502,8 @@ export default function LayersPanel() {
       side="left"
       className={tab === "words" && video ? "words-tab" : undefined}
       // the Words tab scrolls its own list, under its title
-      scrolls={!(tab === "words" && video)}
+      // the Library scrolls its tree and its tiles each on their own (#529)
+      scrolls={!((tab === "words" && video) || tab === "assets")}
       // in Video the boards stay at the foot of the panel, however few layers there are (#524)
       bottom={tab === "layers" && boardsPlace(video) === "bottom" ? <Boards doc={doc} dragging={dragging} onDropped={end} below /> : undefined}
       top={

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import TransitionCover from "./TransitionCover";
 import { newId } from "../commands";
 import { hasDesignSystem, liveAssets, liveComponents } from "../commands/designSystem";
@@ -9,13 +10,14 @@ import { currentDoc, dispatch, getState, select, useStore } from "../state/store
 import { loadKits, saveKit, useKits } from "../store/kits";
 import { ColorPicker } from "./ColorPicker";
 import Icon from "./Icons";
+import type { IconName } from "./Icons";
 import { CUT_MOVE_NAMES } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind } from "../document/types";
 import { sameLook } from "../document/captions";
 import { CustomTile, applyStyle, useCaptionFonts, useCaptionStyle, useYourStyles } from "./CaptionLooks";
-import Shelf from "./Shelf";
-import { chipsFor, finds, setAssetsChip, shelfFits, shelfOn, useAssetsChip } from "./assetsFind";
+import { FOOT_KINDS, KINDS, finds, folderOf, foldersOf, kindFits, kindOf, openKind, pickInLibrary, shownPick, toggleKind, topKinds, useLibraryTree } from "./library";
+import type { LibraryKind } from "./library";
 import { useLayout } from "./layout";
 import Star from "./Star";
 import { faveOf, useFavourites } from "./favourites";
@@ -666,10 +668,46 @@ function TransitionTile({ kind }: { kind: CutMoveKind }) {
   );
 }
 
+/** One row of the Library tree, built like a row in the Layers list: an arrow if it opens, its icon, its name and a count. */
+function TreeRow({ name, icon, count, depth, picked, open, onPick, onArrow, dataName }: {
+  name: string;
+  icon: IconName;
+  count?: number;
+  depth: number;
+  picked: boolean;
+  open?: boolean;
+  onPick: () => void;
+  onArrow?: () => void;
+  dataName: string;
+}) {
+  return (
+    <div className={`row library-row${picked ? " sel" : ""}`} style={{ paddingLeft: 6 + depth * 16 }} data-name={dataName} title={name} aria-selected={picked} onClick={onPick}>
+      {onArrow ? (
+        <span
+          className={`fold-arrow ${open ? "" : "folded"}`}
+          title={open ? "Fold" : "Unfold"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onArrow();
+          }}
+        >
+          <Icon name="arrow" size={12} />
+        </span>
+      ) : (
+        <span className="fold-arrow-gap" />
+      )}
+      <Icon name={icon} size={depth ? 15 : 17} className="ico" />
+      <span className="name">{name}</span>
+      {count !== undefined && <span className="library-count">{count}</span>}
+    </div>
+  );
+}
+
 /**
- * Assets (#338): one library for everything ready-made. A search and chips at the top narrow it down;
- * below, shelves that fold shut: Favourites (anything starred), Transitions, Effects (coming soon, said only when opened), Your styles
- * (the same ones as in Captions), Brand kit, Design system and Components.
+ * The Library (#529): everything ready-made, in a twirl-down tree on the left and what is picked on the right.
+ * The kinds sit at the top of the tree (Favourites, Transitions, Effects, Your styles, Components), transitions
+ * open into the same families as the cut menu, and Brand kit and Design system wait at the foot. One search
+ * looks through all of it at once.
  */
 export default function AssetsPanel() {
   useStore((s) => s.timeline[s.cursor]);
@@ -677,10 +715,9 @@ export default function AssetsPanel() {
   useCaptionFonts();
   const [query, setQuery] = useState("");
   const mode = useLayout((d) => d.mode);
-  const chips = chipsFor(mode);
-  // a chip left over from another kind of work, like Transitions after leaving Video, falls back to All
-  const picked = useAssetsChip();
-  const chip = chips.some(([k]) => k === picked) ? picked : "all";
+  const tree = useLibraryTree();
+  const pick = shownPick(tree.pick, mode);
+  const open = openKind(tree, mode);
   const faves = useFavourites();
   const { count, style } = useCaptionStyle();
   const yours = useYourStyles();
@@ -690,8 +727,9 @@ export default function AssetsPanel() {
   }, []);
 
   const doc = currentDoc();
-  const moves = shelfFits("transitions", mode) ? CUT_MOVES.filter((k) => finds(query, CUT_MOVE_NAMES[k])) : [];
-  const styles = shelfFits("yours", mode) ? yours.filter((l) => finds(query, l.name)) : [];
+  const searching = !!query.trim();
+  const moves = kindFits("transitions", mode) ? CUT_MOVES.filter((k) => finds(query, CUT_MOVE_NAMES[k])) : [];
+  const styles = kindFits("yours", mode) ? yours.filter((l) => finds(query, l.name)) : [];
   const comps = componentsIn(doc).filter((c) => finds(query, c.name));
   const brandFound = finds(query, "Brand kit", "colours", "fonts", "logo", ...(doc.brand?.colours.map((c) => c.name) ?? []), ...(doc.brand?.fonts ?? []));
   const systemFound = finds(query, "Design system", "text styles", "spacing", "corners", ...Object.values(doc.styles ?? {}).map((t) => t.name));
@@ -702,90 +740,150 @@ export default function AssetsPanel() {
     const l = styles.find((x) => faveOf.style(x.id) === f);
     return l ? [<CustomTile key={f} look={l} on={!!style && sameLook(style, l.props)} off={!count} apply={() => applyStyle(l)} />] : [];
   });
-  const shown = {
-    favourites: shelfOn("favourites", chip) && (faveTiles.length > 0 || !query.trim()),
-    transitions: shelfOn("transitions", chip) && moves.length > 0,
-    effects: shelfOn("effects", chip) && shelfFits("effects", mode) && finds(query, "Effects"),
-    yours: shelfOn("yours", chip) && shelfFits("yours", mode) && (styles.length > 0 || !query.trim()),
-    brand: shelfOn("brand", chip) && brandFound,
-    system: shelfOn("system", chip) && systemFound,
-    components: shelfOn("components", chip) && (comps.length > 0 || !query.trim()),
-  };
+  const families = foldersOf("transitions")
+    .map(([g, kinds]): [string, CutMoveKind[]] => [g, moves.filter((k) => kinds.includes(k))])
+    .filter(([, kinds]) => kinds.length > 0);
 
-  // in Video what joins and dresses clips comes first; elsewhere components, the things reused most, come first and effects last
-  const video = mode === "motion";
-  const effectsShelf = shown.effects && (
-    <Shelf name="assets-effects" title="Effects" startsShut>
-      <div className="assets-soon">Effects are coming soon.</div>
-    </Shelf>
+  const counts: Partial<Record<LibraryKind, number>> = { favourites: faveTiles.length, transitions: moves.length, yours: styles.length, components: comps.length };
+  const transitionTiles = (kinds: CutMoveKind[]) => (
+    <div className="asset-tiles transition-tiles">
+      {kinds.map((k) => (
+        <TransitionTile key={k} kind={k} />
+      ))}
+    </div>
   );
-  const componentsShelf = shown.components && (
-    <Shelf name="assets-components" title="Components" count={comps.length}>
-      <Components list={comps} />
-    </Shelf>
-  );
-
-  return (
-    <div className="skills assets-panel" data-name="assets-panel">
-      <label className="cut-find assets-find">
-        <Icon name="search" size={13} />
-        <input
-          placeholder={mode === "motion" ? "Find transitions, styles, components…" : "Find styles, components…"}
-          value={query}
-          data-name="assets-find"
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.stopPropagation()}
-        />
-      </label>
-      <div className="assets-chips">
-        {chips.map(([key, name]) => (
-          <button key={key} type="button" className={`assets-chip${chip === key ? " on" : ""}`} data-name={`assets-chip-${key}`} aria-pressed={chip === key} onClick={() => setAssetsChip(key)}>
-            {name}
-          </button>
-        ))}
+  const group = (title: string, n: number | undefined, body: ReactNode, key: string) => (
+    <section key={key} className="library-group" data-name={`library-group-${key}`}>
+      <div className="library-group-title">
+        {title}
+        {n !== undefined && <span className="library-count">{n}</span>}
       </div>
-      {shown.favourites && (
-        <Shelf name="assets-favourites" title="Favourites" count={faveTiles.length}>
-          {faveTiles.length ? <div className="asset-tiles">{faveTiles}</div> : <div className="empty">Star a tile and it waits here.</div>}
-        </Shelf>
-      )}
-      {!video && componentsShelf}
-      {shown.transitions && (
-        <Shelf name="assets-transitions" title="Transitions" count={moves.length}>
-          <div className="asset-tiles transition-tiles">
-            {moves.map((k) => (
-              <TransitionTile key={k} kind={k} />
+      {body}
+    </section>
+  );
+
+  /** What a kind holds, shown on the right. */
+  const body = (kind: LibraryKind, folder: string | null): ReactNode => {
+    switch (kind) {
+      case "favourites":
+        return faveTiles.length ? <div className="asset-tiles">{faveTiles}</div> : <div className="empty">Star a tile and it waits here.</div>;
+      case "transitions": {
+        const shown = folder ? families.filter(([g]) => g === folder) : families;
+        if (!shown.length) return <div className="empty">No transition is called that.</div>;
+        return (
+          <>
+            {folder ? transitionTiles(shown[0][1]) : shown.map(([g, kinds]) => group(g, kinds.length, transitionTiles(kinds), g))}
+            <div className="asset-credit">Photos by Amit</div>
+          </>
+        );
+      }
+      case "effects":
+        return <div className="assets-soon">Effects are coming soon.</div>;
+      case "yours":
+        return styles.length ? (
+          <div className="asset-tiles">
+            {styles.map((l) => (
+              <CustomTile key={l.id} look={l} on={!!style && sameLook(style, l.props)} off={!count} apply={() => applyStyle(l)} />
             ))}
           </div>
-          <div className="asset-credit">Photos by Amit</div>
-        </Shelf>
-      )}
-      {video && effectsShelf}
-      {shown.yours && (
-        <Shelf name="assets-yours" title="Your styles" count={styles.length}>
-          {styles.length ? (
-            <div className="asset-tiles">
-              {styles.map((l) => (
-                <CustomTile key={l.id} look={l} on={!!style && sameLook(style, l.props)} off={!count} apply={() => applyStyle(l)} />
-              ))}
-            </div>
+        ) : (
+          <div className="empty">Styles you save in Captions show here.</div>
+        );
+      case "components":
+        return <Components list={comps} />;
+      case "brand":
+        return <BrandKit />;
+      case "system":
+        return <DesignSystem />;
+    }
+  };
+
+  // a search looks through every kind at once and shows what it found, kind by kind
+  const found: [LibraryKind, boolean][] = [
+    ["favourites", faveTiles.length > 0],
+    ["transitions", moves.length > 0],
+    ["effects", kindFits("effects", mode) && finds(query, "Effects")],
+    ["yours", styles.length > 0],
+    ["components", comps.length > 0],
+    ["brand", brandFound],
+    ["system", systemFound],
+  ];
+  const kinds = [...topKinds(mode), ...FOOT_KINDS];
+  const results = found.filter(([k, hit]) => hit && kinds.includes(k));
+
+  const kind = kindOf(pick);
+  const folder = folderOf(pick);
+  const kindRow = (k: LibraryKind, depth = 0) => {
+    const folders = foldersOf(k);
+    const isOpen = open === k;
+    return (
+      <div key={k} className="library-kind">
+        <TreeRow
+          name={KINDS[k].name}
+          icon={KINDS[k].icon}
+          count={counts[k]}
+          depth={depth}
+          picked={pick === k}
+          open={isOpen}
+          onPick={() => pickInLibrary(k)}
+          onArrow={folders.length ? () => toggleKind(k, isOpen) : undefined}
+          dataName={`library-${k}`}
+        />
+        {isOpen &&
+          folders.map(([f, members]) => (
+            <TreeRow
+              key={f}
+              name={f}
+              icon="folder"
+              count={members.filter((m) => moves.includes(m as CutMoveKind)).length}
+              depth={1}
+              picked={pick === `${k}/${f}`}
+              onPick={() => pickInLibrary(`transitions/${f}`)}
+              dataName={`library-${k}-${f.toLowerCase().replace(/ /g, "-")}`}
+            />
+          ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="skills library" data-name="library">
+      <label className="cut-find library-find">
+        <Icon name="search" size={13} />
+        <input placeholder="Search the library" value={query} data-name="library-find" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+      </label>
+      <div className="library-body">
+        <nav className="library-tree" data-name="library-tree">
+          {topKinds(mode).map((k) => kindRow(k))}
+          <div className="library-foot">{FOOT_KINDS.map((k) => kindRow(k))}</div>
+        </nav>
+        <div className="library-items" data-name="library-items">
+          {searching ? (
+            results.length ? (
+              results.map(([k]) => group(KINDS[k].name, counts[k], body(k, null), k))
+            ) : (
+              <div className="empty">Nothing here is called that.</div>
+            )
           ) : (
-            <div className="empty">Styles you save in Captions show here.</div>
+            <>
+              <div className="library-path" data-name="library-path">
+                {folder ? (
+                  <>
+                    <button type="button" onClick={() => pickInLibrary(kind)}>
+                      {KINDS[kind].name}
+                    </button>
+                    <span className="library-path-gap">›</span>
+                    <b>{folder}</b>
+                  </>
+                ) : (
+                  <b>{KINDS[kind].name}</b>
+                )}
+              </div>
+              {body(kind, folder)}
+            </>
           )}
-        </Shelf>
-      )}
-      {shown.brand && (
-        <Shelf name="assets-brand" title="Brand kit">
-          <BrandKit />
-        </Shelf>
-      )}
-      {shown.system && (
-        <Shelf name="assets-system" title="Design system">
-          <DesignSystem />
-        </Shelf>
-      )}
-      {video ? componentsShelf : effectsShelf}
-      {!Object.values(shown).some(Boolean) && <div className="empty">Nothing here is called that.</div>}
+        </div>
+      </div>
     </div>
   );
 }

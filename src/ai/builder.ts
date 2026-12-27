@@ -162,7 +162,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
   {
     name: "dev_drop_transition",
     description:
-      "Builder tool. Drag a transition tile from the Library onto a cut on the timeline in Edit, the way a hand would, and let go there. Open the Library tab with the Transitions shelf open first, and the video in Edit. The cut is named by the clip that comes in after it. The answer says whether every cut showed its + during the drag, whether the cut lit up under the tile, and every clip after it with the transition it comes in with.",
+      "Builder tool. Drag a transition tile from the Library onto a cut on the timeline in Edit, the way a hand would, and let go there. Open the Library tab with Transitions picked in its tree first, and the video in Edit. The cut is named by the clip that comes in after it. The answer says whether every cut showed its + during the drag, whether the cut lit up under the tile, and every clip after it with the transition it comes in with.",
     inputSchema: {
       type: "object",
       properties: {
@@ -969,7 +969,7 @@ async function dropTransition(a: Args): Promise<ToolResult> {
   const kind = (Object.keys(CUT_MOVE_NAMES) as (keyof typeof CUT_MOVE_NAMES)[]).find((k) => CUT_MOVE_NAMES[k].toLowerCase() === String(a.transition ?? "").trim().toLowerCase());
   if (!kind) return fail(`No transition is called "${a.transition}". There are: ${Object.values(CUT_MOVE_NAMES).join(", ")}.`);
   const tile = document.querySelector<HTMLElement>(`.asset-tile[data-name="asset-transition-${kind}"]`);
-  if (!tile) return fail("The transition tile is not in sight. Open the Library tab and its Transitions shelf first.");
+  if (!tile) return fail("The transition tile is not in sight. Open the Library tab and pick Transitions in its tree first.");
   const clip = CSS.escape(String(a.clip ?? ""));
   const cut = () => document.querySelector<HTMLElement>(`[data-name="cut-plus-${clip}"], [data-name="cut-badge-${clip}"]`);
   if (!cut()) return fail(`No cut comes before a clip called "${a.clip}". Open the video in Edit first.`);

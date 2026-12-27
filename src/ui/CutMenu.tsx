@@ -7,7 +7,7 @@ import type { CutMoveKind, Doc } from "../document/types";
 import { copyCut, getCopiedCut, getPickedCut, pasteCut, putTransition, recentKinds, watchPickedCut } from "./pickedCut";
 import { useDismiss } from "./useDismiss";
 import { faveOf, useFavourites } from "./favourites";
-import { setAssetsChip } from "./assetsFind";
+import { pickInLibrary } from "./library";
 import { setLayout } from "./layout";
 import { TransitionLength } from "./TransitionSection";
 
@@ -122,7 +122,7 @@ export default function CutMenu({ doc }: { doc: Doc }) {
           title="See every transition in the Library"
           onClick={() => {
             closeCutMenu();
-            setAssetsChip("transitions");
+            pickInLibrary("transitions");
             setLayout({ leftTab: "assets", leftHidden: false });
           }}
         >

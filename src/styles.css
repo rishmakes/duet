@@ -13632,33 +13632,107 @@ button.ctx-item.store-make-option:hover {
   margin-bottom: 0;
 }
 
-/* Assets (#338): a search, chips to narrow it, then shelves of tiles */
-.assets-panel {
-  padding: 10px 12px 16px;
-}
-.assets-chips {
+/* The Library (#529): one search on top, then a twirl-down tree on the left and what is picked on the right, each scrolling on its own */
+.library {
+  flex: 1;
+  min-height: 0;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 16px;
+  flex-direction: column;
 }
-.assets-chip {
-  padding: 4px 10px;
-  border: 1px solid var(--edge);
-  border-radius: 999px;
-  background: var(--panel-2);
-  color: var(--muted);
-  font: inherit;
+.library-find {
+  flex: none;
+  margin: 10px 12px;
+}
+.library-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border-top: 1px solid var(--seam);
+}
+.library-tree {
+  flex: none;
+  width: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--seam);
+}
+.library-row {
+  margin: 0 6px;
+  gap: 6px;
   font-size: 12px;
+}
+.library-row .ico {
+  flex: none;
+  color: var(--muted);
+}
+.library-count {
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.library-kind + .library-kind {
+  margin-top: 2px;
+}
+.library-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--seam);
+}
+.library-items {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px 16px;
+  overflow-y: auto;
+}
+.library-path {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 -12px 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--seam);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+}
+.library-path button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
 }
-.assets-chip:hover {
+.library-path button:hover {
   color: var(--text);
 }
-.assets-chip.on {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+.library-path b {
+  color: var(--text);
+  font-weight: 600;
+}
+.library-items .asset-tiles.transition-tiles {
+  --tile: 100px;
+}
+.library-group + .library-group {
+  margin-top: 16px;
+}
+.library-group-title {
+  display: flex;
+  align-items: center;
+  margin: 12px 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.library-group-title .library-count {
+  margin-left: 6px;
+  padding-left: 0;
 }
 .asset-tiles {
   display: grid;
@@ -13778,7 +13852,7 @@ button.ctx-item.store-make-option:hover {
   fill: currentColor;
 }
 .assets-soon {
-  padding: 0 0 4px 18px;
+  padding: 0 0 4px;
   color: var(--muted);
   font-size: 12px;
 }
