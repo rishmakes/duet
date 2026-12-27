@@ -25,6 +25,8 @@ import { boardsOf, openBoard } from "../document/boards";
 import { extractPayload } from "../document/clipboard";
 import { addMedia, inside, keepFootage, moveMedia, newFolder, relinkFiles, removeMedia, renameMedia } from "./media";
 import type { AddMediaArgs, MoveMediaArgs, NewFolderArgs, RelinkFilesArgs, RemoveMediaArgs, RenameMediaArgs } from "./media";
+import { flipElements } from "./flip";
+import type { FlipArgs } from "./flip";
 import { addBoard, deleteBoard, moveBoard, moveToBoard, openBoardCmd, renameBoard } from "./boards";
 import type { AddBoardArgs, DeleteBoardArgs, MoveBoardArgs, MoveToBoardArgs, OpenBoardArgs, RenameBoardArgs } from "./boards";
 import { addBrandColour, changeBrandColour, makeBrandKit, removeBrandColour, setBrand } from "./brand";
@@ -3684,6 +3686,11 @@ const duplicateBoardDef: CommandDef<DuplicateBoardArgs> = {
   },
 };
 
+const flipDef: CommandDef<FlipArgs> = {
+  label: (a) => (a.axis === "y" ? "Flip up and down" : "Flip across"),
+  run: (doc, a) => flipElements(doc, a),
+};
+
 const moveToBoardDef: CommandDef<MoveToBoardArgs> = {
   label: () => "Move to another board",
   run: (doc, a) => moveToBoard(doc, a),
@@ -3757,6 +3764,7 @@ export const commands = {
   relink_files: relinkFilesDef,
   add_board: addBoardDef,
   duplicate_board: duplicateBoardDef,
+  flip_elements: flipDef,
   open_board: openBoardDef,
   rename_board: renameBoardDef,
   delete_board: deleteBoardDef,

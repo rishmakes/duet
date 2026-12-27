@@ -60,6 +60,7 @@ const WORKING: Record<string, string> = {
   reparent_elements: "Moving things between frames",
   delete_elements: "Clearing something away",
   duplicate_elements: "Making a copy",
+  flip_elements: "Flipping",
   save_skill: "Saving your rules as a skill",
   save_script: "Writing a script",
   save_recipe: "Writing a recipe",

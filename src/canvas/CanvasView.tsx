@@ -120,7 +120,7 @@ import { toolForKey } from "./toolKeys";
 import { fontCss, layoutText, lineStep, textLift } from "./text";
 import { inkUnder } from "./ink";
 import { getPickedTrack } from "../ui/pickedTrack";
-import { maskSelection } from "../ui/actions";
+import { flipSelection, maskSelection } from "../ui/actions";
 import { isPhotoshopFile, openPhotoshopFile } from "../project/photoshop";
 import { isSvgFile, openSvgFile } from "../project/svgImport";
 
@@ -2206,6 +2206,13 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
         return;
       }
       if (mod) return;
+
+      // flip what is picked across or up and down (#284)
+      if (e.shiftKey && !e.altKey && (key === "h" || key === "v") && s.selection.length) {
+        e.preventDefault();
+        flipSelection(key === "h" ? "x" : "y");
+        return;
+      }
 
       if (e.shiftKey && e.key === "!") {
         // in Motion, back to the scene in the middle; elsewhere, everything

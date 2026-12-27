@@ -324,6 +324,12 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "flip_elements",
+    description:
+      "Flip things, as a mirror would. axis x flips across, left to right; axis y flips up and down. A shape, text or picture flips in place around its anchor point, like a scale of -100 in After Effects; a group flips everything inside it across its middle. Frames and copies of components cannot be flipped.",
+    inputSchema: { type: "object", properties: { ids, axis: { type: "string", enum: ["x", "y"] } }, required: ["ids", "axis"] },
+  },
+  {
     name: "save_version",
     description:
       "Give the design as it is now a name the designer can come back to, from Versions. Do this before a big change, like a redesign or rebuilding a section, so nothing is lost. Works in the project on screen.",
@@ -774,7 +780,7 @@ export const TOOLS: ToolDef[] = [
 
 /** Tools that make or change the brand kit or the design system: the designer always says yes first. */
 const KIT_TOOLS = new Set(["make_brand_kit", "change_brand_kit", "make_design_system", "change_design_system", "use_kit"]);
-const EDITS = new Set(["apply_text_style", "add_board", "open_board", "rename_board", "move_to_board", "resolve_comment", "add_comment", "set_grade", "copy_grade", "create_instance", "create_element", "create_elements", "set_props", "duplicate_elements", "move_elements", "resize_element", "reparent_elements", "make_mask", "trace_image", "set_duration", "set_fps", "nest_into_scene", "set_work_area", "set_timing", "set_speed", "set_entrance", "set_transition", "animate", "change_volume_between", "cut_silences", "cut_words", "fix_words", "set_curve"]);
+const EDITS = new Set(["apply_text_style", "add_board", "open_board", "rename_board", "move_to_board", "resolve_comment", "add_comment", "set_grade", "copy_grade", "create_instance", "create_element", "create_elements", "set_props", "duplicate_elements", "flip_elements", "move_elements", "resize_element", "reparent_elements", "make_mask", "trace_image", "set_duration", "set_fps", "nest_into_scene", "set_work_area", "set_timing", "set_speed", "set_entrance", "set_transition", "animate", "change_volume_between", "cut_silences", "cut_words", "fix_words", "set_curve"]);
 /** Things the designer is asked about first in Ask first mode: losing work, and reading or writing a file on the computer. */
 const RISKY = new Set(["load_look", "delete_elements", "delete_board", "place_image", "import_svg", "find_fonts", "find_icons", "place_icon", "place_video", "place_sound", "export_frame", "export_video"]);
 
@@ -932,6 +938,8 @@ export function summarise(tool: string, a: Args): string {
     }
     case "duplicate_elements":
       return `Copy ${namesOf(a.ids)}`;
+    case "flip_elements":
+      return `Flip ${namesOf(a.ids)} ${a.axis === "y" ? "up and down" : "across"}`;
     case "move_elements":
       return `Move ${namesOf(a.ids)} by ${String(a.dx)}, ${String(a.dy)}`;
     case "resize_element":
@@ -1487,6 +1495,12 @@ function prepare(tool: string, raw: Args, doc = R.currentDoc()): { args: Args } 
       const bad = missing(a.ids);
       if (bad.length) return { error: `No element with id: ${bad.join(", ")}.` };
       return { args: a };
+    }
+    case "flip_elements": {
+      const bad = missing(a.ids);
+      if (bad.length) return { error: `No element with id: ${bad.join(", ")}.` };
+      if (a.axis !== "x" && a.axis !== "y") return { error: "axis must be x (across) or y (up and down)." };
+      return { args: { ids: a.ids, axis: a.axis } };
     }
     case "add_board":
       return { args: { id: newId("board"), ...(typeof a.name === "string" && a.name.trim() ? { name: a.name.trim() } : {}) } };

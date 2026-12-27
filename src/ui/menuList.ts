@@ -7,7 +7,7 @@ import { getState, redo, undo } from "../state/store";
 import { getLayout, resetLayout, setLayout } from "./layout";
 import { askToFindProject } from "./findProject";
 import { toggleTimeFull } from "./tildeFull";
-import { deleteSelection, detachSelection, duplicateSelection, groupSelection, makeComponent, maskSelection, toggleAutoLayout, traceSelection, toggleLock, ungroupSelection } from "./actions";
+import { deleteSelection, detachSelection, duplicateSelection, flipSelection, groupSelection, makeComponent, maskSelection, toggleAutoLayout, traceSelection, toggleLock, ungroupSelection } from "./actions";
 import { goHome, openExport } from "./pages";
 
 /**
@@ -102,6 +102,8 @@ export function menuList(recents: Pick<Recent, "name" | "path">[], hasFrames: bo
         item("Ungroup", ungroupSelection, "CmdOrCtrl+Shift+G"),
         item("Use as mask", maskSelection, "CmdOrCtrl+Alt+M"),
         item("Trace picture into shapes", () => void traceSelection()),
+        own("Flip across", () => flipSelection("x"), "Shift+H"),
+        own("Flip up and down", () => flipSelection("y"), "Shift+V"),
         line,
         item("Make a component", makeComponent),
         item("Detach from the original", detachSelection),

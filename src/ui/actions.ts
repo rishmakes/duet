@@ -22,6 +22,12 @@ export function duplicateSelection() {
   if (p) pastePayload(p, true);
 }
 
+/** Flip what is picked across (x) or up and down (y) (#284). */
+export function flipSelection(axis: "x" | "y") {
+  const { els } = picked();
+  if (els.length) dispatch("flip_elements", { ids: els.map((e) => e.id), axis });
+}
+
 export function groupSelection() {
   const { els } = picked();
   if (!els.length) return;
