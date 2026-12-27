@@ -295,6 +295,11 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   { name: "dev_reload", description: "Builder tool. Load the interface again, so a change to Duet's code is surely the one running. A test design does not survive it: the project that was open comes back.", inputSchema: { type: "object", properties: {} } },
   {
+    name: "dev_no_ai",
+    description: "Builder tool. Show the chat as it is on a computer with no AI app, to check the steps it shows then (#20). Look again in the chat finds the real apps and ends it.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "dev_errors",
     description: "Builder tool. Errors and warnings Duet has shown since the last look.",
     inputSchema: { type: "object", properties: { keep: { ...bool, description: "True to leave them in the list." } } },
@@ -1569,6 +1574,11 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     // answer first: the answer cannot be sent from an interface that is already gone
     setTimeout(() => window.location.reload(), 150);
     return { text: "Loading the interface again. Wait two seconds before the next call." };
+  }
+  if (name === "dev_no_ai") {
+    const { setAgentFound } = await import("./chat");
+    setAgentFound(false);
+    return { text: "The chat now shows what it shows with no AI app on this computer. Look again in the chat ends it." };
   }
   if (name === "dev_errors") {
     const text = errors.length ? errors.join("\n") : "Nothing has gone wrong.";
