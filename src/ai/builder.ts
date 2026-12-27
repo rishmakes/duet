@@ -244,6 +244,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
         keys: held,
         pen: { ...bool, description: "True to drag as a pen on a drawing tablet instead of a mouse." },
         pressure: { ...num, description: "With pen: how hard, from 0 to 1. 0.5 if left out." },
+        double: { ...bool, description: "True to end with a double click at the last point, such as on a frame's name (give the same point twice)." },
       },
       required: ["points"],
     },
@@ -1412,6 +1413,13 @@ async function drag(a: Args): Promise<ToolResult> {
     await frame();
   }
   canvas.dispatchEvent(new PointerEvent("pointerup", at(pts[pts.length - 1], 0)));
+  // a double click: a second press at the last point, then the double click itself
+  if (a.double === true) {
+    const last = at(pts[pts.length - 1], 0);
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { ...last, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent("pointerup", last));
+    canvas.dispatchEvent(new MouseEvent("dblclick", { ...last, detail: 2 }));
+  }
   await settle();
   // painting is kept a moment after the button comes up
   await new Promise((done) => setTimeout(done, 400));
