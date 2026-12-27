@@ -209,21 +209,22 @@ function TilePreviewFace({ item, small }: { item: Entry; small?: boolean }) {
 }
 
 /**
- * A video's preview in the strip: a still at rest, and with the pointer on it the clip follows the pointer, the left edge
+ * A video's picture that scrubs: a still at rest, and with the pointer on it the clip follows the pointer, the left edge
  * its start and the right edge its end, without sound, the way editors scrub a clip in their bins (#530). The creator:
- * "just one normal image preview, like an on-hover preview". The clip is opened only once the pointer arrives.
+ * "just one normal image preview, like an on-hover preview". One piece for the strip and every grid tile (Amit Sen: in
+ * grid view "they should be able to scrub through any video scene"). The clip opens only while the pointer is on it,
+ * so a grid of many tiles holds no open clips.
  */
-function ScrubFace({ m }: { m: Entry }) {
+function Scrub({ item }: { item: Entry }) {
   const box = useRef<HTMLDivElement>(null);
   const clip = useRef<HTMLVideoElement | null>(null);
   const [on, setOn] = useState(false);
-  useEffect(
-    () => () => {
-      clip.current?.remove();
-      clip.current = null;
-    },
-    [m.src],
-  );
+  const close = () => {
+    clip.current?.remove();
+    clip.current = null;
+    setOn(false);
+  };
+  useEffect(() => close, [item.src]);
   // where the pointer is along the picture, 0 to 1: the clip jumps there once it can, always to the latest spot
   const wanted = useRef(0);
   const jump = () => {
@@ -234,9 +235,9 @@ function ScrubFace({ m }: { m: Entry }) {
   };
   const follow = (e: React.PointerEvent) => {
     const host = box.current;
-    if (!host || !m.src) return;
+    if (!host || !item.src) return;
     if (!clip.current) {
-      const v = Object.assign(document.createElement("video"), { src: playableUrl(m.src), muted: true, playsInline: true, preload: "auto", className: "media-preview-play" });
+      const v = Object.assign(document.createElement("video"), { src: playableUrl(item.src), muted: true, playsInline: true, preload: "auto", className: "media-scrub-play" });
       // one jump at a time: the next waits for the last to land, so a fast pointer never piles them up
       v.addEventListener("loadedmetadata", jump);
       v.addEventListener("seeked", jump);
@@ -249,8 +250,8 @@ function ScrubFace({ m }: { m: Entry }) {
     setOn(true);
   };
   return (
-    <div ref={box} className={`media-preview-scrub${on ? " on" : ""}`} data-name="media-preview-scrub" title="Move across it to look through the clip" onPointerMove={follow} onPointerLeave={() => setOn(false)}>
-      <TilePreviewFace item={m} />
+    <div ref={box} className={`media-scrub${on ? " on" : ""}`} data-name="media-scrub" onPointerMove={follow} onPointerLeave={close}>
+      <TilePreviewFace item={item} />
     </div>
   );
 }
@@ -267,7 +268,7 @@ function PreviewStrip({ doc, m, uses, folder, grid }: { doc: Doc; m: Entry; uses
   const facts = factsOf(m, known, uses, folder);
   const face =
     m.kind === "video" && m.src ? (
-      <ScrubFace key={m.src} m={m} />
+      <Scrub key={m.src} item={m} />
     ) : isScene(m) ? (
       <ScenePicture doc={doc} id={m.id} />
     ) : (
@@ -301,7 +302,7 @@ function ScenePicture({ doc, id }: { doc: Doc; id: string }) {
   if (!frame) return <Icon name="scene" size={22} />;
   const shots = frame.childIds.map((c) => doc.elements[c]).filter((e) => e?.type === "video" && e.src);
   const first = shots.sort((a, b) => a.start - b.start)[0];
-  if (first) return <TilePreviewFace item={{ id: first.id, name: first.name, kind: "video", src: first.src }} />;
+  if (first) return <Scrub item={{ id: first.id, name: first.name, kind: "video", src: first.src }} />;
   return <FramePicture doc={doc} frame={frame} width={160} height={100} pad={6} className="media-tile-preview ready" />;
 }
 
@@ -792,7 +793,7 @@ export default function ClipsPanel() {
                       {...handlers(m)}
                     >
                       <div className={`media-tile-face kind-${m.kind}`}>
-                        {isScene(m) ? <ScenePicture doc={doc} id={m.id} /> : <TilePreviewFace item={m} />}
+                        {isScene(m) ? <ScenePicture doc={doc} id={m.id} /> : m.kind === "video" && m.src ? <Scrub item={m} /> : <TilePreviewFace item={m} />}
                         <span className="media-tile-tick" title="Tick to pick several" {...tickPress(m.id)}>
                           <span className={`media-check ${picked.has(m.id) ? "on" : ""}`} />
                         </span>

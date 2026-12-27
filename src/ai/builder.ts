@@ -83,8 +83,8 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   {
     name: "dev_hover",
-    description: "Builder tool. Put the pointer on something in the interface, by line number or by name, the way a hand does, without pressing; leave true takes it off again. hold waits that many seconds (up to 5) before answering, so a picture taken next shows what hover brought. It says whether a video inside is playing (#476).",
-    inputSchema: { type: "object", properties: { ...which, leave: { ...bool, description: "True to take the pointer off." }, hold: { ...num, description: "Seconds to wait before answering, up to 5." } } },
+    description: "Builder tool. Put the pointer on something in the interface, by line number or by name, the way a hand does, without pressing; leave true takes it off again. hold waits that many seconds (up to 5) before answering, so a picture taken next shows what hover brought. It says whether a video inside is playing and where it is (#476). across puts the pointer that far along it, for a picture that scrubs (#530).",
+    inputSchema: { type: "object", properties: { ...which, leave: { ...bool, description: "True to take the pointer off." }, hold: { ...num, description: "Seconds to wait before answering, up to 5." }, across: { ...num, description: "How far along the thing the pointer sits, 0 its left edge to 1 its right. Default the middle." } } },
   },
   {
     name: "dev_press",
@@ -536,23 +536,30 @@ async function press(a: Args): Promise<ToolResult> {
   return { text: `Pressed "${called}".${errors.length ? ` ${errors.length} errors or warnings are waiting in dev_errors.` : ""}` };
 }
 
-/** The pointer arrives on a thing, or leaves it: enter and leave go to it and to everything around it, as with a real pointer. */
+/**
+ * The pointer arrives on a thing, or leaves it: enter and leave go to it and to everything around it, as with a real
+ * pointer. Like a hand, it lands on the deepest thing at that spot inside it, such as the picture in a Media tile, which
+ * scrubs only when the pointer is on it (#530). across puts it that far along the thing, 0 its left edge and 1 its right.
+ */
 async function hover(a: Args): Promise<ToolResult> {
   const el = find(a);
   if (typeof el === "string") return fail(el);
   const r = el.getBoundingClientRect();
-  const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  const along = a.across === undefined ? 0.5 : Math.min(1, Math.max(0, Number(a.across)));
+  const at = { clientX: r.left + r.width * along, clientY: r.top + r.height / 2 };
+  const under = document.elementFromPoint(at.clientX, at.clientY);
+  const on = under instanceof HTMLElement && el.contains(under) ? under : el;
   const leave = !!a.leave;
-  el.dispatchEvent(new PointerEvent(leave ? "pointerout" : "pointerover", { ...at, bubbles: true }));
-  el.dispatchEvent(new MouseEvent(leave ? "mouseout" : "mouseover", { ...at, bubbles: true }));
-  for (let on: HTMLElement | null = el; on; on = on.parentElement) {
-    on.dispatchEvent(new PointerEvent(leave ? "pointerleave" : "pointerenter", at));
-    on.dispatchEvent(new MouseEvent(leave ? "mouseleave" : "mouseenter", at));
+  on.dispatchEvent(new PointerEvent(leave ? "pointerout" : "pointerover", { ...at, bubbles: true }));
+  on.dispatchEvent(new MouseEvent(leave ? "mouseout" : "mouseover", { ...at, bubbles: true }));
+  for (let up: HTMLElement | null = on; up; up = up.parentElement) {
+    up.dispatchEvent(new PointerEvent(leave ? "pointerleave" : "pointerenter", at));
+    up.dispatchEvent(new MouseEvent(leave ? "mouseleave" : "mouseenter", at));
   }
   // a hand arriving also moves: what reads where the pointer is, such as the ~ key, listens for that (#385)
   if (!leave) {
-    el.dispatchEvent(new PointerEvent("pointermove", { ...at, bubbles: true }));
-    el.dispatchEvent(new MouseEvent("mousemove", { ...at, bubbles: true }));
+    on.dispatchEvent(new PointerEvent("pointermove", { ...at, bubbles: true }));
+    on.dispatchEvent(new MouseEvent("mousemove", { ...at, bubbles: true }));
   }
   const hold = Math.min(5, Math.max(0, Number(a.hold) || 0));
   if (hold) await new Promise((done) => setTimeout(done, hold * 1000));

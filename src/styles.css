@@ -12743,15 +12743,14 @@ button.ctx-item.store-make-option:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
-.media-preview-scrub {
+.media-scrub {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  cursor: ew-resize;
 }
 /* the clip under the pointer covers the still only while the pointer is on it */
-.media-preview-play {
+.media-scrub-play {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -12760,7 +12759,7 @@ button.ctx-item.store-make-option:hover {
   opacity: 0;
   pointer-events: none;
 }
-.media-preview-scrub.on .media-preview-play {
+.media-scrub.on .media-scrub-play {
   opacity: 1;
 }
 .media-preview-about {
