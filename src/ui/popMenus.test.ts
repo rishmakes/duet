@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { boardMenu, choiceMenu, gapMenu, markerMenu, mediaMenu, newMenu, pickedOnRightClick, styleMenu, trackMenu, workAreaMenu } from "./popMenus";
+import { boardMenu, choiceMenu, gapMenu, markerMenu, mediaMenu, newMenu, pickedOnRightClick, selectionMenu, styleMenu, trackMenu, workAreaMenu } from "./popMenus";
+import { copyPicked } from "../canvas/CanvasView";
+import { runCommand } from "../commands";
+import { emptyDoc } from "../document/types";
+import { loadDoc, resetStore, select } from "../state/store";
 import type { MenuEntry } from "./PopMenu";
 
 /** A menu as words: labels, "-" for a line, "colours" for a row of colours. */
@@ -7,6 +11,18 @@ const words = (m: MenuEntry[]) => m.map((e) => (e === "line" ? "-" : "label" in 
 const none = () => {};
 
 describe("every place's menu (#513)", () => {
+  it("the canvas menu copies, and pastes once something was copied (#56)", () => {
+    resetStore();
+    loadDoc(runCommand(emptyDoc(), "create_element", { type: "rect", id: "r", x: 0, y: 0, width: 10, height: 10 }), "Start");
+    select([]);
+    expect(selectionMenu()).toEqual([]);
+    select(["r"]);
+    expect(words(selectionMenu()).slice(0, 2)).toEqual(["Duplicate", "Copy"]);
+    copyPicked();
+    expect(words(selectionMenu()).slice(0, 3)).toEqual(["Duplicate", "Copy", "Paste"]);
+    select([]);
+    expect(words(selectionMenu())).toEqual(["Paste"]);
+  });
   it("a board can move only where there is room", () => {
     expect(words(boardMenu("a", 0, 3, none, none))).toEqual(["Rename", "Move down", "-", "Delete board"]);
     expect(words(boardMenu("c", 2, 3, none, none))).toEqual(["Rename", "Move up", "-", "Delete board"]);

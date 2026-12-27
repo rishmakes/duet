@@ -203,6 +203,15 @@ const DEFAULT_SIZE: Record<ElementType, { w: number; h: number }> = {
 
 /** Copy of what was last copied inside this window, in case the system clipboard is unavailable. */
 let inMemoryClip: ClipPayload | null = null;
+/** What was last copied or cut on the canvas, for Paste in the right-click menu (#56). */
+export const copiedOnCanvas = () => inMemoryClip;
+/** Keep what is picked as the thing copied: here for Paste, and as text on the system clipboard. Cmd C and the menu's Copy both come here. */
+export function copyPicked(payload = extractPayload(workDoc(), getState().selection)): ClipPayload | null {
+  if (!payload) return null;
+  inMemoryClip = payload;
+  void navigator.clipboard?.writeText(payloadToText(payload)).catch(() => undefined);
+  return payload;
+}
 
 /** Paste a payload where it makes sense: inside a selected frame, otherwise next to the original. */
 /** Lays a clear paint layer over the frame, or straight over a picture, as big in pixels as what it covers. Returns its id. */
@@ -1985,7 +1994,7 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       const payload = extractPayload(workDoc(s), s.selection);
       if (!payload) return;
       e.preventDefault();
-      inMemoryClip = payload;
+      copyPicked(payload);
       e.clipboardData?.setData("text/plain", payloadToText(payload));
       if (cut) {
         dispatch("delete_elements", { ids: payload.rootIds });

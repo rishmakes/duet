@@ -5,7 +5,7 @@ import { soundChanged } from "../document/sound";
 import { cutNow } from "../video/edit";
 import { getPickedTrack, pickTrack } from "./pickedTrack";
 import { logError } from "../errorLog";
-import { pastePayload } from "../canvas/CanvasView";
+import { copiedOnCanvas, copyPicked, pastePayload } from "../canvas/CanvasView";
 import { MARKER_COLORS, newId, sceneTextLook } from "../commands";
 import { inkUnder } from "../canvas/ink";
 import type { MadeKind } from "../commands";
@@ -56,7 +56,10 @@ export function selectionMenu(): MenuEntry[] {
   const s = getState();
   const doc = currentDoc(s);
   const els = s.selection.map((i) => doc.elements[i]).filter(Boolean);
-  if (els.length === 0) return [];
+  // with nothing picked, the menu still pastes what was copied (#56)
+  const copied = copiedOnCanvas();
+  const paste: MenuEntry[] = copied ? [{ label: "Paste", hint: "Cmd V", run: () => pastePayload(copied) }] : [];
+  if (els.length === 0) return paste;
   const ids = els.map((e) => e.id);
   const one = els.length === 1 ? els[0] : null;
   const out: MenuEntry[] = [];
@@ -69,6 +72,7 @@ export function selectionMenu(): MenuEntry[] {
       if (p) pastePayload(p, true);
     },
   });
+  out.push({ label: "Copy", hint: "Cmd C", run: () => void copyPicked() }, ...paste);
 
   // a clip or a sound is kept where it is on the computer, so it can be shown there; pictures are saved inside the file
   if (one && playsFile(one) && one.src) out.push({ label: SHOW_FILE, run: () => void revealItemInDir(one.src).catch((e) => logError("show in finder", e)) });
