@@ -45,6 +45,20 @@ function busy(text: string | null) {
  * Keep dropped files in the Clips folder beside the projects, and say where each one now is. The
  * window is handed what is in a dropped file but not where it is, and a clip is played from a file.
  */
+/**
+ * The markers inside the part being made, as chapters of the video (#533): each starts at its marker,
+ * counted from the start of the part, and runs to the next one or to the end. Markers with no name get one from their time.
+ */
+export function chaptersOf(markers: { t: number; name: string }[], from: number, to: number): { start: number; end: number; name: string }[] {
+  const inside = markers.filter((m) => m.t >= from && m.t < to).sort((a, b) => a.t - b.t);
+  const seconds = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  return inside.map((m, i) => {
+    const start = Math.round((m.t - from) * 1000) / 1000;
+    const end = Math.round(((inside[i + 1]?.t ?? to) - from) * 1000) / 1000;
+    return { start, end, name: m.name.trim() || `Chapter at ${seconds(start)}` };
+  }).filter((c) => c.end > c.start);
+}
+
 export async function keepDropped(files: File[]): Promise<string[]> {
   const paths: string[] = [];
   const PART = 8 * 1024 * 1024;
@@ -448,7 +462,8 @@ export async function exportScene(sceneId: string, progress: (done: number) => v
   await oneAtATime(async () => holdClips(true));
   let begun = false;
   try {
-    await invoke("scene_export_begin", { out: file, fps: FPS, seconds: total / FPS, quality: choice.quality, sounds: choice.mute ? [] : soundsBetween(soundsOf(doc, sceneId), from, to), width, height, master: !!choice.master });
+    const chapters = /\.(mp4|mov)$/i.test(file) ? chaptersOf(scene.markers ?? [], from, to) : [];
+    await invoke("scene_export_begin", { out: file, fps: FPS, seconds: total / FPS, quality: choice.quality, sounds: choice.mute ? [] : soundsBetween(soundsOf(doc, sceneId), from, to), width, height, master: !!choice.master, chapters });
     begun = true;
     const sizes = new Map<string, Info>();
     for (let i = 0; i < total; i++) {

@@ -172,6 +172,54 @@ fn making_path(out: &str) -> PathBuf {
     out.with_file_name(format!(".{stem}.part{ext}"))
 }
 
+/// A marker on the timeline, written into the video as a chapter players can jump to (#533).
+#[derive(Deserialize, Clone)]
+pub struct Chapter {
+    /// Seconds from the start of the video.
+    start: f64,
+    end: f64,
+    name: String,
+}
+
+/// The chapters as an FFmpeg metadata file, in milliseconds. Names lose the characters the format reserves.
+fn chapters_text(chapters: &[Chapter]) -> String {
+    let mut text = String::from(";FFMETADATA1\n");
+    for c in chapters {
+        let name: String = c.name.chars().map(|ch| if matches!(ch, '=' | ';' | '#' | '\\' | '\n' | '\r') { ' ' } else { ch }).collect();
+        text += &format!("[CHAPTER]\nTIMEBASE=1/1000\nSTART={}\nEND={}\ntitle={}\n", (c.start.max(0.0) * 1000.0).round() as u64, (c.end.max(c.start) * 1000.0).round() as u64, name.trim());
+    }
+    text
+}
+
+/// Writes the chapters into a finished video by copying it once, picture and sound untouched.
+/// If that fails, the video stays as it was, without chapters: the export is never lost for them.
+fn add_chapters(part: &std::path::Path, chapters: &[Chapter]) {
+    let Some(ffmpeg) = find("ffmpeg") else { return };
+    let meta = part.with_extension("chapters.txt");
+    let with = part.with_file_name(format!("{}.chapters", part.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+    let ext = part.extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+    if std::fs::write(&meta, chapters_text(chapters)).is_err() {
+        return;
+    }
+    let made = crate::quiet_command(ffmpeg)
+        .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
+        .arg(part)
+        .arg("-i")
+        .arg(&meta)
+        .args(["-map", "0", "-map_metadata", "0", "-map_chapters", "1", "-c", "copy", "-f", if ext == "mov" { "mov" } else { "mp4" }])
+        .arg(&with)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let _ = std::fs::remove_file(&meta);
+    if made && std::fs::rename(&with, part).is_ok() {
+        return;
+    }
+    let _ = std::fs::remove_file(&with);
+}
+
 /// Give a finished video its real name. Tried a few times, because on Windows an antivirus or the
 /// search indexer can hold a new file for a moment (#490).
 fn give_real_name(part: &std::path::Path, out: &str) -> Result<(), String> {
@@ -360,6 +408,8 @@ struct Making {
     /// Grades made ready, by their settings, and looks read, by file, so neither is redone every picture.
     ready: std::collections::HashMap<String, std::sync::Arc<crate::grade::Ready>>,
     looks: std::collections::HashMap<String, Option<crate::grade::Lut>>,
+    /// Markers to write in as chapters when the video is done (#533).
+    chapters: Vec<Chapter>,
 }
 
 impl Drop for Making {
@@ -426,7 +476,7 @@ fn scene_args(fps: u32, seconds: f64, quality: u32, sounds: &[Sound], out: &str,
 /// Start making a video. Pictures follow with `scene_export_frame`, and `scene_export_end` finishes it.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn scene_export_begin(out: String, fps: u32, seconds: f64, quality: Option<u32>, sounds: Vec<Sound>, width: u32, height: u32, master: Option<bool>) -> Result<(), String> {
+pub async fn scene_export_begin(out: String, fps: u32, seconds: f64, quality: Option<u32>, sounds: Vec<Sound>, width: u32, height: u32, master: Option<bool>, chapters: Option<Vec<Chapter>>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let ffmpeg = find("ffmpeg").ok_or(MISSING)?;
         // a clip with no sound in it has nothing to add
@@ -445,7 +495,7 @@ pub async fn scene_export_begin(out: String, fps: u32, seconds: f64, quality: Op
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| e.to_string())?;
-        let making = Making { encoder, part, out, width, height, fps, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
+        let making = Making { encoder, part, out, width, height, fps, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default(), chapters: chapters.unwrap_or_default() };
         if let Some(old) = MAKING.lock().map_err(|e| e.to_string())?.replace(making) {
             old.throw_away();
         }
@@ -767,6 +817,9 @@ pub async fn scene_export_end() -> Result<(), String> {
         }
         let done = making.encoder.wait().map_err(|e| e.to_string())?;
         if done.success() {
+            if !making.chapters.is_empty() {
+                add_chapters(&making.part, &making.chapters);
+            }
             return give_real_name(&making.part, &making.out);
         }
         let _ = std::fs::remove_file(&making.part);
@@ -792,6 +845,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn chapters_are_written_in_milliseconds_with_safe_names() {
+        let text = chapters_text(&[Chapter { start: 0.0, end: 12.5, name: "Intro".into() }, Chapter { start: 12.5, end: 30.0, name: "Part = two; #2".into() }]);
+        assert_eq!(text, ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=12500\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=12500\nEND=30000\ntitle=Part   two   2\n");
+    }
+
+    #[test]
     fn a_video_is_made_under_a_hidden_name_and_named_when_done() {
         // the hidden file sits next to the real one and keeps its kind, so ffmpeg writes the same format (#490)
         let dir = std::env::temp_dir().join(format!("duet-making-{}", std::process::id()));
@@ -814,7 +873,7 @@ mod tests {
         let part = dir.join(".Day 51.part.mp4");
         std::fs::write(&part, b"half").unwrap();
         let encoder = std::process::Command::new("sh").args(["-c", "sleep 30"]).spawn().unwrap();
-        let m = Making { encoder, part: part.clone(), out: String::new(), width: 1, height: 1, fps: 30, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
+        let m = Making { encoder, part: part.clone(), out: String::new(), width: 1, height: 1, fps: 30, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default(), chapters: Vec::new() };
         m.throw_away();
         assert!(!part.exists());
         std::fs::remove_dir_all(&dir).unwrap();
@@ -826,7 +885,7 @@ mod tests {
         let spawn = |cmd: &str| std::process::Command::new("sh").args(["-c", cmd]).stdout(Stdio::piped()).spawn().unwrap();
         let mut child = spawn("printf AAAABBBB");
         let out = child.stdout.take().unwrap();
-        let mut m = Making { encoder: spawn("true"), part: PathBuf::new(), out: String::new(), width: 1, height: 1, fps: 30, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default() };
+        let mut m = Making { encoder: spawn("true"), part: PathBuf::new(), out: String::new(), width: 1, height: 1, fps: 30, readers: Default::default(), kept: Default::default(), ready: Default::default(), looks: Default::default(), chapters: Vec::new() };
         m.readers.insert("c".into(), Reader { child, out, next: 0.0, size: (1, 1) });
         assert_eq!(m.read_or_hold("c", 4, 0.1), b"AAAA");
         assert_eq!(m.read_or_hold("c", 4, 0.1), b"BBBB");
