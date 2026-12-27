@@ -14811,12 +14811,16 @@ button.ctx-item.store-make-option:hover {
 .cut-link.up {
   bottom: 20px;
 }
+/* a transition's length in Motion: a light wash with a thin edge where it starts and where it ends, so it reads
+   at a glance without getting louder than the clips (#485) */
 .cut-glow {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--accent);
-  opacity: 0.1;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  box-sizing: border-box;
   pointer-events: none;
 }
 .cut-glow.first {
