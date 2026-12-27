@@ -2483,12 +2483,21 @@ export interface AddMarkerArgs {
   /** The frame that plays. */
   id: string;
   t: number;
+  /** For a range marker: where its stretch of time ends, after t. */
+  end?: number;
   name?: string;
   color?: string;
   markerId?: string;
 }
 
-/** Put a marker on a frame's timeline. */
+/** A range's end kept inside its scene and after its start; a range shorter than a tenth of a second is a single moment. */
+function rangeEnd(t: number, end: number | null | undefined, duration: number): number | undefined {
+  if (end === null || end === undefined || !Number.isFinite(end)) return undefined;
+  const e = round(Math.min(duration, end));
+  return e - t >= 0.1 ? e : undefined;
+}
+
+/** Put a marker on a frame's timeline, at a moment or over a stretch of time. */
 const addMarker: CommandDef<AddMarkerArgs> = {
   label: () => "Add a marker",
   run: (doc, a) => {
@@ -2496,7 +2505,9 @@ const addMarker: CommandDef<AddMarkerArgs> = {
     if (!frame || frame.type !== "frame" || !(frame.duration > 0) || !Number.isFinite(a.t)) return doc;
     const next = clone(doc);
     const f = next.elements[a.id];
-    const marker = { id: a.markerId ?? newId("marker"), t: Math.max(0, Math.min(f.duration, round(a.t))), name: a.name ?? "", color: a.color ?? MARKER_COLORS[(f.markers ?? []).length % MARKER_COLORS.length] };
+    const t = Math.max(0, Math.min(f.duration, round(a.t)));
+    const end = rangeEnd(t, a.end, f.duration);
+    const marker = { id: a.markerId ?? newId("marker"), t, ...(end !== undefined ? { end } : {}), name: a.name ?? "", color: a.color ?? MARKER_COLORS[(f.markers ?? []).length % MARKER_COLORS.length] };
     f.markers = [...(f.markers ?? []), marker].sort((x, y) => x.t - y.t);
     return next;
   },
@@ -2506,20 +2517,28 @@ export interface UpdateMarkerArgs {
   id: string;
   markerId: string;
   t?: number;
+  /** A range's end; null makes it a single moment again. */
+  end?: number | null;
   name?: string;
   color?: string;
 }
 
-/** Move, rename or recolour a marker. */
+/** Move, rename or recolour a marker, or make it a range or a moment. */
 const updateMarker: CommandDef<UpdateMarkerArgs> = {
-  label: (a) => (a.name !== undefined ? "Rename a marker" : a.color !== undefined ? "Colour a marker" : "Move a marker"),
+  label: (a) => (a.name !== undefined ? "Rename a marker" : a.color !== undefined ? "Colour a marker" : a.end === null ? "Make a marker a moment" : a.end !== undefined && a.t === undefined ? "Change a range marker" : "Move a marker"),
   run: (doc, a) => {
     const frame = doc.elements[a.id];
     if (!frame?.markers?.some((m) => m.id === a.markerId)) return doc;
     const next = clone(doc);
     const f = next.elements[a.id];
     f.markers = f.markers
-      .map((m) => (m.id !== a.markerId ? m : { ...m, ...(a.t !== undefined ? { t: Math.max(0, Math.min(f.duration, round(Number(a.t) || 0))) } : {}), ...(a.name !== undefined ? { name: String(a.name) } : {}), ...(a.color !== undefined ? { color: String(a.color) } : {}) }))
+      .map((m) => {
+        if (m.id !== a.markerId) return m;
+        const t = a.t !== undefined ? Math.max(0, Math.min(f.duration, round(Number(a.t) || 0))) : m.t;
+        const { end: _, ...rest } = m;
+        const end = rangeEnd(t, a.end === undefined ? m.end : a.end, f.duration);
+        return { ...rest, t, ...(end !== undefined ? { end } : {}), ...(a.name !== undefined ? { name: String(a.name) } : {}), ...(a.color !== undefined ? { color: String(a.color) } : {}) };
+      })
       .sort((x, y) => x.t - y.t);
     return next;
   },

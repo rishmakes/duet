@@ -123,6 +123,8 @@ export interface Marker {
   id: string;
   /** Seconds from the start of the frame it plays in. */
   t: number;
+  /** A range marker only (#344): where its stretch of time ends, in seconds, after t. Left out for a single moment. */
+  end?: number;
   name: string;
   color: string;
 }

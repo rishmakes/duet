@@ -1515,6 +1515,39 @@ export default function TimeStrip() {
     window.addEventListener("pointerup", up);
   };
 
+  /** Drag the end of a range marker along the ruler (#344). */
+  const dragMarkerEnd = (e: React.PointerEvent, m: Marker) => {
+    if (e.button !== 0 || m.end === undefined) return;
+    e.stopPropagation();
+    const from = e.clientX;
+    const targets = getSnapTargets().filter((t) => t !== m.end);
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (Math.abs(ev.clientX - from) < 3 && !moved) return;
+      moved = true;
+      let to = Math.max(m.t + 0.1, Math.min(length, m.end! + (ev.clientX - from) / pps));
+      let snapTime: number | null = null;
+      if (!snapOff()) {
+        const s = findSnap(to, targets);
+        if (s && s.time > m.t + 0.1) {
+          to = s.time;
+          snapTime = s.time;
+        }
+      }
+      setSnap(snapTime);
+      dragPreview("update_marker", { id: frame!.id, markerId: m.id, end: to });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setSnap(null);
+      if (moved) dragCommit("Change a range marker");
+      else dragCancel();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   /** Drag a marker along the ruler. A click on it takes the playhead there. */
   const dragMarker = (e: React.PointerEvent, m: Marker) => {
     if (e.button !== 0 || markerEdit === m.id) return;
@@ -1526,7 +1559,9 @@ export default function TimeStrip() {
       if (Math.abs(ev.clientX - from) < 3 && !moved) return;
       moved = true;
       draggedMarker.current = true;
-      let to = Math.max(0, Math.min(length, m.t + (ev.clientX - from) / pps));
+      // a range moves whole, and stays inside the scene (#344)
+      const span = m.end !== undefined ? m.end - m.t : 0;
+      let to = Math.max(0, Math.min(length - span, m.t + (ev.clientX - from) / pps));
       let snapTime: number | null = null;
       if (!snapOff()) {
         const s = findSnap(to, targets);
@@ -1536,7 +1571,7 @@ export default function TimeStrip() {
         }
       }
       setSnap(snapTime);
-      dragPreview("update_marker", { id: frame!.id, markerId: m.id, t: to });
+      dragPreview("update_marker", { id: frame!.id, markerId: m.id, t: to, ...(m.end !== undefined ? { end: to + span } : {}) });
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -2068,13 +2103,20 @@ export default function TimeStrip() {
                 <em className="work-r" onPointerDown={(e) => dragWork(e, "end")} />
               </div>
             )}
+            {(frame.markers ?? [])
+              .filter((m) => m.end !== undefined)
+              .map((m) => (
+                <i key={`range-${m.id}`} className="time-marker-range" data-name="marker-range" style={{ left: m.t * pps, width: (m.end! - m.t) * pps, "--marker": m.color } as React.CSSProperties}>
+                  <em className="time-marker-end" data-name="marker-end" aria-label="End of the range" title={`Ends at ${timeText(m.end!)}. Drag to change`} onPointerDown={(e) => dragMarkerEnd(e, m)} />
+                </i>
+              ))}
             {(frame.markers ?? []).map((m) => (
               <b
                 key={m.id}
                 className="time-marker"
                 data-name="marker"
                 style={{ left: m.t * pps, "--marker": m.color } as React.CSSProperties}
-                title={`${m.name || "Marker"}, ${timeText(m.t)}. Click to go there, drag to move, double-click to rename, right-click for more`}
+                title={`${m.name || "Marker"}, ${m.end !== undefined ? `${timeText(m.t)} to ${timeText(m.end)}` : timeText(m.t)}. Click to go there, drag to move, double-click to rename, right-click for more`}
                 onPointerDown={(e) => dragMarker(e, m)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
@@ -2388,6 +2430,11 @@ export default function TimeStrip() {
           .filter(({ c }) => c.scene === frame.id && typeof c.t === "number")
           .map(({ c }) => (
             <div key={c.id} className={`time-marker-line comment ${c.by === "ai" ? "ai" : ""}`} style={{ left: NAMES + c.t! * pps }} />
+          ))}
+        {(frame.markers ?? [])
+          .filter((m) => m.end !== undefined)
+          .map((m) => (
+            <div key={`band-${m.id}`} className="time-marker-band" style={{ left: NAMES + m.t * pps, width: (m.end! - m.t) * pps, "--marker": m.color } as React.CSSProperties} />
           ))}
         {(frame.markers ?? []).map((m) => (
           <div key={m.id} className="time-marker-line" style={{ left: NAMES + m.t * pps, "--marker": m.color } as React.CSSProperties} />

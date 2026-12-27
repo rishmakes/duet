@@ -15847,3 +15847,33 @@ button.ctx-item.store-make-option:hover {
   background: none;
   box-shadow: inset 0 0 0 1px rgba(255, 92, 92, 0.85);
 }
+
+/* A range marker (#344): a band on the ruler from its head to its end, with a handle to drag the end, and a light wash over the tracks */
+.time-row.ruler .time-marker-range {
+  position: absolute;
+  top: 0;
+  height: 18px;
+  border-radius: 0 4px 4px 0;
+  background: color-mix(in srgb, var(--marker) 16%, transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+.time-marker-end {
+  position: absolute;
+  right: -3px;
+  top: 0;
+  width: 6px;
+  height: 18px;
+  border-right: 2px solid var(--marker);
+  cursor: ew-resize;
+  pointer-events: auto;
+}
+.time-marker-band {
+  position: absolute;
+  top: 20px;
+  bottom: 0;
+  background: var(--marker);
+  opacity: 0.07;
+  pointer-events: none;
+  z-index: 1;
+}

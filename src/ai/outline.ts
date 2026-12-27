@@ -39,6 +39,8 @@ function describe(doc: Doc, el: El): string {
   }
   if (el.grade) bits.push(`colour ${Object.entries(gradeChanges(el.grade)).map(([k, v]) => (k === "look" ? `look ${String(v).split(/[\\/]/).pop()}` : `${k} ${v}`)).join(", ")}`);
   if (el.duration > 0) bits.push(`PLAYS ${el.duration}s at ${fpsOf(el)} fps${el.followsFootage ? " (ends where its footage ends)" : ""}`);
+  // markers the designer put on its timeline: a moment, or a stretch of time they mean as one part (#344)
+  if (el.duration > 0 && el.markers?.length) bits.push(`markers ${el.markers.map((m) => `${m.end !== undefined ? `${m.t}s to ${m.end}s` : `${m.t}s`}${m.name ? ` "${m.name}"` : ""}`).join(", ")}`);
   if (el.start || el.end) bits.push(`shows ${el.start}s to ${el.end ? `${el.end}s` : "the end"}`);
   for (const [prop, keys] of Object.entries(el.keys)) if (keys?.length) bits.push(`${prop} over time ${keys.map((k) => `${k.t}s:${Math.round(k.v * 100) / 100}`).join(" ")}`);
   if (el.opacity < 1) bits.push(`opacity ${el.opacity}`);
