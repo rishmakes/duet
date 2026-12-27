@@ -27,6 +27,7 @@ import type { TextFace } from "./text";
 import { canCut } from "../document/moves";
 import { hiddenHere } from "../document/tracks";
 import { convertLuminanceToAlpha } from "./layerMask";
+import { smallCopy } from "./smallCopy";
 
 /** How far each scrolling screen is scrolled while presenting. Empty in the editor. */
 export const presentScroll: Record<string, number> = {};
@@ -308,7 +309,11 @@ function layPicture(ctx: CanvasRenderingContext2D, pic: Picture, el: El, x: numb
     const scale = Math.max(el.width / pw, el.height / ph);
     const w = pw * scale;
     const h = ph * scale;
-    paintFrame(ctx, coloured(pic, el, isLivePicture(el.id) ? null : paintKey(el)), el, x, y, w, h);
+    const source = coloured(pic, el, isLivePicture(el.id) ? null : paintKey(el));
+    // a big picture drawn small uses a kept smaller copy (#502); a camera move works on the picture itself
+    const m = ctx.getTransform();
+    const k = Math.hypot(m.a, m.b) || 1;
+    paintFrame(ctx, el.camera || el.reveal ? source : smallCopy(source, w * k, h * k), el, x, y, w, h);
   } finally {
     ctx.restore();
   }
