@@ -2698,6 +2698,49 @@ export interface ResetSoundArgs {
 }
 
 /** Puts the sound of clips back as the file is: full volume, no fades, no volume points. One step to undo. */
+/**
+ * A video clip's sound taken off to work on alone (#430): a sound clip from the same file, at the same moment and with
+ * the same trims, speed, volume and fades, on a sound track below; the video clip keeps its picture and goes quiet.
+ * The sound goes on the lowest track that holds only sound and is free at that time, or on a new one at the bottom.
+ */
+const takeSoundOff: CommandDef<{ ids: string[] }> = {
+  label: (a) => (a.ids.length > 1 ? "Take the sound off clips" : "Take the sound off a clip"),
+  run: (doc, a) => {
+    const clips = (a.ids ?? []).map((id) => doc.elements[id]).filter((el) => el?.type === "video" && el.src && el.volume > 0 && el.parentId && scene(doc, el.parentId));
+    if (!clips.length) return doc;
+    let next = clone(doc);
+    for (const c of clips) {
+      const sceneId = c.parentId!;
+      const rows = trackRows(next, next.elements[sceneId]);
+      const tracks = keepTracks(next, sceneId);
+      const free = (r: { items: El[] }) => r.items.length > 0 && r.items.every((el) => el.type === "sound") && r.items.every((el) => el.end <= c.start || el.start >= c.end);
+      const row = [...rows].reverse().find(free);
+      let track = row ? tracks[row.index]?.id : undefined;
+      if (!track) {
+        const made = { id: newTrackId(), name: freshName(tracks) };
+        next.elements[sceneId].tracks = [...tracks, made];
+        track = made.id;
+      }
+      const volumeKeys = c.keys.volume;
+      next = createElement.run(next, {
+        type: "sound",
+        id: newId("sound"),
+        parentId: sceneId,
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+        keepOrder: true,
+        props: { src: c.src, name: `${c.name} sound`, start: c.start, end: c.end, clipFrom: c.clipFrom, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed, track, ...(volumeKeys ? { keys: { volume: volumeKeys } } : {}) },
+      });
+      const quiet = next.elements[c.id];
+      quiet.volume = 0;
+      if (quiet.keys.volume) delete quiet.keys.volume;
+    }
+    return next;
+  },
+};
+
 const resetSound: CommandDef<ResetSoundArgs> = {
   label: () => "Reset sound",
   run: (doc, a) => {
@@ -3856,6 +3899,7 @@ export const commands = {
   set_keys: setKeys,
   set_volume_line: setVolumeLine,
   reset_sound: resetSound,
+  take_sound_off: takeSoundOff,
   key_now: keyNow,
   set_curve: setCurve,
   remove_key: removeKey,

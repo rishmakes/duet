@@ -212,6 +212,8 @@ export function clipMenu(el: El, opt: { mark?: KeyMark; unpick: () => void; tran
     const props = () => setLayout({ rightHidden: false, videoTab: "properties" });
     out.push("line", { label: "Speed…", name: "menu-speed", run: props }, { label: "Volume…", name: "menu-volume", run: props });
     if (soundChanged(el)) out.push({ label: "Reset sound", name: "menu-reset-volume", run: () => dispatch("reset_sound", { ids: [el.id] }) });
+    // the sound comes off onto its own clip, to cut and move on its own (#430)
+    if (el.type === "video" && el.volume > 0) out.push({ label: "Take the sound off", name: "menu-take-sound-off", run: () => dispatch("take_sound_off", { ids: withPicked(el) }) });
     out.push({
       label: "Transcribe…",
       name: "menu-transcribe",
