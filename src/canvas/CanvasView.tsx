@@ -944,6 +944,9 @@ export default function CanvasView({ viewOnly = false }: { viewOnly?: boolean })
       draw(ctx, getState(), w, h, dpr);
       // when it last drew, for the builder's dev_canvas
       c.dataset.drawnAt = String(Date.now());
+      const ms = Math.round(performance.now() - began);
+      c.dataset.drawMs = String(ms);
+      c.dataset.drawSlowest = String(Math.max(ms, Number(c.dataset.drawSlowest ?? 0)));
       noteSlow("drawing the canvas", began, 200, `${Object.keys(workDoc(getState()).elements).length} things, zoom ${getState().viewport.zoom.toFixed(2)}`);
       // the light running round an AI's working area keeps moving, at an easy pace
       if (getState().aiWork) setTimeout(schedule, 33);

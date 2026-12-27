@@ -314,7 +314,8 @@ function canvasReport(): string {
   if (!canvases.length) return `${head}\nno design canvas in the window`;
   const lines = canvases.map((c, i) => {
     const r = c.getBoundingClientRect();
-    const drawn = c.dataset.drawnAt ? `${Math.round((Date.now() - Number(c.dataset.drawnAt)) / 1000)} s ago` : "never";
+    const drawn = c.dataset.drawnAt ? `${Math.round((Date.now() - Number(c.dataset.drawnAt)) / 1000)} s ago, in ${c.dataset.drawMs ?? "?"} ms (slowest since the last look ${c.dataset.drawSlowest ?? "?"} ms)` : "never";
+    c.dataset.drawSlowest = "0";
     const mid = r.width && r.height ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
     const covered = !mid ? "nothing (off screen or no size)" : mid === c ? "the canvas itself" : `${mid.tagName.toLowerCase()}${mid.className && typeof mid.className === "string" ? `.${mid.className.split(" ").join(".")}` : ""}`;
     let painted = "unknown";
