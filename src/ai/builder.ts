@@ -192,6 +192,20 @@ export const BUILDER_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "dev_drag_marker",
+    description:
+      "Builder tool. In Edit or Motion, drag a marker on the timeline's ruler the way a hand would: its head moves it (a range moves whole), part end drags a range marker's end (#344). The answer says where the marker is after.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        marker: { ...str, description: "The marker's name, or its number counting from the left (1 is the first)." },
+        part: { ...str, description: "head (the default) or end." },
+        by: { ...num, description: "Seconds to drag it, minus for left." },
+      },
+      required: ["marker", "by"],
+    },
+  },
+  {
     name: "dev_drag_media",
     description:
       "Builder tool. In Media, drag a clip, picture, sound or folder onto a folder, the way a hand would, in the list or the grid. If the one dragged is picked with others, they all go, as a hand dragging a picked group. into empty drops it out of folders, on the open space of Media. The answer says which folder each thing is in after it (#325).",
@@ -968,6 +982,47 @@ export function summarizeDragTrace(samples: DragSample[], seamY?: number | null,
   };
 }
 
+/** Drag a marker's head, or a range marker's end, along the ruler, as a hand would (#344). */
+async function dragMarkerOnRuler(a: Args): Promise<ToolResult> {
+  const sceneId = getState().clock.scene;
+  const marks = (sceneId ? currentDoc().elements[sceneId]?.markers : undefined) ?? [];
+  if (!marks.length) return fail("This video has no markers. Open it and press M first.");
+  const want = String(a.marker ?? "");
+  const m = /^\d+$/.test(want) ? marks[Number(want) - 1] : marks.find((k) => k.name === want);
+  if (!m) return fail(`No marker "${want}". There are: ${marks.map((k, i) => `${i + 1} ${k.name || "(no name)"} at ${k.t}s`).join(", ")}.`);
+  const part = a.part === "end" ? "end" : "head";
+  if (part === "end" && m.end === undefined) return fail("That marker is a moment, not a range. Use Make it a range in its right-click menu first.");
+  const by = Number(a.by);
+  if (!Number.isFinite(by)) return fail("Say how many seconds to drag it, as by.");
+  const head = Array.from(document.querySelectorAll<HTMLElement>('.time-marker[data-name="marker"]'))[marks.indexOf(m)];
+  const band = m.end !== undefined ? Array.from(document.querySelectorAll<HTMLElement>(".time-marker-range"))[marks.filter((k) => k.end !== undefined).indexOf(m)] : undefined;
+  if (!head) return fail("The timeline's ruler is not on screen.");
+  // how many pixels a second is, read off the marker itself
+  const pps = band ? band.offsetWidth / (m.end! - m.t) : m.t > 0.2 ? head.offsetLeft / m.t : NaN;
+  if (!(pps > 0)) return fail("Cannot tell the timeline's scale from this marker, which sits at the very start. Make it a range first.");
+  const target = part === "end" ? band?.querySelector<HTMLElement>(".time-marker-end") : head;
+  if (!target) return fail("The range's end is not on screen.");
+  target.scrollIntoView({ block: "nearest", inline: "center" });
+  await settle();
+  const r = target.getBoundingClientRect();
+  const x0 = r.left + r.width / 2;
+  const y0 = r.top + r.height / 2;
+  const spot = document.elementFromPoint(x0, y0);
+  if (!(spot instanceof HTMLElement) || !target.contains(spot)) return fail(`Something covers it: "${spot instanceof HTMLElement ? spot.className || spot.tagName.toLowerCase() : "nothing"}".`);
+  const base = { bubbles: true, cancelable: true, pointerId: 43, isPrimary: true, pointerType: "mouse", button: 0 };
+  spot.dispatchEvent(new PointerEvent("pointerdown", { ...base, buttons: 1, clientX: x0, clientY: y0 }));
+  for (let i = 1; i <= 10; i++) {
+    const x = x0 + (by * pps * i) / 10;
+    (document.elementFromPoint(x, y0) ?? document.body).dispatchEvent(new PointerEvent("pointermove", { ...base, buttons: 1, clientX: x, clientY: y0 }));
+    await new Promise((done) => setTimeout(done, 16));
+  }
+  window.dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0, clientX: x0 + by * pps, clientY: y0 }));
+  await settle();
+  const after = (sceneId ? currentDoc().elements[sceneId]?.markers : undefined)?.find((k) => k.id === m.id);
+  if (!after) return fail("The marker is gone after the drag.");
+  return { text: `Dragged the marker's ${part} by ${by}s. It now ${after.end !== undefined ? `runs from ${after.t}s to ${after.end}s` : `sits at ${after.t}s`}.` };
+}
+
 async function dragClip(a: Args): Promise<ToolResult> {
   const bars = Array.from(document.querySelectorAll<HTMLElement>(`.time-span[data-name="span-${CSS.escape(String(a.clip ?? ""))}"]`)).sort((x, y) => x.getBoundingClientRect().left - y.getBoundingClientRect().left);
   const bar = bars[(typeof a.nth === "number" ? a.nth : 1) - 1];
@@ -1419,6 +1474,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   if (name === "dev_drop_footage") return dropFootage(a);
   if (name === "dev_drop_file") return dropFile(a);
   if (name === "dev_drag_media") return dragMedia(a);
+  if (name === "dev_drag_marker") return dragMarkerOnRuler(a);
   if (name === "dev_drag_box") return dragBox(a);
   if (name === "dev_drop_transition") return dropTransition(a);
   if (name === "dev_drag_export") return dragExport(a);
