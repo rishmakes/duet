@@ -11,7 +11,7 @@ import { loadKits, saveKit, useKits } from "../store/kits";
 import { ColorPicker } from "./ColorPicker";
 import Icon from "./Icons";
 import type { IconName } from "./Icons";
-import { CUT_MOVE_NAMES } from "../document/moves";
+import { CUT_MOVE_NAMES, CUT_MOVE_WORDS, familyOf } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind } from "../document/types";
 import { KINDS, finds, folderOf, foldersOf, footKinds, kindFits, kindOf, openKind, pickIn, shownPick, toggleKind, topKinds, useTree } from "./library";
@@ -724,7 +724,7 @@ export default function AssetsPanel({ panel }: { panel: TreePanel }) {
 
   const doc = currentDoc();
   const searching = !!query.trim();
-  const moves = kindFits("transitions", mode) ? CUT_MOVES.filter((k) => finds(query, CUT_MOVE_NAMES[k])) : [];
+  const moves = kindFits("transitions", mode) ? CUT_MOVES.filter((k) => finds(query, CUT_MOVE_NAMES[k], familyOf(k), ...CUT_MOVE_WORDS[k])) : [];
   const comps = componentsIn(doc).filter((c) => finds(query, c.name));
   const brandFound = finds(query, "Brand kit", "colours", "fonts", "logo", ...(doc.brand?.colours.map((c) => c.name) ?? []), ...(doc.brand?.fonts ?? []));
   const systemFound = finds(query, "Design system", "text styles", "spacing", "corners", ...Object.values(doc.styles ?? {}).map((t) => t.name));

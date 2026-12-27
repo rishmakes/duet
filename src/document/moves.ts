@@ -235,6 +235,41 @@ export const CUT_GROUPS: [string, CutMoveKind[]][] = [
   ["Warps and glitches", ["wave-warp", "melt", "glitch", "static"]],
 ];
 
+/** Common words a designer might search for, beside each transition's name and family (#477). */
+export const CUT_MOVE_WORDS: Record<CutMoveKind, string[]> = {
+  dissolve: ["fade", "cross", "mix", "blend"],
+  "dissolve-film": ["fade", "cross", "film"],
+  "dissolve-add": ["fade", "bright", "light", "add"],
+  "dip-black": ["fade", "black", "dark"],
+  "dip-white": ["fade", "white", "bright"],
+  "dip-color": ["fade", "colour", "color"],
+  "zoom-in": ["zoom", "scale", "punch in", "grow"],
+  "zoom-out": ["zoom", "scale", "shrink"],
+  "whip-pan": ["swipe", "swish", "fast", "pan", "blur", "slide"],
+  push: ["slide", "swipe", "move", "pan"],
+  spin: ["rotate", "turn", "roll", "twist"],
+  "crash-zoom": ["zoom", "punch in", "fast", "impact"],
+  "blur-cut": ["blur", "motion", "smear", "fast"],
+  flash: ["flash", "bright", "white", "light"],
+  "light-sweep": ["light", "shine", "sweep", "glare", "glint"],
+  "luma-fade": ["fade", "brightness", "light", "dark"],
+  "gradient-wipe": ["wipe", "gradient", "reveal", "fade"],
+  "lens-warp": ["warp", "lens", "zoom", "distort", "bulge"],
+  "wave-warp": ["wave", "ripple", "water", "distort"],
+  glitch: ["glitch", "rgb", "digital", "error", "chromatic"],
+  flicker: ["flicker", "film", "old", "vintage", "flash"],
+  "split-panels": ["split", "panels", "slide", "blinds"],
+  elastic: ["stretch", "squash", "bounce", "rubber"],
+  melt: ["melt", "liquid", "drip", "distort"],
+  "film-roll": ["roll", "film", "slide", "scroll", "vertical"],
+  static: ["static", "noise", "tv", "vhs", "scanline"],
+  circle: ["circle", "iris", "round", "reveal"],
+  strobe: ["strobe", "flash", "blink"],
+};
+
+/** The family a transition is in, by name. */
+export const familyOf = (kind: CutMoveKind): string => CUT_GROUPS.find(([, kinds]) => kinds.includes(kind))?.[0] ?? "";
+
 /** Whether a transition shows both clips at once, using the footage past each end of the cut. */
 export const showsBoth = (kind: CutMoveKind): boolean => kind === "dissolve" || kind === "dissolve-film" || kind === "dissolve-add" || kind === "push" || kind === "film-roll" || kind === "luma-fade" || kind === "gradient-wipe" || kind === "split-panels" || kind === "circle" || kind === "strobe" || kind === "wave-warp" || kind === "melt";
 /** How long a new transition lasts, and the shortest and longest it can be, in seconds. */
