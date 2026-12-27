@@ -575,7 +575,7 @@ export function ProjectsSidebar() {
       {folded ? (
         <aside className="projects-side folded">
           <nav className="chathome-rail">
-            <button className="rail-btn" title="Show your projects" aria-label="Show your projects" onClick={() => fold(true)}>
+            <button className="rail-btn" title="Show your projects" aria-label="Show your projects" onClick={() => (setTrash(false), fold(true))}>
               <Icon name="fold" size={18} className="fold-open" />
             </button>
             {/* the same things in the same order as the open panel, as icons */}
@@ -617,7 +617,14 @@ export function ProjectsSidebar() {
       ) : (
         <aside className="projects-side open">
           <div className="side-head">
-            <span>Projects</span>
+            {/* from the Trash, the panel's name takes you back to your projects (#243) */}
+            {trash ? (
+              <button type="button" className="side-head-back" title="Back to your projects" onClick={() => setTrash(false)}>
+                <Icon name="back" size={12} /> Projects
+              </button>
+            ) : (
+              <span>Projects</span>
+            )}
             <button className="rail-btn" title="Fold away" aria-label="Fold away" onClick={() => fold(false)}>
               <Icon name="fold" size={16} />
             </button>
