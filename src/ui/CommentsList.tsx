@@ -47,6 +47,9 @@ export default function CommentsList({ onClose }: { onClose?: () => void }) {
               {c.text}
               {c.reply && <small>{c.reply}</small>}
             </span>
+            <button className="mini" title="Make it open again, where it was" onClick={() => dispatch("reopen_comment", { id: c.id })}>
+              Bring back
+            </button>
             <button className="mini" title="Delete this comment" onClick={() => dispatch("delete_comment", { id: c.id })}>
               Delete
             </button>

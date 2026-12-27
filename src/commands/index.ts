@@ -2396,6 +2396,21 @@ const resolveComment: CommandDef<ResolveCommentArgs> = {
   },
 };
 
+/** A resolved comment made open again (#488): the same words, author, place and what was said about it. */
+const reopenComment: CommandDef<{ id: string }> = {
+  label: () => "Bring back a comment",
+  run: (doc, a) => {
+    if (!doc.comments?.some((c) => c.id === a.id && c.resolved)) return doc;
+    const next = clone(doc);
+    next.comments = next.comments!.map((c) => {
+      if (c.id !== a.id) return c;
+      const { resolved: _, ...open } = c;
+      return open;
+    });
+    return next;
+  },
+};
+
 const editComment: CommandDef<{ id: string; text: string }> = {
   label: (a) => `Edit comment: ${a.text.trim().slice(0, 40)}`,
   run: (doc, a) => {
@@ -3830,6 +3845,7 @@ export const commands = {
   resolve_comment: resolveComment,
   edit_comment: editComment,
   delete_comment: deleteComment,
+  reopen_comment: reopenComment,
   set_work_area: setWorkArea,
   add_marker: addMarker,
   update_marker: updateMarker,
