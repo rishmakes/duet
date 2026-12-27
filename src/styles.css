@@ -13674,8 +13674,29 @@ button.ctx-item.store-make-option:hover {
   font-size: 11px;
   font-weight: 400;
 }
+/* firm, not floating (#529): a hairline between the kinds, and a guide line down from an open kind through its folders */
 .library-kind + .library-kind {
-  margin-top: 2px;
+  margin: 3px 6px 0;
+  padding-top: 3px;
+  border-top: 1px solid var(--seam);
+}
+.library-kind + .library-kind .library-row {
+  margin: 0;
+}
+.library-folders {
+  position: relative;
+}
+.library-folders::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 4px;
+  left: 19px;
+  width: 1px;
+  background: var(--line);
+}
+.library-kind + .library-kind .library-folders::before {
+  left: 13px;
 }
 .library-foot {
   margin-top: auto;

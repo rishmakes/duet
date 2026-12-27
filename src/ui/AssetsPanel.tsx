@@ -829,19 +829,22 @@ export default function AssetsPanel() {
           onArrow={folders.length ? () => toggleKind(k, isOpen) : undefined}
           dataName={`library-${k}`}
         />
-        {isOpen &&
-          folders.map(([f, members]) => (
-            <TreeRow
-              key={f}
-              name={f}
-              icon="folder"
-              count={members.filter((m) => moves.includes(m as CutMoveKind)).length}
-              depth={1}
-              picked={pick === `${k}/${f}`}
-              onPick={() => pickInLibrary(`transitions/${f}`)}
-              dataName={`library-${k}-${f.toLowerCase().replace(/ /g, "-")}`}
-            />
-          ))}
+        {isOpen && (
+          <div className="library-folders">
+            {folders.map(([f, members]) => (
+              <TreeRow
+                key={f}
+                name={f}
+                icon="folder"
+                count={members.filter((m) => moves.includes(m as CutMoveKind)).length}
+                depth={1}
+                picked={pick === `${k}/${f}`}
+                onPick={() => pickInLibrary(`transitions/${f}`)}
+                dataName={`library-${k}-${f.toLowerCase().replace(/ /g, "-")}`}
+              />
+            ))}
+          </div>
+        )}
       </div>
     );
   };
