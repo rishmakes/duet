@@ -168,8 +168,11 @@ export const BLEND_GROUPS: { label: string; blends: Blend[] }[] = [
   { label: "Colour", blends: ["hue", "saturation", "color", "luminosity"] },
 ];
 
-export const MOVING = ["x", "y", "width", "height", "opacity", "rotation", "anchorX", "anchorY", "scaleX", "scaleY", "volume"] as const;
+export const MOVING = ["x", "y", "width", "height", "opacity", "rotation", "anchorX", "anchorY", "scaleX", "scaleY", "volume", "trimStart", "trimEnd", "trimOffset"] as const;
 export type Moving = (typeof MOVING)[number];
+
+/** What a property that can change over time is at rest. Trim's settings are left out on a shape that never used them. */
+export const restOf = (el: El, p: Moving): number => el[p] ?? (p === "trimEnd" ? 100 : 0);
 
 /** How many picture pixels one painted patch covers on each side. */
 export const PAINT_TILE = 256;
@@ -188,6 +191,14 @@ export interface El {
   stroke: string | null;
   strokeWidth: number;
   radius: number;
+  /**
+   * Trim Paths (#527): the outline is drawn only from trimStart to trimEnd, percent of the way round it, slid
+   * round by trimOffset (percent too). Off, the whole outline shows. Each can change over time, so a line draws itself on.
+   */
+  trim?: boolean;
+  trimStart?: number;
+  trimEnd?: number;
+  trimOffset?: number;
   opacity: number;
   /** How it mixes with what is under it. Screen makes black clear, so a black and white mist clip can sit over a scene. */
   blend: Blend;

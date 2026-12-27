@@ -2,7 +2,7 @@ import { neutralGrade } from "./grade";
 import { cutLookAt, shownSpanOf } from "./moves";
 import { fromAbs, toAbs } from "./path";
 import type { Doc, El, Key, Moving, ShapeKey } from "./types";
-import { MOVING } from "./types";
+import { MOVING, restOf } from "./types";
 import { isDerived } from "./components";
 
 /**
@@ -329,7 +329,7 @@ export function entranceOf(el: El, scene: El, when: "in" | "out"): Entrance {
     if (!keys || keys.length < 2) return null;
     const k = when === "in" ? keys[0] : keys[keys.length - 1];
     const at = when === "in" ? start : end;
-    return Math.abs(k.t - at) < 0.01 && Math.abs(k.v - el[p]) > 0.001 ? k.v : null;
+    return Math.abs(k.t - at) < 0.01 && Math.abs(k.v - restOf(el, p)) > 0.001 ? k.v : null;
   };
   if (edge("width") !== null) return "grow";
   const x = edge("x");
@@ -397,8 +397,8 @@ export function settle(real: Doc, posed: Doc, out: Doc, sceneId: string, t: numb
     const el = { ...now, keys: { ...now.keys } };
     for (const p of MOVING) {
       if (!was.keys[p]?.length) continue;
-      if (now[p] !== shown[p] && el.keys[p]?.length) el.keys[p] = withKey(el.keys[p]!, { t: at, v: now[p], ease: "in-out" }, true);
-      el[p] = was[p];
+      if (now[p] !== shown[p] && el.keys[p]?.length) el.keys[p] = withKey(el.keys[p]!, { t: at, v: restOf(now, p), ease: "in-out" }, true);
+      Object.assign(el, { [p]: was[p] });
     }
     if (was.shapeKeys?.length) {
       // a drawn shape whose outline was changed gets a key at this moment, and keeps its resting outline

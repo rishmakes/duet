@@ -3,7 +3,14 @@ import { layoutText, lineStep, lineWidth } from "../canvas/text";
 import { isLooseCopy } from "./components";
 import { anchorOf, boundsOf, isPlaced, maskOf, pivotOf, placementOf, scaleOf, turnOf } from "./geometry";
 import { pathData, toAbs } from "./path";
+import { outlineLength, trimDash } from "./trim";
 import type { Doc, El } from "./types";
+
+/** Trim Paths (#527) as an SVG dash, the same one the canvas draws. */
+function trimmed(el: El): string {
+  const cut = trimDash(el, outlineLength(el));
+  return cut ? ` stroke-dasharray="${cut.dash.map((v) => Math.round(v * 1000) / 1000).join(" ")}" stroke-dashoffset="${Math.round(cut.offset * 1000) / 1000}"` : "";
+}
 
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif";
 
@@ -106,7 +113,7 @@ export function toSvg(doc: Doc, id: string): string {
     if (el.type === "path") {
       const nodes = toAbs(el, x, y);
       if (nodes.length < 2) return "";
-      const stroke = el.stroke && el.strokeWidth > 0 ? ` ${paint("stroke", el.stroke)} stroke-width="${num(el.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"` : "";
+      const stroke = el.stroke && el.strokeWidth > 0 ? ` ${paint("stroke", el.stroke)} stroke-width="${num(el.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"${trimmed(el)}` : "";
       let pfill = el.closed ? paint("fill", el.fill) : `fill="none"`;
       if (el.closed && el.gradient) {
         const g = el.gradient;
@@ -156,7 +163,7 @@ export function toSvg(doc: Doc, id: string): string {
       );
       filter = ` filter="url(#${fid})"`;
     }
-    const stroke = el.stroke && el.strokeWidth > 0 ? ` ${paint("stroke", el.stroke)} stroke-width="${num(el.strokeWidth)}"` : "";
+    const stroke = el.stroke && el.strokeWidth > 0 ? ` ${paint("stroke", el.stroke)} stroke-width="${num(el.strokeWidth)}"${trimmed(el)}` : "";
     const r = Math.max(0, Math.min(el.radius, el.width / 2, el.height / 2));
     const own =
       el.type === "ellipse"

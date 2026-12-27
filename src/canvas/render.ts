@@ -3,6 +3,7 @@ import { anchorOf, ancestors, hasAnchor, isPlaced, maskOf, outlineIn, pivotOf, p
 import type { Placement } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
+import { outlineLength, trimDash } from "../document/trim";
 import { seenDoc } from "../state/store";
 import type { State } from "../state/store";
 import { logError } from "../errorLog";
@@ -126,6 +127,20 @@ export function labelRect(s: State, doc: Doc, id: string): Rect {
   return { x: sr.x, y: sr.y - 20, width: w, height: shown ? 18 : 0 };
 }
 
+/** Stroke the outline just laid down, only the part Trim Paths keeps (#527). */
+function strokeTrimmed(ctx: CanvasRenderingContext2D, el: El) {
+  const cut = trimDash(el, outlineLength(el));
+  if (cut) {
+    ctx.setLineDash(cut.dash);
+    ctx.lineDashOffset = cut.offset;
+  }
+  ctx.stroke();
+  if (cut) {
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+  }
+}
+
 function roundedPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   const rr = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
@@ -213,7 +228,7 @@ function drawLine(ctx: CanvasRenderingContext2D, el: El, x: number, y: number) {
     ctx.strokeStyle = el.stroke;
     ctx.lineWidth = el.strokeWidth;
     if (!el.closed) shadow();
-    ctx.stroke();
+    strokeTrimmed(ctx, el);
     noShadow();
   }
 }
@@ -966,7 +981,7 @@ function drawElementBody(ctx: CanvasRenderingContext2D, doc: Doc, el: El, x: num
   if (el.stroke && el.strokeWidth > 0) {
     ctx.strokeStyle = el.stroke;
     ctx.lineWidth = el.strokeWidth;
-    ctx.stroke();
+    strokeTrimmed(ctx, el);
   }
 
   if (el.childIds.length) {

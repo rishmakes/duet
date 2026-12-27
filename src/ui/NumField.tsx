@@ -228,7 +228,7 @@ export interface KeyMark {
   toggle: () => void;
 }
 
-export const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume" };
+export const KEY_NAMES: Record<Moving, string> = { x: "X", y: "Y", width: "width", height: "height", rotation: "rotation", opacity: "opacity", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume", trimStart: "trim start", trimEnd: "trim end", trimOffset: "trim offset" };
 
 /**
  * The keyframe mark for some properties of one thing at the playhead. Position and size key both of their
@@ -283,6 +283,7 @@ export function fieldValue(el: El, prop: FieldProp): number {
   if (prop === "opacity") return Math.round(el.opacity * 100);
   if (prop === "anchorX") return Math.round((el.anchorX ?? 0.5) * el.width * 100) / 100;
   if (prop === "anchorY") return Math.round((el.anchorY ?? 0.5) * el.height * 100) / 100;
+  if (prop === "trimEnd") return Math.round((el.trimEnd ?? 100) * 100) / 100;
   return Math.round((el[prop] || 0) * 100) / 100;
 }
 
@@ -321,8 +322,9 @@ export function setField(ids: string[], el: El, prop: FieldProp, n: number, drag
     else dispatch("set_anchor", { ids, ...at });
     return;
   }
-  const props = prop === "opacity" ? { opacity: Math.min(100, Math.max(0, n)) / 100 } : { rotation: n };
+  const trim = prop === "trimStart" || prop === "trimEnd" || prop === "trimOffset";
+  const props = prop === "opacity" ? { opacity: Math.min(100, Math.max(0, n)) / 100 } : trim ? { [prop]: prop === "trimOffset" ? n : Math.min(100, Math.max(0, n)) } : { rotation: n };
   const all = captionMates(workDoc(), ids, props);
   if (drag) dragPreview("set_props", { ids: all, props });
-  else dispatch("set_props", { ids: all, props, label: prop === "opacity" ? "Change opacity" : "Rotate" });
+  else dispatch("set_props", { ids: all, props, label: prop === "opacity" ? "Change opacity" : trim ? "Change trim" : "Rotate" });
 }

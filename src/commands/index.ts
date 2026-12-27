@@ -3,7 +3,7 @@ import type { ClipPayload } from "../document/clipboard";
 import { anchorOf, ancestors, canMask, canTurn, descendants, hasAnchor, keepInPlace, linearOf, pivotOf, tidyAngle, topLevelOnly, turnCentre, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
 import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstances } from "../document/components";
 import { orderByPosition, relayout } from "../document/layout";
-import { CUT_MOVES, MOVING, playsFile, slipsInside } from "../document/types";
+import { CUT_MOVES, MOVING, playsFile, restOf, slipsInside } from "../document/types";
 import { soundChanged } from "../document/sound";
 import { CONTROL_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, canCut, cleanControls, clipBefore, usualSeconds } from "../document/moves";
 import type { ControlsAsked } from "../document/moves";
@@ -2565,7 +2565,7 @@ export interface SetKeyArgs {
   ease?: Key["ease"];
 }
 
-const propName: Record<Moving, string> = { x: "position", y: "position", width: "size", height: "size", opacity: "opacity", rotation: "rotation", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume" };
+const propName: Record<Moving, string> = { x: "position", y: "position", width: "size", height: "size", opacity: "opacity", rotation: "rotation", anchorX: "anchor point", anchorY: "anchor point", scaleX: "scale", scaleY: "scale", volume: "volume", trimStart: "trim start", trimEnd: "trim end", trimOffset: "trim offset" };
 
 const setKey: CommandDef<SetKeyArgs> = {
   label: (a) => `Set ${propName[a.prop] ?? "a value"} at ${round(a.t)}s`,
@@ -2755,7 +2755,7 @@ const keyNow: CommandDef<KeyNowArgs> = {
       for (const prop of a.props) {
         if (!MOVING.includes(prop)) continue;
         const keys = el.keys[prop] ?? [];
-        el.keys[prop] = withKey(keys, { t, v: keys.length ? valueAt(keys, t) : el[prop], ease: "in-out" }, true);
+        el.keys[prop] = withKey(keys, { t, v: keys.length ? valueAt(keys, t) : restOf(el, prop), ease: "in-out" }, true);
         changed = true;
       }
     }

@@ -1282,6 +1282,27 @@ export default function PropertiesPanel() {
           </div>
           <div className="gap" />
           <NumField label="Width" value={first.strokeWidth} min={0} onCommit={(n) => set({ strokeWidth: n }, "Change stroke width")} onDrag={(n) => preview({ strokeWidth: n })} />
+          {/* Trim Paths (#527): off it takes no room; on, the outline draws only from one point to another */}
+          {els.every((e) => e.type === "rect" || e.type === "ellipse" || e.type === "path") &&
+            (first.trim ? (
+              <div className="trim-box" data-name="trim">
+                <div className="trim-head">
+                  <span>Trim</span>
+                  <button className="mini" title="Draw the whole outline again" onClick={() => set({ trim: false }, "Trim off")}>
+                    Off
+                  </button>
+                </div>
+                <div className="field">
+                  <NumField label="From" unit="%" diamond mark={mark("trimStart")} value={fieldValue(first, "trimStart")} min={0} max={100} onCommit={(n) => setField(ids, first, "trimStart", n)} onDrag={(n) => setField(ids, first, "trimStart", n, true)} />
+                  <NumField label="To" unit="%" diamond mark={mark("trimEnd")} value={fieldValue(first, "trimEnd")} min={0} max={100} onCommit={(n) => setField(ids, first, "trimEnd", n)} onDrag={(n) => setField(ids, first, "trimEnd", n, true)} />
+                </div>
+                <NumField label="Starts at" unit="%" diamond mark={mark("trimOffset")} value={fieldValue(first, "trimOffset")} onCommit={(n) => setField(ids, first, "trimOffset", n)} onDrag={(n) => setField(ids, first, "trimOffset", n, true)} />
+              </div>
+            ) : (
+              <button className="mini trim-add" title="Draw the outline only from one point to another, and animate it so the line draws itself on" onClick={() => set({ trim: true }, "Trim on")}>
+                + Trim
+              </button>
+            ))}
         </div>
       )}
 
