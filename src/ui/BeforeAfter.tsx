@@ -83,7 +83,29 @@ export default function BeforeAfter() {
     };
     const boxes = Array.from(document.querySelectorAll<HTMLElement>(".ba-pic"));
     const undo: (() => void)[] = [];
+    // Cmd + and Cmd - zoom the window the pointer is over, at its middle, and Cmd 0 fits again, before the canvas takes the keys (#165)
+    let over: HTMLElement | null = null;
+    const onKey = (e: KeyboardEvent) => {
+      if (!over || !(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const factor = e.key === "=" || e.key === "+" ? 1.25 : e.key === "-" ? 0.8 : e.key === "0" ? 0 : null;
+      if (factor === null) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (factor === 0) return look(FIT);
+      const r = over.getBoundingClientRect();
+      zoomAt(over, r.width / 2, r.height / 2, factor);
+    };
+    window.addEventListener("keydown", onKey, true);
+    undo.push(() => window.removeEventListener("keydown", onKey, true));
     for (const box of boxes) {
+      const enter = () => (over = box);
+      const leave = () => over === box && (over = null);
+      box.addEventListener("pointerenter", enter);
+      box.addEventListener("pointerleave", leave);
+      undo.push(() => {
+        box.removeEventListener("pointerenter", enter);
+        box.removeEventListener("pointerleave", leave);
+      });
       let pinch: number | null = null;
       const local = (e: { clientX: number; clientY: number }) => {
         const r = box.getBoundingClientRect();
