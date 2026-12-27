@@ -104,6 +104,8 @@ export interface Found {
   group?: string;
   kind: "said" | "change" | "version" | "name";
   text: string;
+  /** The history step a change or a version stands for, so going there shows the design at that moment (#82). */
+  at?: number;
 }
 
 const snippet = (text: string, from: number, q: number) => {
@@ -130,9 +132,9 @@ export function findInHistory(items: Item[], query: string, nameOf: (by: string 
     } else if (item.kind === "changes") {
       for (const c of [...item.changes].reverse()) {
         const hit = c.text.toLowerCase().indexOf(q);
-        if (hit >= 0) found.push({ key: c.key, group: item.key, kind: "change", text: snippet(c.text, hit, q.length) });
+        if (hit >= 0) found.push({ key: c.key, group: item.key, kind: "change", text: snippet(c.text, hit, q.length), ...(c.at >= 0 ? { at: c.at } : {}) });
       }
-    } else if (item.name.toLowerCase().includes(q)) found.push({ key: item.key, kind: "version", text: item.name });
+    } else if (item.name.toLowerCase().includes(q)) found.push({ key: item.key, kind: "version", text: item.name, at: item.at });
   }
   // a name found goes to the first thing that AI said
   const byName: Found[] = [];

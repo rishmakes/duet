@@ -315,8 +315,10 @@ function ChatBody({ docked = false, extra, onFold, full = false, foldable = fals
     };
   }, []);
 
-  /** Go to something found: open its group, bring it into view and light it for a moment. */
+  /** Go to something found: open its group, bring it into view and light it for a moment; a change or version also shows the design then. */
   const jump = (f: Found) => {
+    // a change or a version found also takes the canvas to that moment, as clicking it in the chat does (#82)
+    if (f.at !== undefined && f.at !== cursor) goTo(f.at);
     if (f.group) setOpenGroups((g) => ({ ...g, [f.group as string]: "all" }));
     setFindOpen(false);
     setQuery("");
@@ -633,6 +635,11 @@ function ChatBody({ docked = false, extra, onFold, full = false, foldable = fals
   };
 
   const hits = findOpen ? findInHistory(items, query, nm) : [];
+  // every moment the search finds, not only the first twelve, lights its ring in the history line (#82)
+  const foundMoments = (findOpen ? findInHistory(items, query, nm, Infinity) : []).flatMap((f) => (f.at === undefined ? [] : [f.at])).join(",");
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("duet:found-moments", { detail: foundMoments ? foundMoments.split(",").map(Number) : [] }));
+  }, [foundMoments]);
 
   return (
     <div

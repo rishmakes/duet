@@ -37,6 +37,13 @@ export default function HistoryStrip({ dev }: { dev?: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   // The tooltip is drawn outside the scrolling strip, so it is never clipped.
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  // the moments a search in the chat found light up here too, while the search is open (#82)
+  const [found, setFound] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => {
+    const on = (ev: Event) => setFound(new Set((ev as CustomEvent<number[]>).detail));
+    window.addEventListener("duet:found-moments", on);
+    return () => window.removeEventListener("duet:found-moments", on);
+  }, []);
   const names = useChat((s) => s.names);
 
   // keep the current step in view
@@ -118,7 +125,7 @@ export default function HistoryStrip({ dev }: { dev?: boolean }) {
                   />
                 )}
                 <button
-                  className={`pt ${isOld && !e.version ? "old" : ""} ${e.version ? "ver" : ""} ${i === cursor ? "now" : ""} ${i > cursor && line.has(i) ? "future" : ""} ${!line.has(i) ? "other" : ""}`}
+                  className={`pt ${isOld && !e.version ? "old" : ""} ${e.version ? "ver" : ""} ${i === cursor ? "now" : ""} ${i > cursor && line.has(i) ? "future" : ""} ${!line.has(i) ? "other" : ""} ${found.has(i) ? "found" : ""}`}
                   style={{
                     left: ringX,
                     top: Y,

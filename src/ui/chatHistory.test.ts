@@ -68,6 +68,11 @@ describe("the chat is the history", () => {
       ["change", "s1", "r1"],
     ]);
     expect(findInHistory(items, "logo", nameOf).map((f) => f.key)).toEqual(["v3"]);
+    // a change or a version found knows its moment, so clicking it shows the design then; words said do not (#82)
+    const box = findInHistory(items, "box", nameOf);
+    expect(box.filter((f) => f.kind === "change").every((f) => typeof f.at === "number" && f.at >= 0)).toBe(true);
+    expect(box.find((f) => f.kind === "said")?.at).toBeUndefined();
+    expect(findInHistory(items, "logo", nameOf)[0].at).toBe(3);
     expect(findInHistory(items, "junip", nameOf)).toEqual([{ key: "m2", kind: "name", text: "Juniper" }]);
     expect(findInHistory(items, "  ", nameOf)).toEqual([]);
   });
