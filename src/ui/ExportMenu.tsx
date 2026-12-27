@@ -9,6 +9,7 @@ import FpsPick from "./FpsPick";
 import { ratioOf } from "./homeLogic";
 import { currentDoc, useStore } from "../state/store";
 import type { Doc } from "../document/types";
+import { svgLeavesOut } from "../document/svg";
 import { useLayout } from "./layout";
 import { JobBar, useJobs } from "./ExportPage";
 import LiquidBar from "./LiquidBar";
@@ -344,6 +345,7 @@ function DesignPart({ photo, setNote, close, busy }: { photo: boolean; setNote: 
         <b>{makes}</b>
         <MoreSettings onMore={() => (close(), openExport("export"))} />
       </Line>
+      {file.kind === "svg" && svgLeavesOut(doc, ids) && <div className="hint2">{svgLeavesOut(doc, ids)}</div>}
       <SavesTo dir={dir} disabled={!!locked} onPick={setDir} />
       <Foot
         from={screensFrom(ids)}

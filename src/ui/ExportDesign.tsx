@@ -9,6 +9,7 @@ import { chooseFolder, folderName } from "./exportFolder";
 import { useJobs } from "./ExportPage";
 import ExportPicture from "./ExportPicture";
 import KindSelect from "./KindSelect";
+import { svgLeavesOut } from "../document/svg";
 import { useLayout } from "./layout";
 
 /** Set up for Design and Photo: tick the screens, choose the kinds of file each one becomes, and where they go. */
@@ -170,6 +171,7 @@ export default function DesignSetUp({ onQueued }: { onQueued: () => void }) {
             )}
           </div>
         ))}
+        {files.some((f) => f.kind === "svg") && svgLeavesOut(doc, ids) && <div className="hint2">{svgLeavesOut(doc, ids)}</div>}
         <button className="export-add" data-name="export-add-file" disabled={!!locked} onClick={() => setFiles([...files, { kind: "jpg", scale: 1, ending: "" }])}>
           + Add a file type
         </button>

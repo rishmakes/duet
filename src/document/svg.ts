@@ -1,7 +1,7 @@
 import { paintedUrl } from "../project/assets";
 import { layoutText, lineStep, lineWidth } from "../canvas/text";
 import { isLooseCopy } from "./components";
-import { anchorOf, boundsOf, isPlaced, maskOf, pivotOf, placementOf, scaleOf, turnOf } from "./geometry";
+import { anchorOf, boundsOf, descendants, isPlaced, maskOf, pivotOf, placementOf, scaleOf, turnOf } from "./geometry";
 import { pathData, toAbs } from "./path";
 import { outlineLength, trimDash } from "./trim";
 import { copyCount, copyPlaces } from "./repeat";
@@ -44,6 +44,12 @@ function paint(kind: "fill" | "stroke", c: string | null | undefined): string {
 }
 
 /** Turn one element, with everything inside it, into a standalone SVG picture. */
+/** What an SVG file of these screens cannot hold, said plainly before it is made: glass blur is left out (#14). */
+export function svgLeavesOut(doc: Doc, ids: string[]): string | null {
+  const glass = ids.some((id) => [id, ...descendants(doc, id)].some((d) => (doc.elements[d]?.blurBehind ?? 0) > 0));
+  return glass ? "SVG files leave out the glass blur: the shape keeps its see-through fill. PNG keeps it." : null;
+}
+
 export function toSvg(doc: Doc, id: string): string {
   const root = doc.elements[id];
   if (!root) throw new Error("Nothing to export.");
