@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, clampDim, CREATE_TILES, editedAgo, firstTab, hideKind, HOME_KINDS, outlineOf, ratioOf, rememberSize, shownKinds, startsVideo } from "./homeLogic";
+import { ago, clampDim, CREATE_TILES, editedAgo, firstTab, folderName, hideKind, HOME_KINDS, outlineOf, ratioOf, rememberSize, sameNames, shownKinds, startsVideo } from "./homeLogic";
 
 describe("homeLogic pure helpers", () => {
   it("gives every kind its sizes, with real numbers", () => {
@@ -96,5 +96,16 @@ describe("homeLogic pure helpers", () => {
     expect(clampDim(-50)).toBe(10);
     expect(clampDim(50000)).toBe(20000);
     expect(clampDim("invalid", 1080)).toBe(1080);
+  });
+});
+
+describe("telling look-alike projects apart (#248)", () => {
+  it("finds names more than one project has, ignoring case", () => {
+    const twins = sameNames([{ name: "Poster" }, { name: "poster" }, { name: "Poster 2" }, { name: "Letterhead" }]);
+    expect([...twins]).toEqual(["poster"]);
+  });
+  it("names the folder a project sits in, on Mac and Windows", () => {
+    expect(folderName("/Users/me/Documents/Duet/Clients/Poster.duet")).toBe("Clients");
+    expect(folderName("C:\\Users\\me\\Duet\\Poster.duet")).toBe("Duet");
   });
 });

@@ -118,3 +118,18 @@ export function clampDim(val: number | string, fallback = 1080, min = 10, max = 
   if (!Number.isFinite(num) || isNaN(num)) return fallback;
   return Math.min(max, Math.max(min, Math.round(num)));
 }
+
+/** Names that more than one project has, in lower case (#248). */
+export function sameNames(rs: { name: string }[]): Set<string> {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const r of rs) {
+    const k = r.name.toLowerCase();
+    if (seen.has(k)) twice.add(k);
+    seen.add(k);
+  }
+  return twice;
+}
+
+/** The folder a project file sits in, by its name only. */
+export const folderName = (path: string): string => path.split(/[\\/]/).slice(-2, -1)[0] ?? "";

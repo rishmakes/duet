@@ -18,6 +18,7 @@ import DuetMark from "./DuetMark";
 import { askFeedback } from "./Feedback";
 import { goHome, leaveForWork, openRecipes, openStore } from "./pages";
 import { keyWords } from "./shortcuts";
+import { folderName, sameNames } from "./homeLogic";
 
 /** How long ago, in plain words. */
 function ago(ms: number): string {
@@ -99,7 +100,7 @@ function CloseCross({ on, onClose }: { on: boolean; onClose: () => void }) {
 }
 
 /** One project in the list: its picture, its name and when it was last opened. A dot says it is open. */
-function ProjectRow({ r, on, open, compact, onOpen, onClose, onMenu, renaming, onRenamed }: { r: Recent; on: boolean; open: boolean; compact?: boolean; onOpen: () => void; onClose: () => void; onMenu: (x: number, y: number) => void; renaming: boolean; onRenamed: () => void }) {
+function ProjectRow({ r, folder, on, open, compact, onOpen, onClose, onMenu, renaming, onRenamed }: { r: Recent; folder?: string | null; on: boolean; open: boolean; compact?: boolean; onOpen: () => void; onClose: () => void; onMenu: (x: number, y: number) => void; renaming: boolean; onRenamed: () => void }) {
   const own = usePreview(r.thumb ? "" : r.path);
   const src = r.thumb ?? own;
   const ai = useAiSign(r.path);
@@ -143,7 +144,10 @@ function ProjectRow({ r, on, open, compact, onOpen, onClose, onMenu, renaming, o
             }}
           />
         ) : (
-          <div className="chathome-name">{r.name}</div>
+          <div className="chathome-name">
+            {r.name}
+            {folder && <span className="chathome-folder"> in {folder}</span>}
+          </div>
         )}
         {ai ? (
           <div className="chathome-when ai" data-name="chathome-ai-sign">
@@ -542,10 +546,13 @@ export function ProjectsSidebar() {
   const opened = shown.filter((r) => isOpen(r.path));
   const openNow = opened;
   const rest = shown.filter((r) => !isOpen(r.path));
+  // two projects with the same name are told apart by their folder (#248)
+  const twins = sameNames(recents);
   const row = (r: Recent, compact = false) => (
     <Fragment key={r.path}>
       <ProjectRow
         r={r}
+        folder={twins.has(r.name.toLowerCase()) ? folderName(r.path) : null}
         compact={compact}
         on={r.path === current.file}
         open={isOpen(r.path)}

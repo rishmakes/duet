@@ -4641,6 +4641,17 @@ option {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: flex;
+}
+/* a long name is cut in the middle: the start shrinks with an ellipsis, the end always shows */
+.recent-name-head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.recent-name-tail {
+  flex-shrink: 0;
+  white-space: pre;
 }
 
 .recent-meta {
@@ -7212,6 +7223,9 @@ button.agent-perm {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
+}
+.chathome-folder {
+  color: var(--muted);
 }
 input.chathome-name.rename {
   width: 100%;

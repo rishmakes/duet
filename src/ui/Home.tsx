@@ -9,7 +9,7 @@ import { studioIcon } from "./SpaceSwitch";
 import { getChat, newTask } from "../ai/chat";
 import { sendToTask } from "../ai/agent";
 import Icon from "./Icons";
-import { clampDim, CREATE_TILES, editedAgo, firstTab, hideKind, HOME_KINDS, outlineOf, ratioOf, rememberSize, shownKinds, startsVideo } from "./homeLogic";
+import { clampDim, CREATE_TILES, editedAgo, firstTab, folderName, hideKind, HOME_KINDS, outlineOf, ratioOf, rememberSize, sameNames, shownKinds, startsVideo } from "./homeLogic";
 import { pickPhoto, placePhoto } from "../project/imageImport";
 import type { CreateTile, HomeTab, UsedSize } from "./homeLogic";
 import { resetPageFocus } from "./pageFocus";
@@ -194,6 +194,8 @@ export default function Home({ onClose, fromProject }: HomeProps) {
   const wanted = findRecent.trim().toLowerCase();
   const foundRecents = wanted ? recents.filter((r) => r.name.toLowerCase().includes(wanted)) : recents;
   const visibleRecents = allRecents || wanted ? foundRecents : foundRecents.slice(0, 12);
+  // two projects with the same name are told apart by their folder (#248)
+  const twins = sameNames(recents);
 
   return (
     <div className="home-screen" data-name="home-screen">
@@ -494,10 +496,8 @@ export default function Home({ onClose, fromProject }: HomeProps) {
                     <RecentPicture r={r} />
                   </div>
                   <div className="recent-info">
-                    <div className="recent-name" title={r.name}>
-                      {r.name}
-                    </div>
-                    <CardMeta r={r} />
+                    <ProjectName name={r.name} />
+                    <CardMeta r={r} folder={twins.has(r.name.toLowerCase()) ? folderName(r.path) : null} />
                   </div>
                 </div>
               ))}
@@ -520,9 +520,29 @@ function OpenSign({ path }: { path: string }) {
 }
 
 /** The line under a card's name: which AI is at work in it, or finished since you last looked, else when it was edited. */
-function CardMeta({ r }: { r: Recent }) {
+/** How many letters at the end of a name always show, so "Poster" and "Poster 2" never look the same when cut short. */
+const NAME_TAIL = 8;
+
+/** A project's name on its card: a long name is cut in the middle, keeping its end (#248). */
+function ProjectName({ name }: { name: string }) {
+  const cut = name.length > NAME_TAIL * 2;
+  return (
+    <div className="recent-name" title={name}>
+      {cut ? (
+        <>
+          <span className="recent-name-head">{name.slice(0, -NAME_TAIL)}</span>
+          <span className="recent-name-tail">{name.slice(-NAME_TAIL)}</span>
+        </>
+      ) : (
+        name
+      )}
+    </div>
+  );
+}
+
+function CardMeta({ r, folder }: { r: Recent; folder: string | null }) {
   const ai = useAiSign(r.path);
-  if (!ai) return <div className="recent-meta">{editedAgo(r.opened)}</div>;
+  if (!ai) return <div className="recent-meta">{folder ? `In ${folder} · ${editedAgo(r.opened).toLowerCase()}` : editedAgo(r.opened)}</div>;
   return (
     <div className={`recent-meta recent-ai ${ai.working ? "" : "finished"}`} data-name="recent-ai-sign">
       {ai.working && <DuetMark working colour={ai.colour} />}
