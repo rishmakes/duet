@@ -6,7 +6,7 @@ import type { Doc } from "../document/types";
 import { logError } from "../errorLog";
 import { hiddenHere } from "../document/tracks";
 import { gainAt } from "../document/sound";
-import { clockRunning, viaClock } from "./audioClock";
+import { clockNow, clockRunning, viaClock } from "./audioClock";
 
 /**
  * The players behind video clips on the canvas. Each clip has its own hidden player, so the clip coming
@@ -382,14 +382,23 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         // while playing, the clip leads the clock (see clockFromClip); only a big gap means a jump.
         // A player already on its picture is not moved again, or it would stall to find the same spot.
         rolling.delete(v);
-        const gap = Math.abs(v.currentTime - at);
-        if (gap > (clocked ? 0.3 : 1) || (v.paused && gap > 0.05)) {
+        // a jump aimed ahead is measured from where it was aimed, and is left to find its picture for up to a second:
+        // measured from the voice it looked far off at once and was sent again and again, so the picture froze (#531)
+        const pending = clocked ? landing.get(v) : undefined;
+        const gap = Math.abs(v.currentTime - (at + (pending?.shift ?? 0)));
+        const finding = !!pending && v.seeking && performance.now() - pending.when < 1000;
+        if (!finding && (gap > (clocked ? 0.3 : 1) || (v.paused && gap > 0.05))) {
           wanted.delete(v);
           clearTimeout(settleTimers.get(v));
           retries.delete(v);
           if (clocked) aim(v, at, "far off");
           else jump(v, at, false, "far off");
-        } else if (clocked && !v.seeking && !v.paused) landed(v, at);
+        } else if (clocked && !v.seeking && !v.paused) {
+          // judged against the voice itself: the playhead follows the picture while it plays, so against it a picture
+          // that landed off always looked right and was never aimed again (#531)
+          const heard = clockNow();
+          landed(v, heard === null ? at : fileTimeAt(el, start, heard));
+        }
         if (v.paused) void v.play().catch((e) => logError("clip", e));
       } else {
         if (!v.paused) v.pause();
@@ -487,9 +496,12 @@ function landed(v: HTMLMediaElement, at: number) {
   } else retries.delete(v);
 }
 
-/** How far behind a jump lands, learned from the last one: half the old guess, half what was seen, kept within 0.4 s. */
+/** The most a jump is aimed ahead or behind: under the 0.3 s that counts as far off, so an aimed jump never looks lost (#531). */
+const MOST_BIAS = 0.25;
+
+/** How far behind a jump lands, learned from the last one: half the old guess, half what was seen, kept within MOST_BIAS. */
 export function nextLandBias(old: number, seen: number): number {
-  return Math.min(0.4, Math.max(-0.4, old * 0.5 + seen * 0.5));
+  return Math.min(MOST_BIAS, Math.max(-MOST_BIAS, old * 0.5 + seen * 0.5));
 }
 
 /**
