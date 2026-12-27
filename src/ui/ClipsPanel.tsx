@@ -413,9 +413,13 @@ export default function ClipsPanel() {
     if (moving) {
       e.preventDefault();
       e.stopPropagation();
-      const m = byId.get(moving);
-      if (!m || isScene(m)) return;
-      dispatch("move_media", { ids: [moving], folderId: into });
+      // every picked thing that was dragged goes in together (#325); scenes stay where they are
+      const ids = (JSON.parse(moving) as string[]).filter((id) => {
+        const m = byId.get(id);
+        return m && !isScene(m);
+      });
+      if (!ids.length) return;
+      dispatch("move_media", { ids, folderId: into });
       if (into) setShut((s) => without(s, into));
       return;
     }
@@ -484,7 +488,7 @@ export default function ClipsPanel() {
       draggable: renaming !== m.id && !isScene(m),
       onDragStart: (e: React.DragEvent) => {
         act({ type: "drag", id: m.id });
-        e.dataTransfer.setData(MOVE, m.id);
+        e.dataTransfer.setData(MOVE, JSON.stringify(picked.has(m.id) ? picks.ids : [m.id]));
         const list = footageFor(m);
         setDraggedFootage(list);
         if (list.length) e.dataTransfer.setData(CLIP_DRAG, JSON.stringify(list));

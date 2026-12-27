@@ -190,6 +190,19 @@ export const BUILDER_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "dev_drag_media",
+    description:
+      "Builder tool. In Media, drag a clip, picture, sound or folder onto a folder, the way a hand would, in the list or the grid. If the one dragged is picked with others, they all go, as a hand dragging a picked group. into empty drops it out of folders, on the open space of Media. The answer says which folder each thing is in after it (#325).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        item: { ...str, description: "The name of the thing to drag, as Media shows it." },
+        into: { ...str, description: "The folder's name, or empty for the open space of Media." },
+      },
+      required: ["item", "into"],
+    },
+  },
+  {
     name: "dev_drop_file",
     description:
       "Builder tool. Drop a file from the computer onto the timeline in Edit at a track and second, without giving its path on the drag (testing the Windows path). keys are held (cmd pushes clips along instead of covering them). top true drops on the top edge of the track, which makes a new track above. The answer lists clips on the tracks with start/end and what Media now holds.",
@@ -1213,6 +1226,30 @@ async function dropFootage(a: Args): Promise<ToolResult> {
   return { text: `Dropped "${a.item}" on ${a.track}${a.top ? " (top edge)" : ""} at ${at} s. While over it the ghost said: ${said ? `"${said}"` : "nothing"}.\nNow:\n${timelineNow()}` };
 }
 
+async function dragMedia(a: Args): Promise<ToolResult> {
+  const tiles = () => Array.from(document.querySelectorAll<HTMLElement>(".clip-row[draggable='true'], .media-tile[draggable='true']"));
+  const named = (want: string) => tiles().find((t) => t.textContent?.includes(want));
+  const item = String(a.item ?? "");
+  const into = String(a.into ?? "").trim();
+  const source = named(item);
+  if (!source) return fail(`Nothing in Media is called "${item}".`);
+  const target = into ? tiles().find((t) => t.textContent?.includes(into) && (t.classList.contains("clip-folder") || !!t.querySelector(".kind-folder"))) : document.querySelector<HTMLElement>("[data-name='media-panel']");
+  if (!target) return fail(into ? `No folder in Media is called "${into}".` : "Media's open space is not on screen.");
+  const r = target.getBoundingClientRect();
+  const data = new DataTransfer();
+  const init = { bubbles: true, cancelable: true, dataTransfer: data, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  source.dispatchEvent(new DragEvent("dragstart", { ...init, clientX: 0, clientY: 0 }));
+  target.dispatchEvent(new DragEvent("dragenter", init));
+  target.dispatchEvent(new DragEvent("dragover", init));
+  await settle();
+  target.dispatchEvent(new DragEvent("drop", init));
+  source.dispatchEvent(new DragEvent("dragend", init));
+  await settle();
+  const media = currentDoc().media ?? [];
+  const nameOf = (id?: string) => (id ? media.find((m) => m.id === id)?.name ?? id : "no folder");
+  return { text: `Dragged "${item}" onto ${into ? `the folder "${into}"` : "Media's open space"}.\nNow:\n${media.filter((m) => m.kind !== "folder").map((m) => `- ${m.name}: ${nameOf(m.folderId)}`).join("\n")}` };
+}
+
 async function dropFile(a: Args): Promise<ToolResult> {
   const path = String(a.path ?? "").trim();
   if (!path) return fail("Give the path to a file on disk.");
@@ -1363,6 +1400,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   if (name === "dev_drag_clip") return dragClip(a);
   if (name === "dev_drop_footage") return dropFootage(a);
   if (name === "dev_drop_file") return dropFile(a);
+  if (name === "dev_drag_media") return dragMedia(a);
   if (name === "dev_drag_box") return dragBox(a);
   if (name === "dev_drop_transition") return dropTransition(a);
   if (name === "dev_drag_export") return dragExport(a);
