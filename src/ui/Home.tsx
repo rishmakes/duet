@@ -82,6 +82,9 @@ export default function Home({ onClose, fromProject }: HomeProps) {
   }, [onClose, fromProject]);
 
   const [trash, setTrash] = useState(false);
+  // Recent work shows the newest twelve; Show all and a search reach every project (#469)
+  const [allRecents, setAllRecents] = useState(false);
+  const [findRecent, setFindRecent] = useState("");
 
   // Keep recents reactive, and which of them are open
   useEffect(() => {
@@ -188,7 +191,9 @@ export default function Home({ onClose, fromProject }: HomeProps) {
   const kindLabel = HOME_KINDS.find((k) => k.id === kind)?.label ?? "";
   const shownUsed = allUsed ? used : used.slice(0, 3);
 
-  const visibleRecents = recents.slice(0, 12);
+  const wanted = findRecent.trim().toLowerCase();
+  const foundRecents = wanted ? recents.filter((r) => r.name.toLowerCase().includes(wanted)) : recents;
+  const visibleRecents = allRecents || wanted ? foundRecents : foundRecents.slice(0, 12);
 
   return (
     <div className="home-screen" data-name="home-screen">
@@ -437,10 +442,13 @@ export default function Home({ onClose, fromProject }: HomeProps) {
         <section className="recents-section">
           <div className="section-label">
             <span>{trash ? "Trash" : "Recent work"}</span>
-            {!trash && visibleRecents.length > 0 && (
-              <span className="section-subcount">
-                {visibleRecents.length} {visibleRecents.length === 1 ? "project" : "projects"}
+            {!trash && recents.length > 0 && (
+              <span className="section-subcount" data-name="recents-count">
+                {wanted ? `${foundRecents.length} of ${recents.length}` : recents.length} {recents.length === 1 ? "project" : "projects"}
               </span>
+            )}
+            {!trash && recents.length > 12 && (
+              <input className="recents-find" data-name="recents-find" type="search" placeholder="Find a project" value={findRecent} onChange={(e) => setFindRecent(e.target.value)} />
             )}
             {trash ? (
               <button type="button" className="home-trash" data-name="home-trash-back" title="Back to your recent projects" onClick={() => setTrash(false)}>
@@ -455,7 +463,7 @@ export default function Home({ onClose, fromProject }: HomeProps) {
           {trash ? (
             <TrashView cards onBack={() => setTrash(false)} />
           ) : visibleRecents.length === 0 ? (
-            <div className="recents-empty">No projects yet. Pick a size above or tell Duet what to make.</div>
+            <div className="recents-empty">{wanted ? `No project is called "${findRecent.trim()}".` : "No projects yet. Pick a size above or tell Duet what to make."}</div>
           ) : (
             <div className="recents-grid">
               {visibleRecents.map((r) => (
@@ -494,6 +502,11 @@ export default function Home({ onClose, fromProject }: HomeProps) {
                 </div>
               ))}
             </div>
+          )}
+          {!trash && !wanted && recents.length > 12 && (
+            <button type="button" className="recents-more" data-name="recents-more" onClick={() => setAllRecents((v) => !v)}>
+              {allRecents ? "Show the newest 12" : `Show all ${recents.length}`}
+            </button>
           )}
         </section>
       </main>

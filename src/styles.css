@@ -15797,3 +15797,32 @@ button.ctx-item.store-make-option:hover {
   color: var(--muted);
 }
 
+/* Home's Recent work: find a project by name, and see them all (#469) */
+.recents-find {
+  margin-left: 12px;
+  width: 180px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.recents-more {
+  display: block;
+  margin: 14px auto 0;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.recents-more:hover {
+  color: var(--text);
+}
