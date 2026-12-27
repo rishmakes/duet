@@ -12663,11 +12663,7 @@ button.ctx-item.store-make-option:hover {
 }
 .media-row-face.kind-scene {
   background: var(--accent-soft);
-}
-.media-row-shape {
-  border-radius: 2px;
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
+  color: var(--accent);
 }
 .media-tile-face.kind-scene {
   background: var(--accent-soft);

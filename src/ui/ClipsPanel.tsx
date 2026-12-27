@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import FramePicture from "./FramePicture";
 import Icon from "./Icons";
 import type { IconName } from "./Icons";
 import { lengthText } from "../canvas/render";
@@ -17,7 +18,7 @@ import { useOpenMenu } from "./PopMenu";
 import { noPicks, pick, type PickAct } from "./mediaPick";
 
 /** One thing in Media: a scene of this video, a clip, a sound, a picture, or a folder. */
-export type Entry = Omit<MediaItem, "kind"> & { kind: MediaItem["kind"] | "scene"; /** A scene's size and background, for its small picture (#504). */ shape?: [number, number]; fill?: string };
+export type Entry = Omit<MediaItem, "kind"> & { kind: MediaItem["kind"] | "scene" };
 
 type Show = "all" | "scene" | "video" | "sound" | "image";
 const SHOWS: [Show, string, IconName][] = [
@@ -45,7 +46,7 @@ export function entriesOf(doc: Doc): Entry[] {
   const scenes: Entry[] = doc.rootIds
     .map((id) => doc.elements[id])
     .filter((e) => e && e.type === "frame" && e.duration > 0)
-    .map((e) => ({ id: SCENE + e.id, name: e.name, kind: "scene", length: e.duration, shape: [e.width, e.height], fill: e.fill }));
+    .map((e) => ({ id: SCENE + e.id, name: e.name, kind: "scene", length: e.duration }));
   return [...scenes, ...kept];
 }
 
@@ -205,18 +206,30 @@ function TilePreviewFace({ item, small }: { item: Entry; small?: boolean }) {
   );
 }
 
-/** The small picture at the start of a list row (#504): a scene as a box of its shape and background, footage as its preview. */
-function RowFace({ m }: { m: Entry }) {
-  if (isScene(m)) {
-    // the scene's shape, as big as fits the face: wide, tall or square
-    const [w, h] = m.shape ?? [16, 9];
-    const k = Math.min(24 / Math.max(1, w), 16 / Math.max(1, h));
+/**
+ * A scene in the grid shows a picture of itself (#529): its first shot, the same picture that footage's own tile shows,
+ * or, for a scene with no footage, the scene drawn whole. Drawing a video scene itself gives black until its clips load.
+ */
+function ScenePicture({ doc, id }: { doc: Doc; id: string }) {
+  const frame = doc.elements[id.slice(SCENE.length)];
+  if (!frame) return <Icon name="scene" size={22} />;
+  const shots = frame.childIds.map((c) => doc.elements[c]).filter((e) => e?.type === "video" && e.src);
+  const first = shots.sort((a, b) => a.start - b.start)[0];
+  if (first) return <TilePreviewFace item={{ id: first.id, name: first.name, kind: "video", src: first.src }} />;
+  return <FramePicture doc={doc} frame={frame} width={160} height={100} pad={6} className="media-tile-preview ready" />;
+}
+
+/**
+ * The small picture at the start of a list row (#504): a scene as its icon, footage as its preview. The grid is where a
+ * scene shows a picture of itself; the list had them the other way round, as the creator saw (#529).
+ */
+export function RowFace({ m }: { m: Entry }) {
+  if (isScene(m))
     return (
       <span className="media-row-face kind-scene" aria-hidden>
-        <span className="media-row-shape" style={{ width: Math.max(5, w * k), height: Math.max(5, h * k), background: m.fill || undefined }} />
+        <Icon name="scene" size={12} />
       </span>
     );
-  }
   return (
     <span className={`media-row-face kind-${m.kind}`} aria-hidden>
       <TilePreviewFace item={m} small />
@@ -678,7 +691,7 @@ export default function ClipsPanel() {
                       {...handlers(m)}
                     >
                       <div className={`media-tile-face kind-${m.kind}`}>
-                        <TilePreviewFace item={m} />
+                        {isScene(m) ? <ScenePicture doc={doc} id={m.id} /> : <TilePreviewFace item={m} />}
                         <span className="media-tile-tick" title="Tick to pick several" {...tickPress(m.id)}>
                           <span className={`media-check ${picked.has(m.id) ? "on" : ""}`} />
                         </span>

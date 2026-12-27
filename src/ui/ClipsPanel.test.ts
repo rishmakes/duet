@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
-import { entriesOf, headingBefore, isRenameKey, savedView, shown, tilePreviewOf } from "./ClipsPanel";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { RowFace, entriesOf, headingBefore, isRenameKey, savedView, shown, tilePreviewOf } from "./ClipsPanel";
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -43,9 +45,18 @@ describe("Media", () => {
     d = runCommand(d, "add_media", { items: [{ id: "k", name: "logo.png", kind: "image", src: "/l.png" }, { id: "j", name: "b.png", kind: "image", src: "/b.png" }] });
     const list = entriesOf(d);
     expect(list.map((_, i) => headingBefore(list, i))).toEqual(["Scenes", "Footage", null]);
-    expect(list[0].shape).toEqual([1080, 1920]);
     const footage = list.slice(1);
     expect(footage.map((_, i) => headingBefore(footage, i))).toEqual([null, null]);
+  });
+
+  // the list showed a box of the scene's shape and the grid its icon, the wrong way round (#529)
+  it("starts a scene's list row with the scene icon, not a picture", () => {
+    let d = runCommand(emptyDoc(), "create_element", { id: "f", type: "frame", x: 0, y: 0, width: 1080, height: 1920 });
+    d = runCommand(d, "set_duration", { id: "f", seconds: 8 });
+    const html = renderToStaticMarkup(createElement(RowFace, { m: entriesOf(d)[0] }));
+    expect(html).toContain("kind-scene");
+    expect(html).toContain("<svg");
+    expect(html).not.toContain("<canvas");
   });
 
   it("picks the real preview for pictures, video clips and sounds, and leaves folders and scenes as icons (#247)", () => {

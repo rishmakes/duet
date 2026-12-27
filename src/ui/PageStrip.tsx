@@ -1,50 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import type { Doc, El } from "../document/types";
-import { drawElement } from "../canvas/render";
+import { useState } from "react";
+import FramePicture from "./FramePicture";
 import { currentDoc, dispatch, select, useStore } from "../state/store";
 import { useLayout } from "./layout";
 import { newId } from "../commands";
 import { openPage, showAllPages, usePageFocus } from "./pageFocus";
-
-function PageThumbnailCanvas({ doc, frame }: { doc: Doc; frame: El }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    const w = 48;
-    const h = 48;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
-
-    ctx.save();
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, w, h);
-
-    const pad = 3;
-    const availW = w - pad * 2;
-    const availH = h - pad * 2;
-    const scale = Math.min(availW / Math.max(1, frame.width), availH / Math.max(1, frame.height));
-    const fw = frame.width * scale;
-    const fh = frame.height * scale;
-    const ox = (w - fw) / 2;
-    const oy = (h - fh) / 2;
-
-    ctx.translate(ox, oy);
-    ctx.scale(scale, scale);
-
-    drawElement(ctx, doc, { ...frame, x: 0, y: 0 }, 0, 0);
-    ctx.restore();
-  }, [doc, frame]);
-
-  return <canvas ref={canvasRef} />;
-}
 
 export default function PageStrip() {
   const doc = useStore((s) => currentDoc(s));
@@ -137,7 +96,7 @@ export default function PageStrip() {
               onClick={() => handleSelectPage(frame.id)}
             >
               <div className="page-mini-card">
-                <PageThumbnailCanvas doc={doc} frame={frame} />
+                <FramePicture doc={doc} frame={frame} width={48} height={48} pad={3} />
               </div>
               <span className="page-number-pill">{index + 1}</span>
             </div>
