@@ -81,7 +81,7 @@ export function SceneFields({ scene, close }: { scene: El; close: () => void }) 
             <span className="scene-quiet">{Math.round(scene.duration * 10) / 10} s, follows the footage</span>
           </div>
         ) : (
-          <NumField label="Length" diamond={false} value={Math.round(scene.duration * 100) / 100} min={0.1} onCommit={(seconds) => dispatch("set_duration", { id: scene.id, seconds })} />
+          <NumField label="Length" unit="s" diamond={false} value={Math.round(scene.duration * 100) / 100} min={0.1} onCommit={(seconds) => dispatch("set_duration", { id: scene.id, seconds })} />
         )}
         <div className="scene-row">
           <span>Frames a second</span>

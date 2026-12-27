@@ -22,6 +22,10 @@ describe("scene settings", () => {
     expect(html).toMatch(/class="active"[^>]*data-name="fps-30"/);
   });
 
+  it("says the length is in seconds, not a bare number (#128)", () => {
+    expect(show(scene())).toMatch(/Length<\/span><input[^>]*><small class="num-unit">s<\/small>/);
+  });
+
   it("marks the scene's own speed, and says the length follows the footage in Edit", () => {
     expect(show(scene(24))).toMatch(/class="active"[^>]*data-name="fps-24"/);
     expect(show(scene(undefined, true))).toContain("follows the footage");

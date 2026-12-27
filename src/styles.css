@@ -712,6 +712,11 @@ button {
   user-select: text;
   -webkit-user-select: text;
 }
+.f > .num-unit {
+  color: var(--muted);
+  flex: none;
+  margin-left: 2px;
+}
 .f input.dragging-ns {
   cursor: ns-resize !important;
   user-select: none;

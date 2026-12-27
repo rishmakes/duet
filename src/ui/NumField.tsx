@@ -13,6 +13,7 @@ export function NumField({
   max,
   mark,
   diamond = true,
+  unit,
 }: {
   label: string;
   value: number | "";
@@ -24,6 +25,8 @@ export function NumField({
   mark?: KeyMark;
   /** False when the diamond sits on the row instead, shared with the field beside it. Option click on the label still keys this one alone. */
   diamond?: boolean;
+  /** What the number counts, shown after it, like "s" for seconds (#128). */
+  unit?: string;
 }) {
   const [text, setText] = useState(String(value));
   const [dragging, setDragging] = useState<"x" | "y" | null>(null);
@@ -192,6 +195,7 @@ export function NumField({
           }
         }}
       />
+      {unit && <small className="num-unit">{unit}</small>}
       {mark && diamond && <KeyDiamond mark={mark} />}
     </label>
   );

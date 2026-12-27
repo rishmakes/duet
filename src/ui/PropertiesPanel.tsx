@@ -270,7 +270,7 @@ function LengthSection({ el }: { el: El }) {
   return (
     <div className="sec">
       <h4>Scene</h4>
-      <NumField label="Length" value={Math.round(el.duration * 100) / 100} min={0} onCommit={(seconds) => dispatch("set_duration", { id: el.id, seconds })} />
+      <NumField label="Length" unit="s" value={Math.round(el.duration * 100) / 100} min={0} onCommit={(seconds) => dispatch("set_duration", { id: el.id, seconds })} />
     </div>
   );
 }
