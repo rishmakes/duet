@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { runCommand } from "../commands";
-import { KEY_GROUPS, usesGroup, fileTimeAt, fpsOf, frameTimeAt, markerJump, nestedScene, sceneOf, spanOf, stepFrames, timecode } from "../document/time";
+import { KEY_GROUPS, usesGroup, fileTimeAt, fpsOf, frameTimeAt, markerJump, maskedClip, nestedScene, sceneOf, spanOf, stepFrames, timecode } from "../document/time";
 import { trimPoints } from "../document/words";
 import { MOVING, playsFile, slipsInside } from "../document/types";
 import type { Doc, El, Marker, Moving, Track } from "../document/types";
@@ -1719,6 +1719,8 @@ export default function TimeStrip() {
         }}
       >
         {look === "cut" && playsFile(el) && <ClipFace el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
+        {/* a masked clip still shows its pictures and sound on its bar (#381) */}
+        {look === "cut" && maskedClip(doc, el) && <ClipFace el={maskedClip(doc, el)!} from={spanOf(maskedClip(doc, el)!, frame).start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
         {look === "cut" && playsFile(el) && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}
         {look === "cut" && (
           <span className="time-span-name">

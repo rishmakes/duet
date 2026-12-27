@@ -2,7 +2,7 @@ import { neutralGrade } from "./grade";
 import { cutLookAt, shownSpanOf } from "./moves";
 import { fromAbs, toAbs } from "./path";
 import type { Doc, El, Key, Moving, ShapeKey } from "./types";
-import { MOVING, restOf } from "./types";
+import { MOVING, playsFile, restOf } from "./types";
 import { isDerived } from "./components";
 
 /**
@@ -134,6 +134,13 @@ export function nestedScene(doc: Doc, el: El | undefined): El | null {
   if (!el || el.type !== "instance") return null;
   const main = doc.elements[el.componentId];
   return main && main.type === "frame" && !main.parentId && main.duration > 0 ? main : null;
+}
+
+/** The one clip a mask shows, so its bar on the timeline shows that clip's pictures and sound (#381); null for anything else. */
+export function maskedClip(doc: Doc, el: El | undefined): El | null {
+  if (!el || el.type !== "group" || !el.mask) return null;
+  const shown = el.childIds.slice(1).map((id) => doc.elements[id]).filter((c): c is El => !!c);
+  return shown.length === 1 && playsFile(shown[0]) ? shown[0] : null;
 }
 
 /** Whether these can be nested into a scene (#52): things side by side, straight inside one frame that plays, none inside a copy. */

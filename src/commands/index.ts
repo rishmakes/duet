@@ -2048,6 +2048,19 @@ const makeMask: CommandDef<MaskArgs> = {
       const end = Math.max(...spans.map((s) => s.end));
       g.start = start;
       g.end = end < scene.duration - 0.001 ? end : 0;
+      // the mask takes the place of what it shows, in the stack and on its track, not the shape's: a clip masked in Edit
+      // stays on its own track, with no gap left and no new track on top (#381)
+      const list = g.parentId ? next.elements[g.parentId].childIds : next.rootIds;
+      const before = g.parentId ? doc.elements[g.parentId].childIds : doc.rootIds;
+      const grouped = new Set([a.maskId, ...ids]);
+      const front = Math.max(...ids.map((id) => before.indexOf(id)));
+      if (front >= 0) {
+        const at = before.slice(0, front).filter((id) => !grouped.has(id)).length;
+        list.splice(list.indexOf(g.id), 1);
+        list.splice(at, 0, g.id);
+      }
+      const tracks = new Set(ids.map((id) => next.elements[id].track));
+      if (tracks.size === 1 && [...tracks][0]) g.track = [...tracks][0];
     }
     g.name = `Mask ${Object.values(doc.elements).filter((e) => e.type === "group" && e.mask).length + 1}`;
     return next;
