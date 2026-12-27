@@ -32,6 +32,8 @@ export interface MenuGroup {
 }
 
 export const SITE = "https://duet.noisyarchitects.org";
+/** Where the website walks through installing Duet and connecting an AI, step by step (#20). */
+export const CONNECT_GUIDE = `${SITE}/docs/getting-started/`;
 const send = (name: string, detail?: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
 const zoomBy = (k: number) => send("duet:zoom", Math.max(0.02, Math.min(64, getState().viewport.zoom * k)));
 const press = (key: string, shiftKey = false) => window.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, ctrlKey: true, shiftKey, bubbles: true }));
@@ -142,6 +144,7 @@ export function menuList(recents: Pick<Recent, "name" | "path">[], hasFrames: bo
     {
       text: "Help",
       items: [
+        item("Getting started", () => void openUrl(CONNECT_GUIDE)),
         item("Duet website", () => void openUrl(SITE)),
         item("What is new", () => void openUrl(`${SITE}/updates/`)),
         item("Send feedback", () => send("duet:feedback"), "CmdOrCtrl+Shift+F"),

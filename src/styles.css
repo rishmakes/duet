@@ -1093,6 +1093,29 @@ body.eyedropping * {
   gap: 8px;
   align-items: center;
 }
+/* the steps to connect an AI when none is found (#20) */
+.m.no-ai ol {
+  margin: 6px 0;
+  padding-left: 18px;
+  white-space: normal;
+}
+.m.no-ai li {
+  margin: 6px 0;
+}
+.no-ai-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.link-like {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
 .mini {
   padding: 4px 10px;
   border-radius: var(--r-sm);

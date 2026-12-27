@@ -1,6 +1,7 @@
 import { OUTSIDE, isOutside, plainName, toolLabel } from "../ai/who";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { detectAgent, sendToAgent, sendToTask, stopAgent } from "../ai/agent";
+import NoAiSteps from "./NoAiSteps";
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri } from "../project/project";
 import { AGENTS, CLAUDE_MODELS, EFFORTS, EFFORT_NAMES, allowAllFrom, answerApproval, askAgain, nameAgents, removePicture, renameAgent, tookLine, setEffort, setModel, newTask, setAgent, setMinimized, setMode, showThread, updateMsg, useChat } from "../ai/chat";
@@ -962,12 +963,7 @@ function ChatBody({ docked = false, extra, onFold, full = false, foldable = fals
           ))}
           <div className="cbody" ref={list} style={{ height: sizing ? h : room === null ? h : Math.min(h, room) }}>
             {connecting && <ConnectAi />}
-            {found === false && (
-              <div className="m">
-                Duet works with the AI tool you already use, so it costs nothing extra. No AI tool is installed on this computer yet.
-                Install {AGENTS.filter((a) => a.runnable).map((a) => `${a.name} from ${a.install}`).join(" or ")}, sign in once, then reopen Duet.
-              </div>
-            )}
+            {found === false && <NoAiSteps />}
             {!docked && items.length === 0 && found !== false && (
               <div className="m greeting">
                 <span className="member-badge" style={{ backgroundColor: agentColour(toolName) }}>
