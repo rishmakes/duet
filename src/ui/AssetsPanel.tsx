@@ -14,8 +14,8 @@ import type { IconName } from "./Icons";
 import { CUT_MOVE_NAMES } from "../document/moves";
 import { CUT_MOVES } from "../document/types";
 import type { CutMoveKind } from "../document/types";
-import { FOOT_KINDS, KINDS, finds, folderOf, foldersOf, kindFits, kindOf, openKind, pickInLibrary, shownPick, toggleKind, topKinds, useLibraryTree } from "./library";
-import type { LibraryKind } from "./library";
+import { KINDS, finds, folderOf, foldersOf, footKinds, kindFits, kindOf, openKind, pickIn, shownPick, toggleKind, topKinds, useTree } from "./library";
+import type { LibraryKind, TreePanel } from "./library";
 import { useLayout } from "./layout";
 import Star from "./Star";
 import { faveOf, useFavourites } from "./favourites";
@@ -702,19 +702,19 @@ function TreeRow({ name, icon, count, depth, picked, open, onPick, onArrow, data
 }
 
 /**
- * The Library (#529): everything ready-made, in a twirl-down tree on the left and what is picked on the right.
- * The kinds sit at the top of the tree (Favourites, Transitions, Effects, Components), transitions
- * open into the same families as the cut menu, and Brand kit and Design system wait at the foot. One search
- * looks through all of it at once.
+ * The Library and the Components tab (#529), one panel: a twirl-down tree on the left and what is picked on the
+ * right. The Library holds Favourites, Transitions (in the same families as the cut menu) and Effects; the
+ * Components tab holds your components, with Brand kit and Design system at its foot. One search looks through
+ * the whole tab at once.
  */
-export default function AssetsPanel() {
+export default function AssetsPanel({ panel }: { panel: TreePanel }) {
   useStore((s) => s.timeline[s.cursor]);
   useStore((s) => s.transientDoc);
   const [query, setQuery] = useState("");
   const mode = useLayout((d) => d.mode);
-  const tree = useLibraryTree();
-  const pick = shownPick(tree.pick, mode);
-  const open = openKind(tree, mode);
+  const tree = useTree(panel);
+  const pick = shownPick(tree.pick, panel, mode);
+  const open = openKind(tree, panel, mode);
   const faves = useFavourites();
 
   useEffect(() => {
@@ -789,7 +789,7 @@ export default function AssetsPanel() {
     ["brand", brandFound],
     ["system", systemFound],
   ];
-  const kinds = [...topKinds(mode), ...FOOT_KINDS];
+  const kinds = [...topKinds(panel, mode), ...footKinds(panel)];
   const results = found.filter(([k, hit]) => hit && kinds.includes(k));
 
   const kind = kindOf(pick);
@@ -806,9 +806,9 @@ export default function AssetsPanel() {
           depth={depth}
           picked={pick === k}
           open={isOpen}
-          onPick={() => pickInLibrary(k)}
-          onArrow={folders.length ? () => toggleKind(k, isOpen) : undefined}
-          dataName={`library-${k}`}
+          onPick={() => pickIn(panel, k)}
+          onArrow={folders.length ? () => toggleKind(panel, k, isOpen) : undefined}
+          dataName={`${panel}-${k}`}
         />
         {isOpen && (
           <div className="library-folders">
@@ -820,8 +820,8 @@ export default function AssetsPanel() {
                 count={members.filter((m) => moves.includes(m as CutMoveKind)).length}
                 depth={1}
                 picked={pick === `${k}/${f}`}
-                onPick={() => pickInLibrary(`transitions/${f}`)}
-                dataName={`library-${k}-${f.toLowerCase().replace(/ /g, "-")}`}
+                onPick={() => pickIn(panel, `transitions/${f}`)}
+                dataName={`${panel}-${k}-${f.toLowerCase().replace(/ /g, "-")}`}
               />
             ))}
           </div>
@@ -831,15 +831,15 @@ export default function AssetsPanel() {
   };
 
   return (
-    <div className="skills library" data-name="library">
+    <div className="skills library" data-name={panel}>
       <label className="cut-find library-find">
         <Icon name="search" size={13} />
-        <input placeholder="Search the library" value={query} data-name="library-find" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
+        <input placeholder={panel === "library" ? "Search the library" : "Search components"} value={query} data-name={`${panel}-find`} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.stopPropagation()} />
       </label>
       <div className="library-body">
         <nav className="library-tree" data-name="library-tree">
-          {topKinds(mode).map((k) => kindRow(k))}
-          <div className="library-foot">{FOOT_KINDS.map((k) => kindRow(k))}</div>
+          {topKinds(panel, mode).map((k) => kindRow(k))}
+          {footKinds(panel).length > 0 && <div className="library-foot">{footKinds(panel).map((k) => kindRow(k))}</div>}
         </nav>
         <div className="library-items" data-name="library-items">
           {searching ? (
@@ -853,7 +853,7 @@ export default function AssetsPanel() {
               <div className="library-path" data-name="library-path">
                 {folder ? (
                   <>
-                    <button type="button" onClick={() => pickInLibrary(kind)}>
+                    <button type="button" onClick={() => pickIn(panel, kind)}>
                       {KINDS[kind].name}
                     </button>
                     <span className="library-path-gap">›</span>

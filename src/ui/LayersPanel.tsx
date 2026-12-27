@@ -17,11 +17,13 @@ import { ask } from "./dialog";
 import { boardMenu, rightClick, selectionMenu } from "./popMenus";
 import SidePanel from "./SidePanel";
 
-export type LeftTab = "clips" | "captions" | "words" | "layers" | "assets";
+export type LeftTab = "clips" | "captions" | "words" | "layers" | "assets" | "components";
 /** The left panel's tabs, the same in every space: Video adds what a video is made from and what is said in it. */
 export const ALL_TABS: { key: LeftTab; name: string; icon: IconName }[] = [
   { key: "layers", name: "Layers", icon: "layers" },
   { key: "assets", name: "Library", icon: "assets" },
+  // what this design is built from, apart from what is ready-made: "Library is library" (#529)
+  { key: "components", name: "Components", icon: "assets" },
 ];
 /** In Video: what it is made from, what is inside the open scene, what can be dropped in, then what is said (#523). */
 export const VIDEO_TABS: typeof ALL_TABS = [
@@ -502,8 +504,8 @@ export default function LayersPanel() {
       side="left"
       className={tab === "words" && video ? "words-tab" : undefined}
       // the Words tab scrolls its own list, under its title
-      // the Library scrolls its tree and its tiles each on their own (#529)
-      scrolls={!((tab === "words" && video) || tab === "assets")}
+      // the Library and Components scroll their tree and what is picked each on their own (#529)
+      scrolls={!((tab === "words" && video) || tab === "assets" || tab === "components")}
       // in Video the boards stay at the foot of the panel, however few layers there are (#524)
       bottom={tab === "layers" && boardsPlace(video) === "bottom" ? <Boards doc={doc} dragging={dragging} onDropped={end} below /> : undefined}
       top={
@@ -523,7 +525,8 @@ export default function LayersPanel() {
         </div>
       }
     >
-      {tab === "assets" && <AssetsPanel />}
+      {tab === "assets" && <AssetsPanel panel="library" />}
+      {tab === "components" && <AssetsPanel panel="components" />}
       {tab === "clips" && video && <ClipsPanel />}
       {tab === "captions" && video && <CaptionsPanel />}
       {tab === "words" && video && <WordsPanel />}
