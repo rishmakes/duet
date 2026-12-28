@@ -26,7 +26,7 @@ import { setKeyFocus } from "./keyFocus";
 import { addMedia } from "../video/scene";
 import { CLIP_DRAG, LAYER_DRAG, draggedFootage, dropFilesOnTimeline, droppedFilesPaths, droppedPaths, mediaKind, placeFromClips, placeLayerPictures } from "../video/media";
 import type { PlaceWhere } from "../video/media";
-import { ActButton, SpeedCard, VolumeCard } from "./TimeActions";
+import { ActButton, ActPop, SpeedCard, VolumeCard } from "./TimeActions";
 import { editToolForKey, keyPutsDownEditTool } from "./Toolbar";
 import type { TimeTool } from "./layout";
 import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
@@ -225,7 +225,7 @@ export default function TimeStrip() {
   // the track picked by its name, which paste puts clips on, and the menu of a track's name
   const trackPick = usePickedTrack();
   // the pause tabs on the ruler belong to Cut silences: pressing one keeps it open (#348)
-  useDismiss(hushing, () => setHushing(false), ".hush-anchor, .time-silence-tab");
+  useDismiss(hushing, () => setHushing(false), "[data-card='act-silences'], .time-silence-tab");
   useDismiss(captioning, () => setCaptioning(false), "[data-card='act-captions']");
   const [markerEdit, setMarkerEdit] = useState<string | null>(null);
   const draggedMarker = useRef(false);
@@ -2471,13 +2471,13 @@ export default function TimeStrip() {
           </>
         )}
         {look === "cut" && (
-          <div className="time-act-anchor hush-anchor">
+          <div className="time-act-anchor" data-card="act-silences">
             <ActButton icon="silence" label="Cut silences" name="cut-silences" on={hushing} hint={pickedHeard.length ? "Find the pauses in the picked clips and cut them away" : "Find the pauses in the whole video and cut them away"} onClick={() => {
                 setCaptioning(false);
                 setHushing(!hushing);
               }} />
             {hushing && (
-              <div className="export-pop hush-pop act-pop" data-name="silence-settings">
+              <ActPop className="hush-pop" name="silence-settings" card="act-silences">
                 <label>
                   Quieter than
                   <input type="range" min={5} max={120} value={hush.quiet} onChange={(e) => setHush({ ...hush, quiet: Number(e.target.value) })} />
@@ -2521,7 +2521,7 @@ export default function TimeStrip() {
                 >
                   Cut them
                 </button>
-              </div>
+              </ActPop>
             )}
           </div>
         )}

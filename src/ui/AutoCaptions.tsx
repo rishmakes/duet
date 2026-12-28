@@ -5,6 +5,7 @@ import { CAPTION_FONTS, CAPTION_LOOKS, SPOKEN_COLOURS } from "../document/captio
 import { fetchFamily } from "../project/fonts";
 import type { CaptionLook } from "../document/captions";
 import { LookSample, useCaptionFonts } from "./CaptionLooks";
+import { ActPop } from "./TimeActions";
 import { EVERY_LANGUAGE, LANGUAGES, lastLanguage, openVoiceInStore, transcribe, voiceReady } from "./Transcribe";
 
 /**
@@ -88,7 +89,7 @@ export function AutoCaptionsBox({ scene, clips, picked, onClose, onError }: { sc
   };
 
   return (
-    <div className="export-pop act-pop transcribe-pop captions-pop" data-name="captions-box">
+    <ActPop className="transcribe-pop captions-pop" name="captions-box" card="act-captions">
       <div className="transcribe-title">Auto captions</div>
       <div className="transcribe-sub">{picked ? (clips.length === 1 ? "For the picked clip" : `For the ${clips.length} picked clips`) : "For the whole video"}</div>
       <div className="captions-label">Look</div>
@@ -150,6 +151,6 @@ export function AutoCaptionsBox({ scene, clips, picked, onClose, onError }: { sc
           Add captions
         </button>
       </div>
-    </div>
+    </ActPop>
   );
 }

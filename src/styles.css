@@ -8882,19 +8882,9 @@ input.chathome-name.rename {
   pointer-events: none;
   z-index: 2;
 }
-.hush-anchor {
-  position: relative;
-}
-.export-pop.hush-pop {
-  left: 0;
-  right: auto;
-}
 .hush-pop input[type="range"] {
   width: 140px;
   accent-color: var(--accent);
-}
-.time:has(.hush-pop) {
-  overflow: visible;
 }
 
 .time-work-dim {
@@ -13431,10 +13421,8 @@ button.ctx-item.store-make-option:hover {
   opacity: 0.4;
   cursor: default;
 }
+/* placed by ActPop, over its button, outside the bar that scrolls (#535) */
 .export-pop.act-pop {
-  left: 0;
-  right: auto;
-  bottom: calc(100% + 6px);
   width: 270px;
 }
 .act-pop label {

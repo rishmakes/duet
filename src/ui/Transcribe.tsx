@@ -8,6 +8,7 @@ import { spanOf } from "../document/time";
 import { pickListeningLine } from "../ai/waitingLines";
 import { VOICE_STOPS } from "./AddOns";
 import { openStore } from "./pages";
+import { ActPop } from "./TimeActions";
 
 /**
  * Transcribe a clip (#340): the box that asks which language is spoken, and the work that follows.
@@ -366,7 +367,7 @@ export function TranscribeBox({ els, scene, picked, onClose, onError }: { els: E
 
   const what = !picked ? "The whole video" : els.length === 1 ? els[0].name : `${els.length} picked clips`;
   return (
-    <div className="export-pop act-pop transcribe-pop" data-name="transcribe-box">
+    <ActPop className="transcribe-pop" name="transcribe-box" card="act-transcribe">
       <div className="transcribe-title">Transcribe speech</div>
       <div className="transcribe-sub">
         {what} · {secondsText(seconds)}
@@ -429,7 +430,7 @@ export function TranscribeBox({ els, scene, picked, onClose, onError }: { els: E
           Transcribe
         </button>
       </div>
-    </div>
+    </ActPop>
   );
 }
 

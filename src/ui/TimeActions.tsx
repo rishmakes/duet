@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { dispatch } from "../state/store";
 import type { El } from "../document/types";
 import Icon from "./Icons";
 import type { IconName } from "./Icons";
 import SoundSection from "./SoundSection";
+import { popPlace } from "./popPlace";
 import { useDismiss } from "./useDismiss";
 
 /** One action in the bar under the timeline: its icon, with its name under it. */
@@ -17,6 +19,41 @@ export function ActButton({ icon, label, hint, on, busy, disabled, onClick, name
   );
 }
 
+/**
+ * A box above an action in the bar (#535). The bar scrolls sideways when it is full, and a row that scrolls cuts off
+ * whatever sticks out of it, so the box is drawn outside the bar, on the page, and placed over its button. It carries
+ * the card's `data-card`, so a press inside it is not a press outside (useDismiss).
+ */
+export function ActPop({ className = "", name, card, children }: { className?: string; name: string; card: string; children: ReactNode }) {
+  const spot = useRef<HTMLSpanElement>(null);
+  const [at, setAt] = useState<{ left: number; bottom: number } | null>(null);
+  useLayoutEffect(() => {
+    const anchor = spot.current?.parentElement;
+    if (!anchor) return;
+    const place = () => setAt(popPlace(anchor.getBoundingClientRect(), window.innerWidth, window.innerHeight));
+    place();
+    const row = anchor.closest(".time-actions");
+    window.addEventListener("resize", place);
+    row?.addEventListener("scroll", place);
+    return () => {
+      window.removeEventListener("resize", place);
+      row?.removeEventListener("scroll", place);
+    };
+  }, []);
+  return (
+    <>
+      <span ref={spot} hidden />
+      {at &&
+        createPortal(
+          <div className={`export-pop act-pop ${className}`.trim()} data-name={name} data-card={card} style={{ position: "fixed", left: at.left, bottom: at.bottom, right: "auto" }}>
+            {children}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 /** An action that opens a small card above itself, closed by a click anywhere else. */
 function ActCard({ icon, label, name, children }: { icon: IconName; label: string; name: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -25,9 +62,9 @@ function ActCard({ icon, label, name, children }: { icon: IconName; label: strin
     <div className="time-act-anchor" data-card={name}>
       <ActButton icon={icon} label={label} name={name} on={open} onClick={() => setOpen(!open)} />
       {open && (
-        <div className="export-pop act-pop" data-name={`${name}-card`}>
+        <ActPop name={`${name}-card`} card={name}>
           {children}
-        </div>
+        </ActPop>
       )}
     </div>
   );
