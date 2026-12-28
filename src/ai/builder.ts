@@ -1028,10 +1028,11 @@ async function dragMarkerOnRuler(a: Args): Promise<ToolResult> {
   if (!Number.isFinite(by)) return fail("Say how many seconds to drag it, as by.");
   const head = Array.from(document.querySelectorAll<HTMLElement>('.time-marker[data-name="marker"]'))[marks.indexOf(m)];
   if (!head) return fail("The timeline's ruler is not on screen.");
-  // how many pixels a second is, read off the marker itself: a range's end grip sits a whole range from the head's left edge
-  const endGrip = head.querySelector<HTMLElement>('[data-name="marker-end"]');
-  const pps = m.end !== undefined && endGrip ? endGrip.offsetLeft / (m.end - m.t) : m.t > 0.2 ? head.offsetLeft / m.t : NaN;
-  if (!(pps > 0)) return fail("Cannot tell the timeline's scale from this marker, which sits at the very start. Pull its end out first, or move it.");
+  // how many pixels a second is: the ruler's lane is as wide as the whole scene is long
+  const lane = head.closest<HTMLElement>(".time-lane");
+  const sceneLen = sceneId ? currentDoc().elements[sceneId]?.duration : undefined;
+  const pps = lane && sceneLen ? lane.offsetWidth / sceneLen : NaN;
+  if (!(pps > 0)) return fail("Cannot tell the timeline's scale: the ruler is not on screen.");
   const target = part === "head" ? head : head.querySelector<HTMLElement>(`[data-name="marker-${part}"]`);
   if (!target) return fail(`The marker's ${part} is not on screen.`);
   target.scrollIntoView({ block: "nearest", inline: "center" });
