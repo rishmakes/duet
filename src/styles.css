@@ -13351,13 +13351,29 @@ button.ctx-item.store-make-option:hover {
   overflow-x: clip;
   min-width: 0;
 }
-@container time (max-width: 860px) {
-  .time-bar .time-scene,
+/* nothing in the bar wraps onto a second line (#534): the scene name shortens first, then goes, and the rest stays whole */
+.time-bar > *,
+.time-bar button {
+  white-space: nowrap;
+}
+.time-bar > :not(.time-scene) {
+  flex-shrink: 0;
+}
+.time-bar .time-scene {
+  min-width: 0;
+  flex-shrink: 1;
+}
+@container time (max-width: 1180px) {
   .time-bar .time-length {
     display: none;
   }
 }
-@container time (max-width: 600px) {
+@container time (max-width: 860px) {
+  .time-bar .time-scene {
+    display: none;
+  }
+}
+@container time (max-width: 900px) {
   .time-bar .time-zoom {
     display: none;
   }
