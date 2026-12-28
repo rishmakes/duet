@@ -228,6 +228,9 @@ export default function TimeStrip() {
   useDismiss(hushing, () => setHushing(false), "[data-card='act-silences'], .time-silence-tab");
   useDismiss(captioning, () => setCaptioning(false), "[data-card='act-captions']");
   const [markerEdit, setMarkerEdit] = useState<string | null>(null);
+  // the marker last pressed shows its grips until a press elsewhere (#344)
+  const [markerPick, setMarkerPick] = useState<string | null>(null);
+  useDismiss(markerPick !== null, () => setMarkerPick(null), ".time-marker");
   const draggedMarker = useRef(false);
   const [picked, setPicked] = useState<Picked[]>([]);
   // the box being drawn over empty room in Motion to pick keyframes, in screen pixels
@@ -1519,17 +1522,19 @@ export default function TimeStrip() {
     window.addEventListener("pointerup", up);
   };
 
-  /** Drag the end of a range marker along the ruler (#344). */
+  /** Pull a marker's right edge along the ruler (#344): a moment becomes a range, a range grows or shrinks, and pulled back to nothing it is a moment again. */
   const dragMarkerEnd = (e: React.PointerEvent, m: Marker) => {
-    if (e.button !== 0 || m.end === undefined) return;
+    if (e.button !== 0) return;
     e.stopPropagation();
+    setMarkerPick(m.id);
     const from = e.clientX;
-    const targets = getSnapTargets().filter((t) => t !== m.end);
+    const base = m.end ?? m.t;
+    const targets = getSnapTargets().filter((t) => t !== m.end && t !== m.t);
     let moved = false;
     const move = (ev: PointerEvent) => {
       if (Math.abs(ev.clientX - from) < 3 && !moved) return;
       moved = true;
-      let to = Math.max(m.t + 0.1, Math.min(length, m.end! + (ev.clientX - from) / pps));
+      let to = Math.max(m.t, Math.min(length, base + (ev.clientX - from) / pps));
       let snapTime: number | null = null;
       if (!snapOff()) {
         const s = findSnap(to, targets);
@@ -1552,10 +1557,46 @@ export default function TimeStrip() {
     window.addEventListener("pointerup", up);
   };
 
-  /** Drag a marker along the ruler. A click on it takes the playhead there. */
+  /** Pull a range's left edge along the ruler (#344): its start moves, its end stays. */
+  const dragMarkerStart = (e: React.PointerEvent, m: Marker) => {
+    if (e.button !== 0 || m.end === undefined) return;
+    e.stopPropagation();
+    setMarkerPick(m.id);
+    const from = e.clientX;
+    const end = m.end;
+    const targets = getSnapTargets().filter((t) => t !== m.t && t !== end);
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (Math.abs(ev.clientX - from) < 3 && !moved) return;
+      moved = true;
+      let to = Math.max(0, Math.min(end - 0.1, m.t + (ev.clientX - from) / pps));
+      let snapTime: number | null = null;
+      if (!snapOff()) {
+        const s = findSnap(to, targets);
+        if (s && s.time < end - 0.1) {
+          to = s.time;
+          snapTime = s.time;
+        }
+      }
+      setSnap(snapTime);
+      dragPreview("update_marker", { id: frame!.id, markerId: m.id, t: to, end });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setSnap(null);
+      if (moved) dragCommit("Change a range marker");
+      else dragCancel();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  /** Drag a marker along the ruler. A click on it picks it, and never moves the playhead (#344). */
   const dragMarker = (e: React.PointerEvent, m: Marker) => {
     if (e.button !== 0 || markerEdit === m.id) return;
     e.stopPropagation();
+    setMarkerPick(m.id);
     const from = e.clientX;
     const targets = getSnapTargets().filter((t) => t !== m.t);
     let moved = false;
@@ -1582,10 +1623,7 @@ export default function TimeStrip() {
       window.removeEventListener("pointerup", up);
       setSnap(null);
       if (moved) dragCommit("Move a marker");
-      else {
-        pause();
-        seek(m.t);
-      }
+      else setMarkerPick(m.id);
       draggedMarker.current = false;
     };
     window.addEventListener("pointermove", move);
@@ -2112,17 +2150,15 @@ export default function TimeStrip() {
             {(frame.markers ?? [])
               .filter((m) => m.end !== undefined)
               .map((m) => (
-                <i key={`range-${m.id}`} className="time-marker-range" data-name="marker-range" style={{ left: m.t * pps, width: (m.end! - m.t) * pps, "--marker": m.color } as React.CSSProperties}>
-                  <em className="time-marker-end" data-name="marker-end" aria-label="End of the range" title={`Ends at ${timeText(m.end!)}. Drag to change`} onPointerDown={(e) => dragMarkerEnd(e, m)} />
-                </i>
+                <i key={`range-${m.id}`} className="time-marker-range" data-name="marker-range" style={{ left: m.t * pps, width: (m.end! - m.t) * pps, "--marker": m.color } as React.CSSProperties} />
               ))}
             {(frame.markers ?? []).map((m) => (
               <b
                 key={m.id}
-                className="time-marker"
+                className={`time-marker${markerPick === m.id ? " picked" : ""}`}
                 data-name="marker"
                 style={{ left: m.t * pps, "--marker": m.color } as React.CSSProperties}
-                title={`${m.name || "Marker"}, ${m.end !== undefined ? `${timeText(m.t)} to ${timeText(m.end)}` : timeText(m.t)}. Click to go there, drag to move, double-click to rename, right-click for more`}
+                title={`${m.name || "Marker"}, ${m.end !== undefined ? `${timeText(m.t)} to ${timeText(m.end)}` : timeText(m.t)}. Drag to move it. Pull its edge to make it longer or shorter. Double-click to rename, right-click for more`}
                 onPointerDown={(e) => dragMarker(e, m)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
@@ -2130,6 +2166,7 @@ export default function TimeStrip() {
                 }}
                 onContextMenu={(e) => rightClick(e, markerMenu(frame.id, m.id, () => setMarkerEdit(m.id)))}
               >
+                {m.end !== undefined && <em className="time-marker-grip start" data-name="marker-start" title="Pull to change where it starts" onPointerDown={(e) => dragMarkerStart(e, m)} />}
                 {markerEdit === m.id ? (
                   <input
                     className="time-marker-name"
@@ -2151,6 +2188,13 @@ export default function TimeStrip() {
                 ) : (
                   m.name && <span>{m.name}</span>
                 )}
+                <em
+                  className="time-marker-grip end"
+                  data-name="marker-end"
+                  style={m.end !== undefined ? ({ left: (m.end - m.t) * pps } as React.CSSProperties) : undefined}
+                  title={m.end !== undefined ? `Ends at ${timeText(m.end)}. Pull to change` : "Pull to make it last longer"}
+                  onPointerDown={(e) => dragMarkerEnd(e, m)}
+                />
               </b>
             ))}
             {/* a comment made at a moment is a marker too, with its number for a head */}

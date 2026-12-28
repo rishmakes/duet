@@ -245,18 +245,8 @@ export function clipMenu(el: El, opt: { mark?: KeyMark; unpick: () => void; tran
 
 /** A marker on the timeline's ruler. */
 export function markerMenu(sceneId: string, markerId: string, rename: () => void): MenuEntry[] {
-  const scene = currentDoc().elements[sceneId];
-  const m = scene?.markers?.find((k) => k.id === markerId);
-  // a marker can mark a stretch of time (#344): to the playhead when it is later, or two seconds
-  const now = getState().clock.t;
-  const range: MenuEntry[] = !m
-    ? []
-    : m.end === undefined
-      ? [{ label: "Make it a range", name: "marker-range", run: () => dispatch("update_marker", { id: sceneId, markerId, end: now > m.t + 0.1 ? now : m.t + 2 }) }]
-      : [{ label: "Make it a moment", name: "marker-moment", run: () => dispatch("update_marker", { id: sceneId, markerId, end: null }) }];
   return [
     { label: "Rename", name: "rename-marker", run: rename },
-    ...range,
     { colors: MARKER_COLORS, name: "marker-colour", pick: (color) => dispatch("update_marker", { id: sceneId, markerId, color }) },
     "line",
     { label: "Remove marker", name: "remove-marker", run: () => dispatch("remove_marker", { id: sceneId, markerId }) },

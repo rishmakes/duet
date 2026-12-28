@@ -32,6 +32,18 @@ describe("range markers (#344)", () => {
     expect(d.elements.f.markers[0].end).toBe(6);
   });
 
+  it("pulling the start edge keeps the end, and pulling an edge back to nothing makes a moment (#344)", () => {
+    let d = runCommand(scene(), "add_marker", { id: "f", markerId: "m", t: 4, end: 9 });
+    d = runCommand(d, "update_marker", { id: "f", markerId: "m", t: 2, end: 9 });
+    expect(d.elements.f.markers[0]).toMatchObject({ t: 2, end: 9 });
+    const pulledBack = runCommand(d, "update_marker", { id: "f", markerId: "m", end: 2 });
+    expect(pulledBack.elements.f.markers[0]).not.toHaveProperty("end");
+    expect(pulledBack.elements.f.markers[0].t).toBe(2);
+    // a moment pulled out becomes a range
+    const out = runCommand(pulledBack, "update_marker", { id: "f", markerId: "m", end: 5 });
+    expect(out.elements.f.markers[0]).toMatchObject({ t: 2, end: 5 });
+  });
+
   it("the AI reads moments and ranges with their names", () => {
     let d = runCommand(scene(), "add_marker", { id: "f", t: 1, name: "Hook" });
     d = runCommand(d, "add_marker", { id: "f", t: 4, end: 9, name: "Intro" });

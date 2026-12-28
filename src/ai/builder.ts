@@ -194,12 +194,12 @@ export const BUILDER_TOOLS: ToolDef[] = [
   {
     name: "dev_drag_marker",
     description:
-      "Builder tool. In Edit or Motion, drag a marker on the timeline's ruler the way a hand would: its head moves it (a range moves whole), part end drags a range marker's end (#344). The answer says where the marker is after.",
+      "Builder tool. In Edit or Motion, drag a marker on the timeline's ruler the way a hand would: its head moves it (a range moves whole), part end pulls its right edge (a moment becomes a range), part start pulls a range's left edge. Click: by 0 presses the head and lets go, which picks it and does not move the playhead. (#344) The answer says where the marker is after.",
     inputSchema: {
       type: "object",
       properties: {
         marker: { ...str, description: "The marker's name, or its number counting from the left (1 is the first)." },
-        part: { ...str, description: "head (the default) or end." },
+        part: { ...str, description: "head (the default), start or end." },
         by: { ...num, description: "Seconds to drag it, minus for left." },
       },
       required: ["marker", "by"],
@@ -1022,18 +1022,18 @@ async function dragMarkerOnRuler(a: Args): Promise<ToolResult> {
   const want = String(a.marker ?? "");
   const m = /^\d+$/.test(want) ? marks[Number(want) - 1] : marks.find((k) => k.name === want);
   if (!m) return fail(`No marker "${want}". There are: ${marks.map((k, i) => `${i + 1} ${k.name || "(no name)"} at ${k.t}s`).join(", ")}.`);
-  const part = a.part === "end" ? "end" : "head";
-  if (part === "end" && m.end === undefined) return fail("That marker is a moment, not a range. Use Make it a range in its right-click menu first.");
+  const part = a.part === "end" || a.part === "start" ? a.part : "head";
+  if (part === "start" && m.end === undefined) return fail("That marker is a moment, so it has no start edge to pull. Pull its end first.");
   const by = Number(a.by);
   if (!Number.isFinite(by)) return fail("Say how many seconds to drag it, as by.");
   const head = Array.from(document.querySelectorAll<HTMLElement>('.time-marker[data-name="marker"]'))[marks.indexOf(m)];
-  const band = m.end !== undefined ? Array.from(document.querySelectorAll<HTMLElement>(".time-marker-range"))[marks.filter((k) => k.end !== undefined).indexOf(m)] : undefined;
   if (!head) return fail("The timeline's ruler is not on screen.");
-  // how many pixels a second is, read off the marker itself
-  const pps = band ? band.offsetWidth / (m.end! - m.t) : m.t > 0.2 ? head.offsetLeft / m.t : NaN;
-  if (!(pps > 0)) return fail("Cannot tell the timeline's scale from this marker, which sits at the very start. Make it a range first.");
-  const target = part === "end" ? band?.querySelector<HTMLElement>(".time-marker-end") : head;
-  if (!target) return fail("The range's end is not on screen.");
+  // how many pixels a second is, read off the marker itself: a range's end grip sits a whole range from the head's left edge
+  const endGrip = head.querySelector<HTMLElement>('[data-name="marker-end"]');
+  const pps = m.end !== undefined && endGrip ? endGrip.offsetLeft / (m.end - m.t) : m.t > 0.2 ? head.offsetLeft / m.t : NaN;
+  if (!(pps > 0)) return fail("Cannot tell the timeline's scale from this marker, which sits at the very start. Pull its end out first, or move it.");
+  const target = part === "head" ? head : head.querySelector<HTMLElement>(`[data-name="marker-${part}"]`);
+  if (!target) return fail(`The marker's ${part} is not on screen.`);
   target.scrollIntoView({ block: "nearest", inline: "center" });
   await settle();
   const r = target.getBoundingClientRect();
