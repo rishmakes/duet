@@ -950,9 +950,10 @@ export default function PropertiesPanel() {
     );
   }
 
-  // captions are the work: the Caption styles tab is open with nothing picked, or only captions are picked
-  if (mode === "motion" && openScene && !cutId && (els.length ? els.every((e) => isCaption(doc, e.id)) : captionsTab)) {
-    return <CaptionCustomize top={header(false)} />;
+  // captions are the work: the Caption styles tab is open with nothing picked, or only captions are picked.
+  // Their styles are the Properties view; Colour stays one button away
+  if (tab !== "color" && mode === "motion" && openScene && !cutId && (els.length ? els.every((e) => isCaption(doc, e.id)) : captionsTab)) {
+    return <CaptionCustomize top={switchElement} />;
   }
 
   if (tab === "color") {
