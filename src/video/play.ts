@@ -1,6 +1,7 @@
 import { currentDoc, getState, select, setClock, subscribe } from "../state/store";
-import { clipReport, clipsIn, clipsReady, clockFromClip, headStart, onClipPicture, syncClips } from "./clips";
-import { clockNow, onSoundReady, syncSound } from "./audioClock";
+import { clipReport, clipsIn, clipsReady, onClipPicture, syncClips } from "./clips";
+import { clockNow, onSoundReady, soundAwake, syncSound } from "./audioClock";
+import { notePlay } from "./playLog";
 import { logError } from "../errorLog";
 import { getLayout } from "../ui/layout";
 import type { El } from "../document/types";
@@ -9,7 +10,7 @@ import type { El } from "../document/types";
 
 let raf = 0;
 let last = 0;
-/** How fast the clock runs: 1 is play, 2 to 8 faster, negative backwards. Clips only lead the clock at 1. */
+/** How fast the clock runs: 1 is play, 2 to 8 faster, negative backwards. Sound is heard only at 1. */
 let rate = 1;
 /** Playing started inside the work area, so it keeps to it. Started outside, it plays the whole scene from there. */
 let inWork = true;
@@ -28,17 +29,17 @@ function tick(now: number) {
   }
   if (waitingSince !== null) {
     last = now;
-    if (clipsReady(currentDoc(s), scene.id, s.clock.t) || now - waitingSince > MOST_WAIT) {
+    if ((soundAwake() && clipsReady(currentDoc(s), scene.id, s.clock.t)) || now - waitingSince > MOST_WAIT) {
       waitingSince = null;
       setClock({});
     }
     raf = requestAnimationFrame(tick);
     return;
   }
-  // a playing clip sets the pace; with none, the clock runs on its own
+  // the voice sets the pace; without sound, or at another speed, the clock runs on its own
   const own = s.clock.t + (rate * (now - last)) / 1000;
   const heard = rate === 1 ? clockNow() : null;
-  const t = heard !== null ? Math.max(s.clock.t, heard) : rate === 1 ? clockFromClip(currentDoc(s), scene.id, s.clock.t) ?? own : own;
+  const t = heard !== null ? Math.max(s.clock.t, heard) : own;
   last = now;
   // running backwards, it stops at the start of the work area, or of the frame
   if (rate < 0) {
@@ -204,14 +205,13 @@ export function wireClips() {
     const doc = currentDoc(s);
     const lead = s.clock.playing && clipsLead() && waitingSince === null;
     const now = `${s.clock.scene}|${s.clock.t}|${lead}`;
-    const same = now === was && doc === lastDoc;
-    // in the moment between Play and the voice the playhead rests, but the picture has to set off
-    if (same && !(lead && (clockNow() ?? Infinity) < s.clock.t)) return;
+    if (now === was && doc === lastDoc) return;
     was = now;
     lastDoc = doc;
-    // sound first: it decides whether the clips only give the picture
-    if (!same) syncSound(doc, s.clock.scene, s.clock.t, lead, s.clock.scene && doc.elements[s.clock.scene]?.duration ? clipsIn(doc, s.clock.scene) : [], headStart());
+    // sound first: it decides which clips need a player to be heard
+    syncSound(doc, s.clock.scene, s.clock.t, lead, s.clock.scene && doc.elements[s.clock.scene]?.duration ? clipsIn(doc, s.clock.scene) : []);
     syncClips(doc, s.clock.scene, s.clock.t, lead);
+    notePlay(doc, s.clock.scene ? doc.elements[s.clock.scene] : null, s.clock.t, lead);
   });
   // a file's sound finished loading: run the sync again so a clip waiting for it joins the clock
   onSoundReady(() => setClock({}));

@@ -42,25 +42,17 @@ export const onSoundReady = (fn: () => void) => {
   onReady = fn;
 };
 
-/** Turn the audio clock off with `localStorage.setItem("duet.oldSound", "1")`: the clips' own players are heard again. */
-const allowed = () => {
-  try {
-    return localStorage.getItem("duet.oldSound") !== "1";
-  } catch {
-    return true;
-  }
-};
-
 function context(): AudioContext | null {
   if (ctx) return ctx;
   if (typeof AudioContext === "undefined") return null;
-  ctx = new AudioContext({ latencyHint: "interactive" });
+  // roomy steps: a busy computer drops bits of sound in small ones, and the pictures wait for what is heard anyway (#531)
+  ctx = new AudioContext({ latencyHint: "playback" });
   return ctx;
 }
 
 /** Start reading a file's sound into memory, once. */
 export function loadSound(src: string) {
-  if (!src || buffers.has(src) || loading.has(src) || !allowed()) return;
+  if (!src || buffers.has(src) || loading.has(src)) return;
   const c = context();
   if (!c) return;
   const job = (async () => {
@@ -111,8 +103,8 @@ function prepareLong(key: string) {
     });
 }
 
-/** Whether a long file's sound is still being prepared: it plays the old way until then. */
-export const preparingSound = (src: string) => preparing.has(src);
+/** Whether a file's sound is being read right now, which takes a moment. A long file being prepared does not count. */
+export const soundLoading = (src: string) => loading.has(src);
 
 /** Read one piece of a long file's prepared sound, once. Null when it cannot be read. */
 function readPiece(src: string, n: number): Promise<AudioBuffer | null> {
@@ -164,7 +156,7 @@ export function piecesOf(offset: number, length: number): { n: number; from: num
 }
 
 /** Whether a clip is heard through the audio clock: its sound is in memory, or prepared in pieces (at its speed, when changed). */
-export const viaClock = (el: El) => allowed() && ((el.speed || 1) === 1 ? !!buffers.get(el.src) || longs.has(el.src) : longs.has(soundKey(el)));
+export const viaClock = (el: El) => ((el.speed || 1) === 1 ? !!buffers.get(el.src) || longs.has(el.src) : longs.has(soundKey(el)));
 const fileSeconds = (src: string) => buffers.get(src)?.duration ?? longs.get(src)?.seconds ?? 0;
 
 export type Planned = {
@@ -246,12 +238,20 @@ const readyCount = () => [...buffers.values()].filter(Boolean).length + longs.si
 /** Seconds between the clock reaching the speakers and the sound being heard, so the picture is not ahead of it. */
 const lag = () => (ctx ? (ctx.outputLatency || 0) + ctx.baseLatency : 0);
 
-/** Whether the audio clock is running the playhead right now. */
-export const clockRunning = () => on;
+/**
+ * Wake the computer's sound, which takes a moment the first time and after sleep. True once it runs, or when there is
+ * none: playing starts then.
+ */
+export function soundAwake(): boolean {
+  const c = context();
+  if (!c || c.state === "running") return true;
+  void c.resume().catch((e) => logError("audio clock", e));
+  return false;
+}
 
-/** The moment of the frame it is now, from the audio clock, or null when it is not running. */
+/** The moment of the frame it is now, from the audio clock, or null when it is not running, so the playhead never waits for a sound that went away. */
 export function clockNow(): number | null {
-  if (!on || !ctx) return null;
+  if (!on || ctx?.state !== "running") return null;
   return t0 + (ctx.currentTime - c0) - lag();
 }
 
@@ -343,12 +343,11 @@ function schedule(doc: Doc, scene: El, t: number, ids: string[], now: number) {
   feedLong();
 }
 
-/** Start the clock at a moment of a frame, `after` seconds from now, and sound everything from there. */
-function begin(doc: Doc, scene: El, t: number, ids: string[], after = 0) {
+/** Start the clock at a moment of a frame, and sound everything from there. */
+function begin(doc: Doc, scene: El, t: number, ids: string[]) {
   const c = context();
   if (!c) return;
-  if (c.state !== "running") void c.resume();
-  c0 = c.currentTime + after;
+  c0 = c.currentTime;
   t0 = t;
   on = true;
   scheduledFor = doc;
@@ -360,18 +359,17 @@ function begin(doc: Doc, scene: El, t: number, ids: string[], after = 0) {
 /**
  * Keep the sound in step with the playhead. Called whenever the clock or the document changes. Playing
  * normally forwards starts it, a change to the design or a jump of the playhead sounds everything again
- * from the new place, and anything else stops it. After Play it begins `headStart` seconds later: a picture takes a
- * moment to get going, and the two set off together (#531).
+ * from the new place, and anything else stops it.
  */
-export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: boolean, ids: string[], headStart = 0) {
+export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: boolean, ids: string[]) {
   const scene = sceneId ? doc.elements[sceneId] : null;
   for (const id of ids) {
     const el = doc.elements[id];
     if (!el?.src) continue;
     loadSound(el.src);
-    if ((el.speed || 1) !== 1 && allowed() && context()) prepareLong(soundKey(el));
+    if ((el.speed || 1) !== 1 && context()) prepareLong(soundKey(el));
   }
-  if (!playing || !scene?.duration || !allowed() || !context()) {
+  if (!playing || !scene?.duration || !soundAwake() || !ctx) {
     if (on) {
       on = false;
       stopAll();
@@ -379,7 +377,7 @@ export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: 
     return;
   }
   const mine = clockNow();
-  if (!on) return begin(doc, scene, t, ids, headStart);
+  if (!on) return begin(doc, scene, t, ids);
   feedLong();
   // the playhead was moved by hand: sound it all from there
   if (sceneId !== scheduledScene || Math.abs((mine ?? t) - t) > 0.1) return begin(doc, scene, t, ids);
@@ -388,14 +386,8 @@ export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: 
   // Starting the clock again from the playhead repeated the last bit of sound at every change (#531)
   scheduledFor = doc;
   scheduledReady = readyCount();
-  const now = Math.max(ctx!.currentTime, c0);
+  const now = ctx.currentTime;
   schedule(doc, scene, t0 + (now - c0), ids, now);
-}
-
-/** Stop everything now. */
-export function stopSound() {
-  on = false;
-  stopAll();
 }
 
 /** The audio clock in words. For checking Duet itself. */

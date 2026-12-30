@@ -1,20 +1,21 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { shownSpanOf } from "../document/moves";
-import { fileTimeAt, frameTimeAt, spanOf } from "../document/time";
+import { fileTimeAt, spanOf } from "../document/time";
 import { playsFile } from "../document/types";
 import type { Doc, El } from "../document/types";
 import { logError } from "../errorLog";
 import { hiddenHere } from "../document/tracks";
 import { gainAt } from "../document/sound";
-import { clockNow, clockRunning, viaClock } from "./audioClock";
+import { soundLoading, viaClock } from "./audioClock";
+import { Frames } from "./frames";
 
 /**
- * The players behind video clips on the canvas. Each clip has its own hidden player, so the clip coming
- * next can wait on its first picture while the one before it plays, and a cut never stalls. The canvas
- * draws whatever picture a clip's player is on, so a clip is kept in step with the clock from here.
+ * What the canvas shows of each video clip. Duet decodes the pictures itself (Frames) and shows the one that belongs to
+ * the playhead, which follows the voice. So nothing here plays on its own, and nothing has to be brought back in step.
  *
- * On the canvas a player plays a light copy of the file once Duet has made one: smaller, and quick to
- * jump around in. Making a video uses players on the original file, so nothing is lost in the result.
+ * The browser's own player is the backup, for a file Duet cannot decode, until its light copy is made, and for the sound
+ * of a clip the voice's clock does not have yet. A light copy is smaller than the file, and quick to jump around in. A
+ * video is made from the original files, so nothing is lost in the result.
  */
 
 /** One player for each file, only for questions about the file itself, such as how long it is. */
@@ -84,6 +85,12 @@ function lightPlayer(src: string, into: Map<string, HTMLMediaElement>, key: stri
   const copy = copies.get(src);
   if (copy) v.src = convertFileSrc(copy);
   else askPreview(src);
+  // a light copy that got damaged is left alone, and the file itself plays
+  v.addEventListener("error", () => {
+    if (!copies.has(src) || v.src !== convertFileSrc(copies.get(src)!)) return;
+    copies.delete(src);
+    v.src = convertFileSrc(src);
+  });
   return v;
 }
 
@@ -110,8 +117,6 @@ function letGoOfOldClips(keep: Set<string>, playing: boolean) {
     fileOf.delete(v);
     wanted.delete(v);
     heading.delete(v);
-    rolling.delete(v);
-    setOff.delete(v);
     clearTimeout(settleTimers.get(v));
     settleTimers.delete(v);
   }
@@ -125,7 +130,6 @@ function moveToCopy(v: HTMLMediaElement, copy: string) {
   v.addEventListener(
     "loadedmetadata",
     () => {
-      jumpLog.push({ v, why: "moved to light copy", when: performance.now() });
       v.currentTime = at;
     },
     { once: true },
@@ -170,23 +174,76 @@ export function playableUrl(src: string): string {
   return convertFileSrc(copy ?? src);
 }
 
-/**
- * The picture a clip is on right now, or null while it is not ready. With an id, the clip's player on its
- * original file, once seekClips has moved it. While a video is made, the canvas on screen keeps showing
- * its own light players where they were.
- */
-export function clipPicture(src: string, id?: string): HTMLVideoElement | null {
-  if (!src) return null;
-  const v = id ? fullPlayers.get(id) : player(src);
+/** The picture of a clip's original file that seekClips moved to, or null while it is not ready. */
+export function clipPicture(id: string): HTMLVideoElement | null {
+  const v = fullPlayers.get(id);
   return v instanceof HTMLVideoElement && v.readyState >= 2 ? v : null;
 }
 
-/** The picture a clip on the canvas is on right now, from its own player, or null while it is not ready. */
-export function clipPictureOf(el: { id: string; src: string }): HTMLVideoElement | null {
-  if (!el.src) return null;
-  const v = clipPlayer(el);
-  return v instanceof HTMLVideoElement && v.readyState >= 2 ? v : null;
+// ---- the pictures Duet decodes itself ----
+
+/** What a clip shows, and what takes over from it once the file's light copy is made and has the same picture. */
+type Showing = { frames: Frames; coming: Frames | null; at: number; used: number };
+const showing = new Map<string, Showing>();
+/** How long a clip out of sight keeps its last picture, so scrubbing back to it is never black. */
+const KEEP_MS = 10_000;
+
+/** Light copies Duet could not decode, such as damaged ones: their clips are read from the file itself. */
+const unusable = new Set<string>();
+
+/** What is coming takes over once it has the picture of the moment, so nothing is seen of it. */
+function takeOver(s: Showing) {
+  if (!s.coming || !(s.coming.failed || s.coming.isReady(s.at))) return;
+  if (s.coming.failed && !s.frames.failed) {
+    unusable.add(s.coming.path);
+    s.coming.close();
+    s.coming = null;
+    return;
+  }
+  s.frames.close();
+  s.frames = s.coming;
+  s.coming = null;
 }
+
+/** Put a clip on the picture of a moment of its file. Null when Duet cannot decode this file itself. */
+function showPicture(el: El, at: number): Frames | null {
+  const copy = copies.get(el.src);
+  if (!copy) askPreview(el.src);
+  let s = showing.get(el.id);
+  if (copy && s?.frames.failed && s.frames.path === copy) unusable.add(copy);
+  const path = copy && !unusable.has(copy) ? copy : el.src;
+  if (!s) showing.set(el.id, (s = { frames: new Frames(path, () => changed()), coming: null, at, used: 0 }));
+  s.used = performance.now();
+  s.at = at;
+  if (path !== (s.coming ?? s.frames).path) {
+    s.coming?.close();
+    const mine = s;
+    s.coming = new Frames(path, () => {
+      takeOver(mine);
+      changed();
+    });
+  }
+  s.coming?.show(at);
+  takeOver(s);
+  s.frames.show(at);
+  return s.frames.failed ? null : s.frames;
+}
+
+/** Clips out of use let go of the computer's video decoding at once, and of their last picture after a while. */
+function restPictures(inUse: Set<string>) {
+  const now = performance.now();
+  for (const [id, s] of showing) {
+    if (inUse.has(id)) continue;
+    s.frames.rest();
+    s.coming?.rest();
+    if (now - s.used < KEEP_MS) continue;
+    s.frames.close();
+    s.coming?.close();
+    showing.delete(id);
+  }
+}
+
+// ---- the browser's own player, the backup ----
 
 /**
  * The last picture each paused player showed, kept so that while scrubbing, when the next one is still
@@ -215,12 +272,14 @@ function keepPicture(v: HTMLVideoElement) {
   }
 }
 
-/**
- * The picture a clip on the canvas is on right now, from its own player. While it is jumping to another
- * moment, the last picture it showed; null only before it has shown any.
- */
-export function clipShownOf(el: { id: string; src: string }): HTMLVideoElement | HTMLCanvasElement | null {
+/** The picture a clip on the canvas shows right now: while the next one is coming the last one, and null only before the first. */
+export function clipShownOf(el: El): HTMLVideoElement | HTMLCanvasElement | null {
   if (!el.src) return null;
+  const s = showing.get(el.id);
+  if (s) s.used = performance.now();
+  // a clip in a frame that is not on the timeline shows where it begins
+  const f = s ? (s.frames.failed ? null : s.frames) : showPicture(el, el.clipFrom);
+  if (f) return f.at === null ? null : f.canvas;
   const v = clipPlayer(el);
   if (!(v instanceof HTMLVideoElement)) return null;
   if (v.readyState >= 2 && !v.seeking && v.videoWidth) {
@@ -231,14 +290,15 @@ export function clipShownOf(el: { id: string; src: string }): HTMLVideoElement |
   return lastShown.get(v)?.canvas ?? null;
 }
 
-// ---- scrubbing: one jump at a time, and only to where the playhead is now ----
+/** Where in its file the picture on the canvas is, or null while there is none. */
+export function clipMoment(id: string): number | null {
+  const f = showing.get(id)?.frames;
+  if (f && !f.failed) return f.at;
+  const v = clipPlayers.get(id);
+  return v && v.readyState >= 2 && !v.seeking ? v.currentTime : null;
+}
 
-/** Every jump a player was told to make, and why, so a test can say what made a picture jump (#531). */
-const jumpLog: { v: HTMLMediaElement; why: string; when: number }[] = [];
-export const jumpsOf = (el: { id: string }, since: number) => {
-  const v = clipPlayers.get(el.id);
-  return jumpLog.filter((j) => j.v === v && j.when >= since).map((j) => j.why);
-};
+// scrubbing a player: one jump at a time, and only to where the playhead is now
 
 /** Where each player should be, and where its jump in flight is heading. */
 const wanted = new Map<HTMLMediaElement, number>();
@@ -249,9 +309,7 @@ const settleTimers = new Map<HTMLMediaElement, ReturnType<typeof setTimeout>>();
  * Every jump of a player on the canvas goes through here. Its picture is kept first, so that while the jump
  * is in flight the canvas shows the picture just seen, not an older one kept the last time it was paused (#462).
  */
-function jump(v: HTMLMediaElement, at: number, quick: boolean, why = "scrub") {
-  jumpLog.push({ v, why, when: performance.now() });
-  if (jumpLog.length > 500) jumpLog.splice(0, 250);
+function jump(v: HTMLMediaElement, at: number, quick: boolean) {
   if (v instanceof HTMLVideoElement && v.readyState >= 2 && !v.seeking && v.videoWidth) keepPicture(v);
   heading.set(v, at);
   // a quick jump lands on the nearest picture that is fast to show; the exact one follows when the hand stops
@@ -304,15 +362,14 @@ export function fileLength(src: string): Promise<number> {
   });
 }
 
-/** What a clip's player is doing, in words. For checking Duet itself. */
-export function clipState(src: string, id?: string): string {
-  const v = (id && clipPlayers.get(id)) || players.get(src);
-  if (!v) return "no player";
-  if (v.error) return `failed (${v.error.code})`;
-  // the same test clipShownOf makes: when it fails, the canvas shows the last picture it kept
-  const live = !(v instanceof HTMLVideoElement) || (v.readyState >= 2 && !v.seeking && v.videoWidth > 0);
-  const kept = v instanceof HTMLVideoElement ? lastShown.get(v)?.at : undefined;
-  return `${v.paused ? "paused" : "playing"} at ${Math.round(v.currentTime * 100) / 100}s, ready ${v.readyState}${v.seeking ? ", jumping" : ""}${live ? "" : kept === undefined ? ", shows nothing" : `, shows kept picture from ${Math.round(kept * 100) / 100}s`}`;
+/** What a clip is doing, in words. For checking Duet itself. */
+export function clipState(id: string): string {
+  const s = showing.get(id);
+  const v = clipPlayers.get(id);
+  const player = v ? `${v.error ? `player failed (${v.error.code})` : `player ${v.paused ? "paused" : "playing"}`} at ${v.currentTime.toFixed(2)} s, ready ${v.readyState}${v.seeking ? ", jumping" : ""}` : "no player";
+  const copy = s?.coming ? `, light copy coming (${s.coming.state()})` : "";
+  if (!s || s.frames.failed) return `${player}${s ? `, ${s.frames.state()}` : ""}${copy}`;
+  return `${s.frames.state()}${copy}${v && !v.paused ? `, heard from its own ${player}` : ""}`;
 }
 
 /** How long a clip's file is, in seconds, or 0 while that is not known yet. */
@@ -332,144 +389,97 @@ export const clipsIn = (doc: Doc, sceneId: string) => {
   return out;
 };
 
-/** How far ahead of the playhead a clip coming next is put on its first picture, in seconds. */
+/** Clips this near the playhead, in seconds, are put on the picture they will show, so a cut is never late. */
 const LOOK_AHEAD = 2;
-/**
- * How much of a clip coming next plays before its cut, silent and out of sight, in seconds: it is already moving, and
- * in step with the voice, when the playhead reaches it.
- */
-const ROLL_IN = 0.7;
-/** How far behind the clock a clip may be and still set its pace, in seconds: about two pictures. */
-const LATE = 0.07;
-/** Players of clips coming next that are already rolling silently towards their cut. */
-const rolling = new Set<HTMLMediaElement>();
+/** How many of them at most: each one decodes. */
+const MOST_NEXT = 2;
+/** How far a player may be from the playhead while it plays, in seconds. Below that it is left alone: every jump of a playing player is seen and heard. */
+const FAR = 0.5;
 
-/** Put every clip of a frame on the picture that belongs to this moment, and play or hold it. */
+/** Put every clip of a frame on the picture that belongs to this moment. */
 export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: boolean) {
   if (held) return;
-  const live = new Set<string>();
   const scene = sceneId ? doc.elements[sceneId] : null;
+  const pictures = new Set<string>();
+  /** The browser's players in use, and the ones of them that may be playing. */
+  const own = new Set<string>();
+  const ownPlaying = new Set<string>();
   if (scene?.duration) {
+    const near: { el: El; at: number; away: number }[] = [];
     for (const id of clipsIn(doc, scene.id)) {
       const el = doc.elements[id];
       const { start, end } = spanOf(el, scene);
       const shown = shownSpanOf(doc, el, scene);
-      if (t < shown.start || t >= shown.end) continue;
-      live.add(id);
-      const v = clipPlayer(el);
+      if (t < shown.start || t >= shown.end) {
+        // playing only looks ahead; a hand on the playhead may go either way
+        const away = t < shown.start ? shown.start - t : playing ? Infinity : t - shown.end;
+        if (el.type === "video" && away <= LOOK_AHEAD) near.push({ el, away, at: fileTimeAt(el, start, t < shown.start ? shown.start : shown.end - 0.001) });
+        continue;
+      }
       const at = fileTimeAt(el, start, t);
+      const frames = el.type === "video" ? showPicture(el, at) : null;
+      if (frames) pictures.add(id);
+      const clocked = viaClock(el);
+      // with its picture from Duet and its sound on the voice's clock, a clip needs no player
+      const silent = !playing || clocked || (frames !== null && !frames.hasSound);
+      if (silent && (frames || el.type === "sound")) continue;
+      own.add(id);
+      ownPlaying.add(id);
+      const v = clipPlayer(el);
+      v.muted = clocked;
       // shown past its ends in a dissolve, it is not heard there: transitions change only the picture
       v.volume = t >= start && t < end ? gainAt(doc, el, scene, t) : 0;
-      // heard through the audio clock: the player only gives the picture, and a sound has nothing to show
-      const clocked = playing && clockRunning() && viaClock(el);
-      v.muted = clocked;
-      if (clocked && el.type === "sound") {
-        rolling.delete(v);
-        if (!v.paused) v.pause();
+      movePlayer(v, at, el.speed || 1, playing);
+    }
+    near.sort((a, b) => a.away - b.away);
+    for (const { el, at } of near.slice(0, MOST_NEXT)) {
+      if (showPicture(el, at)) {
+        pictures.add(el.id);
         continue;
       }
-      // in a dissolve past where its file has footage, a clip holds its end picture still
-      const last = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - 0.04 : Infinity;
-      if ((t < start || t >= end) && (at < 0 || at > last)) {
-        rolling.delete(v);
-        if (!v.paused) v.pause();
-        const hold = at < 0 ? 0 : last;
-        if (Math.abs(v.currentTime - hold) > 0.02) seekTo(v, hold);
-        continue;
-      }
-      if (playing) {
-        rolling.delete(v);
-        paceOf(v, el.speed || 1);
-        const heard = clocked ? clockNow() : null;
-        if (heard !== null) {
-          follow(v, fileTimeAt(el, start, heard), el.speed || 1);
-          continue;
-        }
-        // heard from its own player, the clip leads the clock (see clockFromClip); only a big gap means a jump.
-        // A player already on its picture is not moved again, or it would stall to find the same spot.
-        const gap = Math.abs(v.currentTime - at);
-        if (gap > 1 || (v.paused && gap > 0.05)) {
-          letGoOfScrub(v);
-          jump(v, at, false, "far off");
-        }
-        if (v.paused) void v.play().catch((e) => logError("clip", e));
-      } else {
-        paceOf(v, el.speed || 1);
-        if (!v.paused) v.pause();
-        if (Math.abs(v.currentTime - at) > 0.02) seekTo(v, at);
-      }
-    }
-    // a clip coming up next waits on its first picture, so it starts the moment the playhead reaches it
-    if (playing) {
-      for (const id of clipsIn(doc, scene.id)) {
-        const el = doc.elements[id];
-        const real = spanOf(el, scene).start;
-        const start = shownSpanOf(doc, el, scene).start;
-        if (start <= t || start > t + LOOK_AHEAD || live.has(id)) continue;
-        live.add(id);
-        const v = clipPlayer(el);
-        const rate = el.speed || 1;
-        const wait = waitPlace(el, real, start);
-        v.volume = 0;
-        const voice = fileTimeAt(el, real, clockNow() ?? t);
-        // it waits a little before its cut, and sets off as the voice gets there, so nothing has to jump at the cut
-        if (voice > wait - startLag * rate || !v.paused) {
-          paceOf(v, rate);
-          rolling.add(v);
-          follow(v, voice, rate);
-        } else if (!v.seeking && v.readyState >= 1 && Math.abs(v.currentTime - wait) > 0.02) {
-          wanted.set(v, wait);
-          jump(v, wait, false, "waiting before its cut");
-        }
-      }
-    }
-  }
-  // a clip waiting to come next is held on its first picture, not played
-  for (const [id, v] of clipPlayers) {
-    const el = doc.elements[id];
-    if (live.has(id) && el && scene && (t >= shownSpanOf(doc, el, scene).start || (playing && rolling.has(v)))) continue;
-    rolling.delete(v);
-    if (!v.paused) v.pause();
-  }
-  for (const v of players.values()) if (!v.paused) v.pause();
-  if (playing || !scene?.duration) clearTimeout(nextTimer);
-  else getNextReady(doc, scene.id, t);
-  letGoOfOldClips(live, playing);
-}
-
-/** Where in its file a clip coming next waits: a little before its cut, or on its first picture when that is all its file has. */
-const waitPlace = (el: El, real: number, shown: number) => Math.max(0, fileTimeAt(el, real, shown) - ROLL_IN * (el.speed || 1));
-
-let nextTimer: ReturnType<typeof setTimeout> | undefined;
-/** Once the playhead rests, the clips just after it get ready too, so a cut right after Play is not late (#531). */
-function getNextReady(doc: Doc, sceneId: string, t: number) {
-  clearTimeout(nextTimer);
-  nextTimer = setTimeout(() => {
-    const scene = doc.elements[sceneId];
-    const next = clipsIn(doc, sceneId)
-      .map((id) => ({ el: doc.elements[id], shown: shownSpanOf(doc, doc.elements[id], scene).start }))
-      .filter(({ el, shown }) => el.type === "video" && shown > t && shown <= t + LOOK_AHEAD)
-      .sort((a, b) => a.shown - b.shown)
-      .slice(0, MAX_CLIP_PLAYERS - 1);
-    for (const { el, shown } of next) {
+      own.add(el.id);
       const v = clipPlayer(el);
-      const wait = waitPlace(el, spanOf(el, scene).start, shown);
-      if (v.paused && Math.abs(v.currentTime - wait) > 0.02) seekTo(v, wait);
+      if (v.paused && Math.abs(v.currentTime - at) > 0.02) seekTo(v, Math.max(0, at));
     }
-  }, 250);
+  }
+  for (const [id, v] of clipPlayers) if (!ownPlaying.has(id) && !v.paused) v.pause();
+  restPictures(pictures);
+  letGoOfOldClips(own, playing);
 }
 
-/** Whether every clip at this moment is on its exact picture, with more to play. */
+/** Bring a player to a moment of its file, and play or hold it there. */
+function movePlayer(v: HTMLMediaElement, at: number, rate: number, playing: boolean) {
+  if (Math.abs(v.playbackRate - rate) > 0.001) v.playbackRate = rate;
+  // in a dissolve past where its file has footage, a clip holds its end picture still
+  const last = v.duration > 0 && Number.isFinite(v.duration) ? v.duration - 0.04 : Infinity;
+  const to = Math.max(0, Math.min(at, last));
+  if (!playing || to !== at) {
+    if (!v.paused) v.pause();
+    if (Math.abs(v.currentTime - to) > 0.02) seekTo(v, to);
+    return;
+  }
+  // where scrubbing last wanted it is over: a late jump would land in the middle of playing
+  wanted.delete(v);
+  clearTimeout(settleTimers.get(v));
+  const gap = Math.abs(v.currentTime - at);
+  if (!v.seeking && (gap > FAR || (v.paused && gap > 0.05))) jump(v, at, false);
+  if (v.paused) void v.play().catch((e) => logError("clip", e));
+}
+
+/** Whether playing can start at this moment: every clip is on its picture with more to come, and no sound is still being read. */
 export function clipsReady(doc: Doc, sceneId: string, t: number): boolean {
   const scene = doc.elements[sceneId];
   return clipsIn(doc, sceneId).every((id) => {
     const el = doc.elements[id];
     const { start, end } = spanOf(el, scene);
-    if (el.type !== "video" || t < start || t >= end) return true;
-    const v = clipPlayers.get(id);
+    if (t < start || t >= end) return true;
+    if (soundLoading(el.src)) return false;
+    if (el.type !== "video") return true;
     const at = fileTimeAt(el, start, t);
-    if (v?.error || (v && at > v.duration - 0.05)) return true;
-    return !!v && !v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - at) <= 0.03;
+    const f = showing.get(id)?.frames;
+    if (f && !f.failed) return f.isReady(at);
+    const v = clipPlayers.get(id);
+    return !!v && (!!v.error || at > v.duration - 0.05 || (!v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - at) <= 0.03));
   });
 }
 
@@ -477,116 +487,11 @@ export function clipsReady(doc: Doc, sceneId: string, t: number): boolean {
 export function clipReport(doc: Doc, sceneId: string, t: number): string {
   const scene = doc.elements[sceneId];
   if (!scene) return "no scene";
-  const out: string[] = [];
-  for (const id of clipsIn(doc, sceneId)) {
-    const el = doc.elements[id];
-    const { start, end } = spanOf(el, scene);
-    if (t < start || t >= end) continue;
-    const v = clipPlayers.get(id);
-    out.push(v ? `${el.name}: at ${v.currentTime.toFixed(2)}, ready ${v.readyState}, paused ${v.paused}, seeking ${v.seeking}, error ${v.error?.code ?? "none"}` : `${el.name}: no player`);
-  }
-  return out.join("; ") || "no clip here";
-}
-
-/**
- * Keeping a picture on the voice (#531). A player that jumps while it plays lands late by a different amount each time,
- * and on a Mac a change of its pace freezes it for about a quarter of a second (webkit.org/b/163433), so neither is ever
- * used to catch up. Instead a player waits, paused, on a picture a little ahead, and sets off as the voice gets there.
- * What it needs to get going is nearly the same every time, and Duet learns it from each start.
- */
-let startLag = 0.2;
-/** How long the voice should hold back after Play for its picture to be moving when it is heard. */
-export const headStart = () => startLag + 0.05;
-/** Players that set off a moment ago, and when, so how well they landed can be read once. */
-const setOff = new Map<HTMLMediaElement, number>();
-/** How far ahead of the voice a player last went to wait for it: more each time the voice got there first. */
-const waitAhead = new WeakMap<HTMLMediaElement, number>();
-
-/** How well the last players landed, so a test can say it. */
-const landings: { off: number; when: number }[] = [];
-export const landingsSince = (when: number) => landings.filter((l) => l.when >= when).map((l) => Math.round(l.off * 1000));
-
-/** What a player does about the voice, by how far ahead of it its picture is, in seconds of the frame. */
-export function step(ahead: number, paused: boolean, lag: number): "play on" | "wait" | "set off" | "go ahead and wait" {
-  if (!paused) return Math.abs(ahead) > 1 ? "go ahead and wait" : "play on";
-  if (ahead > 2.5 || ahead < lag - 0.06) return "go ahead and wait";
-  return ahead > lag ? "wait" : "set off";
-}
-
-/** How long a player takes to get going, learned half from the last guess and half from where it landed. One that landed far off had another reason and teaches nothing. */
-export const nextStartLag = (old: number, landedAhead: number): number => (Math.abs(landedAhead) > 0.25 ? old : Math.min(0.4, Math.max(0, old - landedAhead / 2)));
-
-/** Keep a player's picture on the voice, which is at `voice` in its file. */
-function follow(v: HTMLMediaElement, voice: number, rate: number) {
-  if (v.seeking || v.readyState < 2) return;
-  const ahead = (v.currentTime - voice) / rate;
-  const want = wanted.get(v);
-  letGoOfScrub(v);
-  // Play pressed right after scrubbing: the player is still on the nearest quick picture, so it goes to the exact one first
-  if (v.paused && want !== undefined && Math.abs(v.currentTime - want) > 0.01 && want > voice) return jump(v, want, false, "exact picture before playing");
-  const now = performance.now();
-  const next = step(ahead, v.paused, startLag);
-  if (next === "set off") {
-    setOff.set(v, now);
-    void v.play().catch((e) => logError("clip", e));
-  } else if (next === "go ahead and wait") {
-    // the voice was already past where it waited: it goes further ahead this time
-    const far = Math.min(1.5, (waitAhead.get(v) ?? 0.25) + 0.25);
-    waitAhead.set(v, far);
-    if (!v.paused) v.pause();
-    jump(v, voice + far * rate, false, "ahead of the voice");
-  } else if (next === "play on" && now - (setOff.get(v) ?? now) > 300) {
-    setOff.delete(v);
-    waitAhead.delete(v);
-    landings.push({ off: ahead, when: now });
-    if (landings.length > 100) landings.shift();
-    startLag = nextStartLag(startLag, ahead);
-  }
-}
-
-/** Forget where scrubbing last wanted a player, so a late jump of it never lands in the middle of playing. */
-function letGoOfScrub(v: HTMLMediaElement) {
-  wanted.delete(v);
-  clearTimeout(settleTimers.get(v));
-}
-
-/** A player's pace, set only when it really changes. */
-function paceOf(v: HTMLMediaElement, rate: number) {
-  if (Math.abs(v.playbackRate - rate) > 0.001) v.playbackRate = rate;
-}
-
-/**
- * The time a clip puts the clock at, or null when it should not lead. A clip that is late, has not started yet
- * or has run out does not hold the clock: the clock runs on and another clip, or its own timer, sets the pace.
- */
-export function clockLead(at: number, t: number): number | null {
-  if (at < t - LATE || at > t + 1) return null;
-  return Math.max(t, at);
-}
-
-/**
- * While a frame plays, the clock follows the clip that is playing, so the clip never has to jump to
- * catch the clock. Returns the frame time the clip is at, or null when no clip is playing.
- */
-export function clockFromClip(doc: Doc, sceneId: string, t: number): number | null {
-  const scene = doc.elements[sceneId];
-  if (!scene?.duration) return null;
-  for (const id of clipsIn(doc, sceneId)) {
-    const el = doc.elements[id];
-    const { start, end } = spanOf(el, scene);
-    if (t < start || t >= end) continue;
-    const v = clipPlayers.get(id);
-    if (!v) continue;
-    // with the audio clock running the clips never set the pace
-    if (clockRunning()) return null;
-    // a clip that is late does not hold the clock: the clock runs on, as in any editor
-    if (v.paused || v.seeking || v.readyState < 3) continue;
-    const at = frameTimeAt(el, start, v.currentTime);
-    const lead = clockLead(at, t);
-    if (lead === null) continue;
-    return lead;
-  }
-  return null;
+  const here = clipsIn(doc, sceneId).filter((id) => {
+    const { start, end } = spanOf(doc.elements[id], scene);
+    return t >= start && t < end;
+  });
+  return here.map((id) => `${doc.elements[id].name}: ${clipState(id)}`).join("; ") || "no clip here";
 }
 
 /** Move every clip of a frame to one moment and wait until its picture is there. */

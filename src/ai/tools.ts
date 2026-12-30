@@ -31,7 +31,7 @@ import type { CutMoveKind, Doc, El, Transcript } from "../document/types";
 import { invoke } from "@tauri-apps/api/core";
 import { addPicture, mimeFor, pictureOf, preloadPictures } from "../project/assets";
 import { renderPng } from "../project/exporter";
-import { clipPicture, clipPictureOf, fileLength, letGoOfOriginals, seekClips } from "../video/clips";
+import { clipPicture, clipShownOf, fileLength, letGoOfOriginals, seekClips } from "../video/clips";
 import { QUALITIES, defaultChoice, exportBusy, queueVideo } from "../video/scene";
 import { aboutTime, allJobs, appendRenderLog, askAgainIn, jobLine, jobsText, secondsLeft, setJobHooks } from "./jobs";
 import { recordStep } from "./trace";
@@ -1825,8 +1825,8 @@ async function colorReadings(a: Args): Promise<ToolResult> {
   } else {
     const scene = sceneOf(doc, el.id);
     if (scene && typeof a.t === "number") await seekClips(doc, scene.id, a.t);
-    pic = typeof a.t === "number" ? clipPicture(el.src, el.id) : clipPictureOf(el);
-    if (pic && !pic.videoWidth) pic = null;
+    pic = typeof a.t === "number" ? clipPicture(el.id) : clipShownOf(el);
+    if (pic instanceof HTMLVideoElement && !pic.videoWidth) pic = null;
   }
   const read = pic && gradeReadings(pic, a.original === true ? null : el.grade);
   letGoOfOriginals();

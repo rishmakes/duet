@@ -7,8 +7,12 @@ vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (s: string) => s, invok
 const starts: { when: number; offset: number }[] = [];
 let now = 0;
 const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} });
+let state = "running";
 class FakeContext {
-  state = "running";
+  get state() {
+    return state;
+  }
+  resume = async () => {};
   outputLatency = 0.16;
   baseLatency = 0;
   destination = {};
@@ -51,12 +55,14 @@ describe("the voice while a design plays (#531)", () => {
     expect(c.clockNow()).toBeCloseTo(before);
   });
 
-  it("begins a moment after Play, so the picture can set off with it", async () => {
+  it("never holds the playhead for a sound that went away: the clock says nothing until it runs again", async () => {
     const c = await import("./audioClock");
-    c.loadSound("a.mp3");
-    await vi.waitFor(() => expect(c.soundState()).toContain("1 files ready"));
-    c.syncSound(design(1), "s", 3, true, ["a"], 0.2);
-    expect(starts[0].offset).toBeCloseTo(3);
-    expect(starts[0].when).toBeCloseTo(0.2);
+    c.syncSound(design(1), "s", 0, true, ["a"]);
+    expect(c.clockNow()).not.toBeNull();
+    state = "suspended";
+    expect(c.clockNow()).toBeNull();
+    expect(c.soundAwake()).toBe(false);
+    state = "running";
+    expect(c.clockNow()).not.toBeNull();
   });
 });

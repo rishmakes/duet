@@ -6,7 +6,8 @@ import { inTestDesign, keepTestDesign, leaveTestDesign, openProjectAt, startTest
 import { homeDir } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { currentDoc, getState, seenDoc } from "../state/store";
-import { headStart, landingsSince, clipPictureOf, clipShownOf, clipsIn, clipState, jumpsOf } from "../video/clips";
+import { clipMoment, clipShownOf, clipsIn, clipState } from "../video/clips";
+import { lastPlays } from "../video/playLog";
 import { clockNow, soundState } from "../video/audioClock";
 import { pause, play, seek } from "../video/play";
 import { getLayout, setLayout } from "../ui/layout";
@@ -285,8 +286,8 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   {
     name: "dev_video",
-    description: "Builder tool. Stand in for the two system windows of the video screen. add: put a video file in the list by its full path. export: make the video at a full path. clear: empty the list. For a frame that plays: frame makes the video of the frame with id at a full path, and clock moves the clock to the second t and says what the canvas shows then. sound says what is heard right now and, without moving anything, how far each clip's picture is from where it should be. watch plays from t for seconds (whole scene by default, up to 60) and says, frame by frame, where the picture stood still or jumped, as an eye would see a freeze or a flash.",
-    inputSchema: { type: "object", properties: { do: { type: "string", enum: ["add", "export", "clear", "frame", "clock", "sound", "watch"] }, path: str, id: str, t: { type: "number" }, seconds: { type: "number" } }, required: ["do"] },
+    description: "Builder tool. Stand in for the two system windows of the video screen. add: put a video file in the list by its full path. export: make the video at a full path. clear: empty the list. For a frame that plays: frame makes the video of the frame with id at a full path, and clock moves the clock to the second t and says what the canvas shows then. sound says what is heard right now and, without moving anything, how far each clip's picture is from where it should be. watch plays from t for seconds (whole scene by default, up to 60) and says, frame by frame, where the picture stood still or jumped, as an eye would see a freeze or a flash. plays tells the same about the last six plays, whoever pressed Play, so a freeze someone saw can be looked up.",
+    inputSchema: { type: "object", properties: { do: { type: "string", enum: ["add", "export", "clear", "frame", "clock", "sound", "watch", "plays"] }, path: str, id: str, t: { type: "number" }, seconds: { type: "number" } }, required: ["do"] },
   },
   {
     name: "dev_look_at_window",
@@ -350,18 +351,16 @@ function pictureGaps(): string {
     // a clip inside a transition is on screen past its own span, so it is reported there too
     const shown = shownSpanOf(doc, el, scene);
     if (el.type !== "video" || t < shown.start || t >= shown.end) return [];
-    const state = clipState(el.src, el.id);
-    const v = clipPictureOf(el);
-    if (!v) return [`${el.name}: picture not ready (${state})`];
-    return [`${el.name}: picture ${Math.round((v.currentTime - fileTimeAt(el, start, t)) * 1000)} ms from the ${heard === null ? "playhead (old way)" : "audio clock"} (${state})`];
+    const at = clipMoment(id);
+    if (at === null) return [`${el.name}: picture not ready (${clipState(id)})`];
+    return [`${el.name}: picture ${Math.round((at - fileTimeAt(el, start, t)) * 1000)} ms from the ${heard === null ? "playhead" : "audio clock"} (${clipState(id)})`];
   });
   return `${s.clock.playing ? "playing" : "paused"} at ${t.toFixed(2)} s\n${lines.join("\n") || "no picture here"}`;
 }
 
 /**
  * Watch playing the way an eye does (#531): play the open scene from t, and on every frame the screen draws, note what
- * the canvas is given for the clip under the playhead (its live player or the picture held while it jumps) and a tiny
- * print of that picture. Says where the picture stood still while the voice ran on, and where it jumped, so a freeze or a
+ * the canvas is given for the clip under the playhead and a tiny print of that picture. Says where the picture stood still while the voice ran on, and where it jumped, so a freeze or a
  * flash is found without filming the window. The window must be on screen, as frames are drawn only then.
  */
 async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
@@ -372,11 +371,8 @@ async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
   const long = Math.min(60, seconds > 0 ? seconds : scene.duration - t);
   const small = Object.assign(document.createElement("canvas"), { width: 8, height: 8 });
   const g = small.getContext("2d", { willReadFrequently: true })!;
-  type Seen = { clip: string; at: number; now: number; name: string; held: boolean; print: number[]; file: number; seeking: boolean; ready: number; off: number };
+  type Seen = { clip: string; at: number; name: string; print: number[]; file: number | null; off: number };
   const seen: Seen[] = [];
-  // every jump a player really starts, counted by the player itself
-  const seeks = new Map<string, number>();
-  const counted = new WeakSet<HTMLMediaElement>();
   seek(t);
   await settle();
   play();
@@ -391,11 +387,6 @@ async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
         .find((e) => e.type === "video" && at >= shownSpanOf(doc, e, scene).start && at < shownSpanOf(doc, e, scene).end);
       if (el) {
         const pic = clipShownOf(el);
-        const v = clipPictureOf(el);
-        if (v && !counted.has(v)) {
-          counted.add(v);
-          v.addEventListener("seeking", () => seeks.set(el.name, (seeks.get(el.name) ?? 0) + 1));
-        }
         let print: number[] = [];
         if (pic) {
           try {
@@ -406,8 +397,9 @@ async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
           }
         }
         const heard = clockNow();
-        const off = v && heard !== null && !v.seeking ? v.currentTime - fileTimeAt(el, spanOf(el, scene).start, heard) : NaN;
-        seen.push({ clip: el.id, at, now: performance.now(), off, name: el.name, held: !!pic && !(pic instanceof HTMLVideoElement), print, file: v?.currentTime ?? -1, seeking: !!v?.seeking, ready: v?.readyState ?? -1 });
+        const file = clipMoment(el.id);
+        const off = file === null || heard === null ? NaN : file - fileTimeAt(el, spanOf(el, scene).start, heard);
+        seen.push({ clip: el.id, at, off, name: el.name, print, file });
       }
       if (performance.now() - began < long * 1000 && getState().clock.playing) requestAnimationFrame(look);
       else done();
@@ -418,62 +410,27 @@ async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
   const diff = (a: number[], b: number[]) => (a.length && b.length ? a.reduce((n, x, i) => n + Math.abs(x - b[i]), 0) / a.length : 999);
   const lines: string[] = [];
   let still: Seen | null = null;
-  let heldFrames = 0;
   for (let i = 1; i < seen.length; i++) {
     const a = seen[i - 1];
     const b = seen[i];
-    if (b.held) heldFrames++;
     const d = diff(a.print, b.print);
     if (d < 0.3 && a.name === b.name) still ??= a;
     else {
       if (still && b.at - still.at > 0.12)
-        lines.push(`${still.at.toFixed(2)}-${b.at.toFixed(2)} s: ${b.name} stood still for ${(b.at - still.at).toFixed(2)} s; its player went ${still.file.toFixed(2)} to ${a.file.toFixed(2)} s of its file${still.held || a.held ? ", the canvas was shown the held picture" : ", the canvas was shown the live player"}${a.seeking ? ", still jumping" : ""}`);
+        lines.push(`${still.at.toFixed(2)}-${b.at.toFixed(2)} s: ${b.name} stood still for ${(b.at - still.at).toFixed(2)} s${still.file === a.file ? "" : ", though the player moved on: the footage itself is still there"}`);
       still = null;
       if (d > 25) lines.push(`${b.at.toFixed(2)} s: the picture jumped (${b.name}${a.name !== b.name ? `, after ${a.name}: a cut` : ""})`);
     }
   }
-  // how far the picture was from the voice, and whether the voice or the whole window ever stopped for a moment (#531)
-  const offs = seen.map((x) => Math.abs(x.off)).filter(Number.isFinite).sort((a, b) => a - b);
-  if (offs.length) lines.push(`Picture from the voice: half the time within ${Math.round(offs[offs.length >> 1] * 1000)} ms, 1 in 20 worse than ${Math.round(offs[Math.floor(offs.length * 0.95)] * 1000)} ms, worst ${Math.round(offs[offs.length - 1] * 1000)} ms.`);
   const cuts = seen.flatMap((x, i) => {
     if (i && seen[i - 1].clip === x.clip) return [];
     const near = (s: number) => seen.find((y) => y.clip === x.clip && y.at >= x.at + s && Number.isFinite(y.off));
     return [`${x.at.toFixed(2)} s: ${[0, 0.3, 1].map((s) => near(s)).map((y) => (y ? Math.round(y.off * 1000) : "-")).join(", ")}`];
   });
-  lines.push(`When players set off, ms ahead of the voice as each landed: ${landingsSince(began).join(", ") || "none read"}. A player is given ${Math.round(headStart() * 1000 - 50)} ms to get going.`);
   lines.push(`At each cut, ms ahead of the voice at once, 0.3 s and 1 s after: ${cuts.join("; ")}.`);
-  const slips: string[] = [];
-  const slow: string[] = [];
-  let ahead = -Infinity;
-  for (let i = 0; i < seen.length; i++) {
-    // the voice clock moves in steps, so it is only behind when it stays behind the real clock
-    // before the voice is heard there is nothing to fall behind
-    if (!Number.isFinite(seen[i].off)) continue;
-    const lead = Math.max(...seen.slice(i, i + 6).map((x) => x.at - x.now / 1000));
-    if (ahead - lead > 0.02) {
-      slips.push(`${seen[i].at.toFixed(2)} s by ${Math.round((ahead - lead) * 1000)} ms`);
-      ahead = lead;
-    } else ahead = Math.max(ahead, lead);
-    if (i && seen[i].now - seen[i - 1].now > 60) slow.push(`${seen[i].at.toFixed(2)} s for ${Math.round(seen[i].now - seen[i - 1].now)} ms`);
-  }
-  lines.push(`The voice clock fell behind the real clock: ${slips.join(", ") || "never"}. The window drew nothing: ${slow.join(", ") || "never over 60 ms"}.`);
+  lines.push(`The play: ${lastPlays().pop() ?? "not noted"}.`);
   const fps = seen.length / Math.max(0.001, (performance.now() - began) / 1000);
-  // how often a player set off on a jump, by clip: a picture that keeps jumping never plays smoothly
-  const jumps = new Map<string, number>();
-  for (let i = 1; i < seen.length; i++) if (seen[i].seeking && !seen[i - 1].seeking) jumps.set(seen[i].name, (jumps.get(seen[i].name) ?? 0) + 1);
-  const asked = new Map<string, Map<string, number>>();
-  for (const id of clipsIn(currentDoc(), scene.id)) {
-    const el = currentDoc().elements[id];
-    if (el.type !== "video") continue;
-    const by = asked.get(el.name) ?? new Map<string, number>();
-    for (const why of jumpsOf(el, began)) by.set(why, (by.get(why) ?? 0) + 1);
-    asked.set(el.name, by);
-  }
-  lines.push(`Jumps Duet asked for: ${[...asked].filter(([, m]) => m.size).map(([n, m]) => `${n}: ${[...m].map(([w, c]) => `${w} ${c}`).join(", ")}`).join("; ") || "none"}.`);
-  lines.push(`Jumps seen on frames: ${[...jumps].map(([n, c]) => `${n} ${c}`).join(", ") || "none"}. Jumps the players started: ${[...seeks].map(([n, c]) => `${n} ${c}`).join(", ") || "none"}.`);
-  const why = (f: (x: Seen) => boolean) => seen.filter((x) => x.held && f(x)).length;
-  if (heldFrames) lines.push(`Held picture shown while jumping ${why((x) => x.seeking)}, while not ready ${why((x) => !x.seeking && x.ready < 2)}, otherwise ${why((x) => !x.seeking && x.ready >= 2)}.`);
-  return { text: `Watched ${long.toFixed(1)} s from ${t} s, ${seen.length} frames (${fps.toFixed(0)} a second), ${heldFrames} of them the held picture.\n${lines.join("\n") || "The picture moved on every frame."}` };
+  return { text: `Watched ${long.toFixed(1)} s from ${t} s, ${seen.length} frames (${fps.toFixed(0)} a second).\n${lines.join("\n") || "The picture moved on every frame."}` };
 }
 
 export const isBuilderTool = (name: string) => BUILDER_TOOLS.some((t) => t.name === name);
@@ -1570,6 +1527,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     return { text: s.timeline.slice(from).map((e, i) => `${from + i + 1} ${whose(e)}: ${e.label}${from + i === s.cursor ? "  <- now" : ""}`).join("\n") };
   }
   if (name === "dev_hands") return { text: handLines(handsSince(Date.now() - (Number(a.seconds) > 0 ? Number(a.seconds) : 120) * 1000)) };
+  if (name === "dev_video" && a.do === "plays") return { text: lastPlays().join("\n") || "Nothing has been played yet." };
   if (name === "dev_video" && a.do === "sound") return { text: `${soundState()}\n${pictureGaps()}` };
   if (name === "dev_video" && a.do === "watch") return watchPlaying(Number(a.t) || 0, Number(a.seconds) || 0);
   if (name === "dev_video" && a.do === "frame") {
@@ -1590,7 +1548,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     const seen = seenDoc(s);
     const lines = seen.elements[scene].childIds.map((c) => {
       const el = seen.elements[c];
-      return `${el.name}: at ${Math.round(el.x)},${Math.round(el.y)} size ${Math.round(el.width)}x${Math.round(el.height)} opacity ${Math.round(el.opacity * 100) / 100}${el.type === "video" ? ` clip ${clipPictureOf(el) ? `ready at ${Math.round((clipPictureOf(el)?.currentTime ?? 0) * 100) / 100}s` : "not ready"}` : ""}${el.type === "sound" ? ` sound ${clipState(el.src, el.id)}` : ""}`;
+      return `${el.name}: at ${Math.round(el.x)},${Math.round(el.y)} size ${Math.round(el.width)}x${Math.round(el.height)} opacity ${Math.round(el.opacity * 100) / 100}${el.type === "video" ? ` clip ${clipMoment(el.id) === null ? "not ready" : `ready at ${clipMoment(el.id)!.toFixed(2)}s`}` : ""}${el.type === "sound" ? ` sound ${clipState(el.id)}` : ""}`;
     });
     return { text: `At ${s.clock.t}s the canvas shows:\n${lines.join("\n") || "nothing"}` };
   }
