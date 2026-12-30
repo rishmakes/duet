@@ -12336,7 +12336,10 @@ button.ctx-item.store-make-option:hover {
   height: calc(100vh - var(--win-bar));
   margin-top: var(--win-bar);
 }
-.app.win .home-screen {
+/* pages over the whole window start below it too, or their Close is half under it */
+.app.win .home-screen,
+.app.win .vc-screen,
+.app.win .present-bar {
   top: var(--win-bar);
 }
 .win-titlebar-mark {
