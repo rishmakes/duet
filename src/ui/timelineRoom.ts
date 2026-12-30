@@ -113,3 +113,10 @@ export function layerIndexFor(childIds: readonly string[], rowIds: readonly (str
   if (at < 0 || over === own) return null;
   return over < own ? at + 1 : at;
 }
+
+/**
+ * How far the timeline scrolls while a clip is held near its edge, in pixels: `push` is how far the pointer is into the
+ * edge (minus is left), `ms` the time since the last step, 0 for the first. It goes by time, so a slow computer
+ * scrolls as fast as a quick one, in bigger steps (#380).
+ */
+export const edgeStep = (push: number, ms: number) => Math.sign(push) * Math.min(28, 2 + Math.abs(push) * 0.4) * (ms ? Math.min(ms, 150) / (1000 / 60) : 1);

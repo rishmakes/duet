@@ -33,7 +33,7 @@ import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getL
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
-import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt, edgeStep } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC, keyWords } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
@@ -1291,8 +1291,11 @@ export default function TimeStrip() {
     };
     // held near the left or right edge, the timeline scrolls that way, faster the nearer the edge (#380)
     let edgeRaf = 0;
+    let edgeAt = 0;
     const edgeScroll = () => {
       edgeRaf = 0;
+      const last = edgeAt;
+      edgeAt = 0;
       const box = lanes.current;
       const ev = lastMove;
       if (!box || !ev || !moved) return;
@@ -1303,7 +1306,8 @@ export default function TimeStrip() {
       const push = ev.clientX < left ? ev.clientX - left : ev.clientX > right ? ev.clientX - right : 0;
       if (!push) return;
       const was = box.scrollLeft;
-      box.scrollLeft = Math.max(0, was + Math.sign(push) * Math.min(28, 2 + Math.abs(push) * 0.4));
+      edgeAt = performance.now();
+      box.scrollLeft = Math.max(0, was + edgeStep(push, last ? edgeAt - last : 0));
       if (box.scrollLeft === was) return;
       edgeRaf = requestAnimationFrame(edgeScroll);
       move(ev);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { El, Track } from "../document/types";
 import type { TrackRow } from "../document/tracks";
-import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt } from "./timelineRoom";
+import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt, edgeStep } from "./timelineRoom";
 import type { DragRowSnap } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
@@ -215,5 +215,17 @@ describe("layerIndexFor", () => {
   it("on its own row, or a row with no layer, nothing moves", () => {
     expect(layerIndexFor(kids, rows, 1, 1)).toBeNull();
     expect(layerIndexFor(kids, [...rows, undefined], 1, 3)).toBeNull();
+  });
+});
+
+describe("holding a clip at the timeline's edge (#380)", () => {
+  const second = (hz: number) => Array.from({ length: hz }, () => edgeStep(42, 1000 / hz)).reduce((a, b) => a + b, 0);
+  it("scrolls as far in a second on a slow computer as on a quick one", () => {
+    expect(second(13)).toBeCloseTo(second(60), 0);
+  });
+  it("goes the way of the edge, faster the nearer it is, and never leaps after a long stop", () => {
+    expect(edgeStep(-42, 16)).toBeLessThan(0);
+    expect(edgeStep(42, 16)).toBeGreaterThan(edgeStep(5, 16));
+    expect(edgeStep(42, 5000)).toBe(edgeStep(42, 150));
   });
 });
