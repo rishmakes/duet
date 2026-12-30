@@ -3,6 +3,7 @@ import { fileTimeAt, heardSpanOf, spanOf } from "../document/time";
 import { gainAt } from "../document/sound";
 import type { Doc, El } from "../document/types";
 import { logError } from "../errorLog";
+import { readPart } from "./readPart";
 
 /**
  * One audio clock for the preview (#439). While playing, every sound is scheduled on one AudioContext to
@@ -111,11 +112,12 @@ function readPiece(src: string, n: number): Promise<AudioBuffer | null> {
   if (!long || !ctx) return Promise.resolve(null);
   const c = ctx;
   const first = n * PIECE * RATE * FRAME_BYTES;
-  const last = Math.min(Math.round(long.seconds * RATE) * FRAME_BYTES, (n + 1) * PIECE * RATE * FRAME_BYTES) - 1;
-  const job = fetch(convertFileSrc(long.path), { headers: { Range: `bytes=${first}-${last}` } })
-    .then((r) => r.arrayBuffer())
+  const end = Math.min(Math.round(long.seconds * RATE) * FRAME_BYTES, (n + 1) * PIECE * RATE * FRAME_BYTES);
+  const job = readPart(convertFileSrc(long.path), first, end)
     .then((data) => {
-      const samples = new Int16Array(data, 0, Math.floor(data.byteLength / 2));
+      // sound that is missing is never passed over in silence
+      if (data.length < end - first) logError("audio clock", new Error(`only ${data.length} of ${end - first} bytes of this sound could be read: ${src}`));
+      const samples = new Int16Array(data.buffer, 0, Math.floor(data.length / 2));
       const frames = Math.floor(samples.length / 2);
       if (!frames) return null;
       const buf = c.createBuffer(2, frames, RATE);
@@ -315,6 +317,7 @@ function schedule(doc: Doc, scene: El, t: number, ids: string[], now: number) {
   for (const p of plan) {
     const gain = c.createGain();
     gain.connect(c.destination);
+    if (ears) gain.connect(earOf(p.id, c));
     const when = now + p.after;
     // every piece comes in and goes out over a few thousandths of a second, so no cut clicks (#72)
     const edges = softEdges(p.gains, p.length);
@@ -382,6 +385,56 @@ export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: 
   scheduledReady = readyCount();
   const now = ctx.currentTime;
   schedule(doc, scene, t0 + (now - c0), ids, now);
+}
+
+/** While Duet is being checked: an ear on each clip, by its id, on what it sends to the speakers. */
+let ears: Map<string, AnalyserNode> | null = null;
+let hearing: (() => void)[] = [];
+function earOf(id: string, c: AudioContext): AnalyserNode {
+  const known = ears!.get(id);
+  if (known) return known;
+  const ear = c.createAnalyser();
+  ear.fftSize = 2048;
+  // an ear with nothing coming in would stop and keep repeating the last it heard: steady silence keeps it measuring
+  const silence = c.createConstantSource();
+  silence.offset.value = 0;
+  silence.connect(ear);
+  silence.start();
+  // on its way to the speakers it is muted, as the clip is already heard without it
+  const mute = c.createGain();
+  mute.gain.value = 0;
+  ear.connect(mute).connect(c.destination);
+  hearing.push(() => (silence.stop(), mute.disconnect()));
+  ears!.set(id, ear);
+  return ear;
+}
+
+/**
+ * Listen to each clip on its own from the next play on, so music never hides a voice that went silent (#439). `now`
+ * says which moment of the frame it is and how loud a clip is, from 0 to 1, or null while nothing plays on the clock.
+ */
+export function listenIn(): { now: () => { t: number; loud: (id: string) => number } | null; stop: () => void } {
+  ears = new Map();
+  const samples = new Float32Array(2048);
+  return {
+    now: () => {
+      if (!on || ctx?.state !== "running") return null;
+      return {
+        t: t0 + (ctx.currentTime - c0),
+        loud: (id) => {
+          const ear = ears?.get(id);
+          if (!ear) return 0;
+          ear.getFloatTimeDomainData(samples);
+          return samples.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+        },
+      };
+    },
+    stop: () => {
+      hearing.forEach((end) => end());
+      hearing = [];
+      ears = null;
+    },
+  };
 }
 
 /** The audio clock in words. For checking Duet itself. */

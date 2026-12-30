@@ -2,6 +2,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { logError } from "../errorLog";
 import { keyBefore, placeAt, readMovie } from "./movie";
 import type { Movie } from "./movie";
+import { readPart } from "./readPart";
 
 /**
  * The pictures of a clip, decoded a little ahead and shown by the voice's clock (#531). There is no player that runs on
@@ -41,23 +42,17 @@ class Source {
     });
   }
 
-  private async read(from: number, to: number): Promise<Uint8Array> {
-    const r = await fetch(this.url, { headers: { Range: `bytes=${from}-${to - 1}` } });
-    if (!r.ok) throw new Error(`the file answered ${r.status}`);
-    return new Uint8Array(await r.arrayBuffer());
-  }
-
   /** Find the part that lists the pictures, at the beginning of a file or at its end, without reading the rest. */
   private async open(): Promise<Movie | null> {
     for (let at = 0, i = 0; i < 20; i++) {
-      const head = await this.read(at, at + 16);
+      const head = await readPart(this.url, at, at + 16);
       if (head.length < 16) return null;
       const d = new DataView(head.buffer);
       const size = d.getUint32(0) === 1 ? Number(d.getBigUint64(8)) : d.getUint32(0);
       if (size < 8) return null;
       if (String.fromCharCode(...head.slice(4, 8)) === "moov") {
         const list = new Uint8Array(size);
-        for (let k = 0; k < size; k += PIECE) list.set(await this.read(at + k, at + Math.min(size, k + PIECE)), k);
+        for (let k = 0; k < size; k += PIECE) list.set(await readPart(this.url, at + k, at + Math.min(size, k + PIECE)), k);
         return readMovie(list.buffer);
       }
       at += size;
@@ -100,7 +95,7 @@ class Source {
     if (others) return others.push(then), null;
     const mine = [then];
     this.waiting.set(n, mine);
-    this.read(n * PIECE, (n + 1) * PIECE)
+    readPart(this.url, n * PIECE, (n + 1) * PIECE)
       .then((b) => {
         this.pieces.set(n, b);
         for (const old of [...this.pieces.keys()].slice(0, Math.max(0, this.pieces.size - KEEP))) this.pieces.delete(old);

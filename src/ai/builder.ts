@@ -8,7 +8,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { currentDoc, getState, seenDoc } from "../state/store";
 import { clipMoment, clipShownOf, clipsIn, clipState } from "../video/clips";
 import { lastPlays } from "../video/playLog";
-import { clockNow, soundState } from "../video/audioClock";
+import { clockNow, listenIn, soundState } from "../video/audioClock";
+import { peaksOf } from "../video/faces";
+import { holes, shouldBe } from "../video/heard";
+import type { Heard } from "../video/heard";
 import { pause, play, seek } from "../video/play";
 import { getLayout, setLayout } from "../ui/layout";
 import { menuList } from "../ui/menuList";
@@ -286,8 +289,8 @@ export const BUILDER_TOOLS: ToolDef[] = [
   },
   {
     name: "dev_video",
-    description: "Builder tool. Stand in for the two system windows of the video screen. add: put a video file in the list by its full path. export: make the video at a full path. clear: empty the list. For a frame that plays: frame makes the video of the frame with id at a full path, and clock moves the clock to the second t and says what the canvas shows then. sound says what is heard right now and, without moving anything, how far each clip's picture is from where it should be. watch plays from t for seconds (whole scene by default, up to 60) and says, frame by frame, where the picture stood still or jumped, as an eye would see a freeze or a flash. plays tells the same about the last six plays, whoever pressed Play, so a freeze someone saw can be looked up.",
-    inputSchema: { type: "object", properties: { do: { type: "string", enum: ["add", "export", "clear", "frame", "clock", "sound", "watch", "plays"] }, path: str, id: str, t: { type: "number" }, seconds: { type: "number" } }, required: ["do"] },
+    description: "Builder tool. Stand in for the two system windows of the video screen. add: put a video file in the list by its full path. export: make the video at a full path. clear: empty the list. For a frame that plays: frame makes the video of the frame with id at a full path, and clock moves the clock to the second t and says what the canvas shows then. sound says what is heard right now and, without moving anything, how far each clip's picture is from where it should be. watch plays from t for seconds (whole scene by default, up to 60) and says, frame by frame, where the picture stood still or jumped, as an eye would see a freeze or a flash. listen plays the same way and measures what each clip sends to the speakers: it says where a clip has sound but nothing was heard, also under music. plays tells the same about the last six plays, whoever pressed Play, so a freeze someone saw can be looked up.",
+    inputSchema: { type: "object", properties: { do: { type: "string", enum: ["add", "export", "clear", "frame", "clock", "sound", "watch", "listen", "plays"] }, path: str, id: str, t: { type: "number" }, seconds: { type: "number" } }, required: ["do"] },
   },
   {
     name: "dev_look_at_window",
@@ -431,6 +434,44 @@ async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
   lines.push(`The play: ${lastPlays().pop() ?? "not noted"}.`);
   const fps = seen.length / Math.max(0.001, (performance.now() - began) / 1000);
   return { text: `Watched ${long.toFixed(1)} s from ${t} s, ${seen.length} frames (${fps.toFixed(0)} a second).\n${lines.join("\n") || "The picture moved on every frame."}` };
+}
+
+/**
+ * Listen to playing the way an ear does (#439): play the open scene from t, measure what each clip
+ * sends to the speakers, and hold it against how loud its footage is at that moment. Says where sound is missing.
+ */
+async function listenPlaying(t: number, seconds: number): Promise<ToolResult> {
+  const s0 = getState();
+  const doc = currentDoc(s0);
+  const scene = s0.clock.scene ? doc.elements[s0.clock.scene] : null;
+  if (!scene?.duration) return fail("No frame that plays is open. Open one on the timeline first.");
+  const long = Math.min(60, seconds > 0 ? seconds : scene.duration - t);
+  const ids = clipsIn(doc, scene.id);
+  const files = [...new Set(ids.map((id) => doc.elements[id].src))];
+  const peaks = new Map(await Promise.all(files.map(async (f) => [f, await peaksOf(f)] as const)));
+  const ear = listenIn();
+  const heard = new Map<string, Heard[]>(ids.map((id) => [id, []]));
+  seek(t);
+  await settle();
+  play();
+  const began = performance.now();
+  while (performance.now() - began < long * 1000 && getState().clock.playing) {
+    const now = ear.now();
+    if (now)
+      for (const id of ids) {
+        const want = shouldBe(doc, scene, doc.elements[id], peaks.get(doc.elements[id].src), now.t);
+        heard.get(id)!.push({ t: now.t, want, got: now.loud(id) });
+      }
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  pause();
+  ear.stop();
+  const played = ids.filter((id) => heard.get(id)!.some((h) => h.want > 0));
+  const lines = played.map((id) => {
+    const lost = holes(heard.get(id)!);
+    return `${doc.elements[id].name}: ${lost.length ? `HAS SOUND, NOTHING HEARD at ${lost.map((h) => `${h.from.toFixed(1)}-${h.to.toFixed(1)} s`).join(", ")}` : "heard all through"}`;
+  });
+  return { text: `Listened ${long.toFixed(1)} s from ${t} s. ${soundState()}\n${lines.join("\n") || "No clip has sound there."}` };
 }
 
 export const isBuilderTool = (name: string) => BUILDER_TOOLS.some((t) => t.name === name);
@@ -1531,6 +1572,7 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
   if (name === "dev_hands") return { text: handLines(handsSince(Date.now() - (Number(a.seconds) > 0 ? Number(a.seconds) : 120) * 1000)) };
   if (name === "dev_video" && a.do === "plays") return { text: lastPlays().join("\n") || "Nothing has been played yet." };
   if (name === "dev_video" && a.do === "sound") return { text: `${soundState()}\n${pictureGaps()}` };
+  if (name === "dev_video" && a.do === "listen") return listenPlaying(Number(a.t) || 0, Number(a.seconds) || 0);
   if (name === "dev_video" && a.do === "watch") return watchPlaying(Number(a.t) || 0, Number(a.seconds) || 0);
   if (name === "dev_video" && a.do === "frame") {
     try {

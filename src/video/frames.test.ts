@@ -51,7 +51,7 @@ vi.stubGlobal("fetch", async (_: string, { headers }: { headers: { Range: string
   asked.push(from);
   const b = new Uint8Array(1024);
   b.set([0, 0, 0, 32, 109, 111, 111, 118]); // a "moov" of 32 bytes
-  return { ok: answers, status: answers ? 206 : 404, arrayBuffer: async () => b.buffer.slice(from, to + 1) };
+  return { ok: answers, status: answers ? 206 : 404, headers: new Headers({ "content-range": `bytes ${from}-${to}/1024` }), arrayBuffer: async () => b.buffer.slice(from, to + 1) };
 });
 const { Frames } = await import("./frames");
 const settle = async () => {
