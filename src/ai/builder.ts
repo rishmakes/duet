@@ -755,6 +755,8 @@ async function type(a: Args): Promise<ToolResult> {
   box.dispatchEvent(new Event("change", { bubbles: true }));
   if (a.enter) {
     box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+    // with another window in front, a box let go of says nothing, and what was written would be lost
+    if (!document.hasFocus() && document.activeElement !== box) box.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
     box.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", code: "Enter", bubbles: true }));
   }
   await settle();

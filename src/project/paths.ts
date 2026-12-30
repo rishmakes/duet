@@ -9,11 +9,32 @@
 const isWindows = (p: string) => /^[A-Za-z]:[\\/]/.test(p) || /^\\\\/.test(p);
 
 /**
+ * How each Windows file was first written, by its letters without capitals. Windows takes C:\Users\RISH and
+ * C:\Users\rish as one folder and gives out both, so a file keeps the spelling it was first met with (#483).
+ */
+const spelled = new Map<string, string>();
+
+/**
  * The one spelling of a path. On Windows: "\" between every part, the drive letter in capitals, no
- * doubled "\". Mac and Linux paths come back as they are.
+ * doubled "\", and one choice of capitals for a file. Mac and Linux paths come back as they are.
  */
 export function filePath(p: string): string {
   if (!isWindows(p)) return p;
+  const path = tidy(p);
+  const key = path.toLowerCase();
+  if (!spelled.has(key)) spelled.set(key, path);
+  return spelled.get(key)!;
+}
+
+/** A file was given this name just now, maybe only with other capitals: from here on this is its spelling. */
+export function respell(p: string): string {
+  if (!isWindows(p)) return p;
+  const path = tidy(p);
+  spelled.set(path.toLowerCase(), path);
+  return path;
+}
+
+function tidy(p: string): string {
   const share = p.startsWith("\\\\");
   const one = p.replace(/[\\/]+/g, "\\");
   const out = share ? `\\${one}` : one;

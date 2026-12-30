@@ -16,7 +16,7 @@ import { stepsLine } from "../memory/steps";
 import { logError, noteSlow } from "../errorLog";
 import { isUntitledName, nameFromWork } from "./naming";
 import { lineTo } from "../state/directions";
-import { filePath, joinPath as join } from "./paths";
+import { filePath, joinPath as join, respell } from "./paths";
 import { findMovedFiles } from "./movedFiles";
 import { sceneOf } from "../document/time";
 import { drawWithFootage } from "../video/scene";
@@ -159,7 +159,7 @@ async function findMoved(file: string): Promise<string | null> {
 /** A project's file is somewhere else now: the list, the tabs and the last one opened follow it. */
 export function repoint(from: string, to: string) {
   from = filePath(from);
-  to = filePath(to);
+  to = respell(to);
   missing.delete(from);
   if (getTabs().includes(from)) setTabs([...new Set(getTabs().map((p) => (p === from ? to : p)))]);
   try {
@@ -544,13 +544,14 @@ export async function moveProject(from: string, to: string): Promise<string | nu
     } finally {
       moving = null;
     }
+    respell(target);
     if (getState().project.file === from) {
       moveConversationTo(target);
       setProject({ path: work, file: target, name: baseName(target) });
     }
     if (getTabs().includes(from)) setTabs(getTabs().map((p) => (p === from ? target : p)));
     try {
-      const list = getRecents().map((r) => (r.path === from ? { ...r, path: target, name: baseName(target) } : r));
+      const list = getRecents().map((r) => (r.path === from || r.path === target ? { ...r, path: target, name: baseName(target) } : r));
       kept().setItem(RECENT_KEY, JSON.stringify(list));
       if (kept().getItem(LAST_KEY) === from) kept().setItem(LAST_KEY, target);
     } catch {
