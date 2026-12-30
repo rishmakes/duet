@@ -3685,7 +3685,8 @@ option {
   gap: 6px;
   color: var(--muted);
 }
-.time-bar input,
+/* typing boxes only: the padding and border would hold the zoom slider's knob short of both ends */
+.time-bar input:not([type="range"]),
 .time-bar select {
   background: var(--panel-2);
   color: var(--text);
@@ -3694,7 +3695,7 @@ option {
   padding: 3px 6px;
   font: inherit;
 }
-.time-bar input {
+.time-bar input:not([type="range"]) {
   width: 64px;
 }
 .time-bar label .time-label {
