@@ -79,8 +79,8 @@ interface Gap {
 }
 /** How far the timeline zooms in, as a multiple of showing the whole video. */
 const MOST_ZOOM = 200;
-/** Zoomed out a little past the whole scene, so its end has room around it, as editors do (#359). 1 fits the scene exactly. */
-const LEAST_ZOOM = 0.8;
+/** Zooming out stops at the whole scene: its end sits at the right edge, with no empty strip after it (#359). */
+const LEAST_ZOOM = 1;
 /** The height inside a video or sound bar in Edit, where its frames or sound are drawn. */
 const FOOTAGE_BAR = 38;
 /** A video bar is taller: its frames on top and its sound in a strip of its own underneath. */
