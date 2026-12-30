@@ -126,6 +126,15 @@ describe("what the canvas shows of a clip (#531)", () => {
     expect(players.every((p) => p.paused)).toBe(true);
   });
 
+  it("shows a clip of a scene that is not open as a still, without holding the computer's video decoding", () => {
+    c.syncClips(doc, "s", 1, false);
+    const other = el({ id: "z", src: "x.mov", clipFrom: 7 });
+    c.clipShownOf(other);
+    c.clipShownOf(other);
+    expect(c.clipMoment("z")).toBe(7);
+    expect(made[made.length - 1].resting).toBe(true);
+  });
+
   it("lets go of the computer's video decoding for clips out of sight, and keeps their last picture (#107)", () => {
     c.syncClips(doc, "s", 1, false);
     c.syncClips(doc, "s", 11, false);

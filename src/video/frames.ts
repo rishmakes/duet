@@ -163,6 +163,8 @@ export class Frames {
   /** How many more pictures this file's decoder takes in before it gives one out, learned when it gives too few. */
   private more = 0;
   private stuck: ReturnType<typeof setTimeout> | undefined;
+  /** Waiting for the disk, not for the decoder. */
+  private reading = false;
 
   /** `changed` is called when there is a new picture on the canvas. */
   constructor(readonly path: string, private changed: () => void) {
@@ -278,7 +280,7 @@ export class Frames {
   /** Some files' pictures come out only after many more went in: a decoder that gives too few gets more, until enough are ready ahead. */
   private feedMore = () => {
     if (this.ended || this.more >= MOST_MORE || this.ready.length >= AHEAD / 2) return;
-    if (this.decoder?.decodeQueueSize === 0) this.more += AHEAD;
+    if (!this.reading && this.decoder?.decodeQueueSize === 0) this.more += AHEAD;
     this.stuck = setTimeout(this.feedMore, STUCK);
     this.pump();
   };
@@ -339,6 +341,7 @@ export class Frames {
     while (this.next! <= last && this.decoder!.decodeQueueSize < AHEAD + this.more) {
       const p = m.pictures[this.next!];
       const data = this.source.bytes(p.from, p.size, this.pump);
+      this.reading = !data;
       if (!data) return;
       this.decoder!.decode(new EncodedVideoChunk({ type: p.key ? "key" : "delta", timestamp: Math.round(p.at * 1e6), data }));
       this.next!++;

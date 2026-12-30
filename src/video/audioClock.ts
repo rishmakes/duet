@@ -13,7 +13,7 @@ import { logError } from "../errorLog";
 
 /**
  * Files longer than this are not held in memory whole. Their sound is prepared once as plain samples (clip_sound)
- * and played in pieces on the same clock (#439); until it is ready they play the old way.
+ * and played in pieces on the same clock (#439); until it is ready they are heard from the browser's player.
  */
 const MAX_SECONDS = 600;
 const MAX_BYTES = 300e6;
@@ -83,7 +83,7 @@ export const soundKey = (el: El) => ((el.speed || 1) === 1 ? el.src : `${el.src}
 const speedOf = (key: string) => Number(key.split("@").pop()) || 1;
 const fileOf = (key: string) => key.replace(/@[\d.]+$/, "");
 
-/** A long file's sound, or a clip's sound at its speed, is prepared once, in the background; while that runs it plays the old way, then joins the clock. */
+/** A long file's sound, or a clip's sound at its speed, is prepared once, in the background; while that runs it is heard from the browser's player, then joins the clock. */
 function prepareLong(key: string) {
   if (longs.has(key) || preparing.has(key)) return;
   preparing.add(key);

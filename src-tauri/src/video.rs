@@ -1266,7 +1266,7 @@ pub fn clip_sound(path: String, speed: Option<f64>) -> Result<SoundFile, String>
         args.extend(["-af", t]);
     }
     args.extend(["-ac", "2", "-ar", &rate, "-f", "s16le"]);
-    let out = keep_once(&path, &speed.map_or(".pcm".to_string(), |s| format!(".x{s:.4}.pcm")), |part| run_ffmpeg(&args, part, "The sound of this clip could not be prepared. It plays the old way."))?;
+    let out = keep_once(&path, &speed.map_or(".pcm".to_string(), |s| format!(".x{s:.4}.pcm")), |part| run_ffmpeg(&args, part, "The sound of this clip could not be prepared. It is heard from the clip itself."))?;
     sound_file(std::path::Path::new(&out))
 }
 

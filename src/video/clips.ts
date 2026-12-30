@@ -185,6 +185,8 @@ export function clipPicture(id: string): HTMLVideoElement | null {
 /** What a clip shows, and what takes over from it once the file's light copy is made and has the same picture. */
 type Showing = { frames: Frames; coming: Frames | null; at: number; used: number };
 const showing = new Map<string, Showing>();
+/** The clips at the playhead and near it. Any other clip on the canvas only shows a still. */
+let atPlayhead = new Set<string>();
 /** How long a clip out of sight keeps its last picture, so scrubbing back to it is never black. */
 const KEEP_MS = 10_000;
 
@@ -231,6 +233,7 @@ function showPicture(el: El, at: number): Frames | null {
 
 /** Clips out of use let go of the computer's video decoding at once, and of their last picture after a while. */
 function restPictures(inUse: Set<string>) {
+  atPlayhead = inUse;
   const now = performance.now();
   for (const [id, s] of showing) {
     if (inUse.has(id)) continue;
@@ -279,6 +282,7 @@ export function clipShownOf(el: El): HTMLVideoElement | HTMLCanvasElement | null
   if (s) s.used = performance.now();
   // a clip in a frame that is not on the timeline shows where it begins
   const f = s ? (s.frames.failed ? null : s.frames) : showPicture(el, el.clipFrom);
+  if (f && !atPlayhead.has(el.id)) f.rest();
   if (f) return f.at === null ? null : f.canvas;
   const v = clipPlayer(el);
   if (!(v instanceof HTMLVideoElement)) return null;
