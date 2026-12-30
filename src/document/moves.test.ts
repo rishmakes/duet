@@ -1,3 +1,4 @@
+import { openTracks } from "./tracks";
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { CUT_CONTROLS, CUT_GROUPS, allControls, clipBefore, controlsHelp, controlsMoved, controlsLine, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";
@@ -73,7 +74,7 @@ describe("transitions at a cut", () => {
     expect(at(d, 5).elements.b.opacity).toBe(1);
   });
 
-  it("a layer drawn between two clips splits their cut in Edit, so the transition stops everywhere, and comes back when it moves away (#238)", () => {
+  it("a file with a layer drawn between two clips of one track opens with their cut split, as it looked, and in Motion a layer now goes past both (#238, #399)", () => {
     let d = scene();
     d = runCommand(d, "set_transition", { ids: ["b"], kind: "dissolve" });
     d = runCommand(d, "create_element", { id: "t", type: "text", parentId: "s", x: 0, y: 0, width: 100, height: 20, props: { text: "Title" } });
@@ -88,12 +89,17 @@ describe("transitions at a cut", () => {
     Object.assign(el.t, { track: "t2", start: 0, end: 10 });
     // drawn over the clip going out and under the one coming in: one track cannot hold both, so Edit splits them
     el.s.childIds = ["a", "t", "b", "c"];
-    const split = { ...d, elements: el };
+    const split = structuredClone({ ...d, elements: el });
+    openTracks(split, "s");
+    expect(split.elements.s.childIds.filter((id) => id !== "c")).toEqual(["a", "t", "b"]);
     expect(clipBefore(split, split.elements.b, split.elements.s)).toBeNull();
     expect(cutsIn(split, split.elements.s)).not.toContain("b");
     expect(cutLookAt(split, split.elements.a, split.elements.s, 4.1)).toBeNull();
-    // the title back in front of both: the cut and its transition return
-    const back: Doc = { ...split, elements: { ...split.elements, s: { ...split.elements.s, childIds: ["a", "b", "c", "t"] } } };
+    // on one track the two stay together: a title sent back goes behind both, and their transition plays on
+    const one: Doc = { ...d, elements: { ...el, s: { ...el.s, tracks: [...el.s.tracks!].reverse(), childIds: ["a", "b", "c", "t"] } } };
+    const back = runCommand(one, "reparent_elements", { ids: ["t"], parentId: "s", index: 1 });
+    expect(back.elements.s.childIds[0]).toBe("t");
+    expect(back.elements.a.track).toBe(back.elements.b.track);
     expect(clipBefore(back, back.elements.b, back.elements.s)?.id).toBe("a");
     expect(back.elements.b.cutIn?.kind).toBe("dissolve");
   });

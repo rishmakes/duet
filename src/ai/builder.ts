@@ -141,7 +141,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
         part: { type: "string", enum: ["middle", "start", "end"], description: "Where to hold it. middle if left out." },
         by: { ...num, description: "Seconds to drag along: plus is later, minus is earlier." },
         track: { ...str, description: "The name of a track to drop it on, or below / above to overshoot past the last / first track. Left out, it stays on its own." },
-        keys: held,
+        scroll: { ...num, description: "Scroll the timeline this many pixels down (minus is up) halfway through the drag, as a wheel does while a clip is held." }, keys: held,
         noSnap: { ...bool, description: "True to turn snapping off (the magnet) for this drag, so it does not snap to edges." },
         trace: { ...bool, description: "True to sample [data-row] heights and the clip's track after each move and include a JSON summary." },
         park: { ...num, description: "Number of extra pointer moves held at the exact seam between the clip's track and `track`." },
@@ -1094,8 +1094,8 @@ async function dragClip(a: Args): Promise<ToolResult> {
   const frame = el?.parentId ? doc.elements[el.parentId] : null;
   if (!el || !frame) return fail("That clip is not in a video.");
   const sp = spanOf(el, frame);
-  // a clip off to the side is scrolled into sight first, the way a hand would
-  bar.scrollIntoView({ block: "nearest", inline: "center" });
+  // a clip out of sight is scrolled there first, the way a hand would, clear of the ruler that stays on top
+  bar.scrollIntoView({ block: "center", inline: "center" });
   await settle();
   const r = bar.getBoundingClientRect();
   const pps = r.width / Math.max(0.001, sp.end - sp.start);
@@ -1145,7 +1145,17 @@ async function dragClip(a: Args): Promise<ToolResult> {
   // how long each move takes: the work the move starts, and until the next picture is on screen
   const work: number[] = [];
   const shown: number[] = [];
+  const lanes = document.querySelector<HTMLElement>(".time-lanes");
+  let rolled = "";
   for (let i = 1; i <= steps; i++) {
+    if (i === steps / 2 && lanes && Number(a.scroll)) {
+      const was = lanes.scrollTop;
+      lanes.scrollTop += Number(a.scroll);
+      await new Promise((done) => setTimeout(done, 50));
+      // the track aimed for is somewhere else on screen now
+      if (a.track) y1 -= lanes.scrollTop - was;
+      rolled = ` Halfway the timeline scrolled ${Math.round(lanes.scrollTop - was)} px down.`;
+    }
     const x = x0 + (by * pps * i) / steps;
     const y = y0 + ((y1 - y0) * i) / steps;
     const t0 = performance.now();
@@ -1164,7 +1174,7 @@ async function dragClip(a: Args): Promise<ToolResult> {
     if (trace) samples.push(readSample(x1, y1));
   }
   // held at an edge of the timeline: the pointer stays there, moving a little as a hand does, while the timeline scrolls
-  const box = document.querySelector<HTMLElement>(".time-lanes");
+  const box = lanes;
   let endX = x1;
   let scrolled = "";
   if ((a.edge === "left" || a.edge === "right") && box) {
@@ -1186,7 +1196,7 @@ async function dragClip(a: Args): Promise<ToolResult> {
   await settle();
   const ms = (l: number[]) => l.map((v) => Math.round(v)).join(",");
   const traceText = trace ? `\nTrace: ${JSON.stringify(summarizeDragTrace(samples, seamY, park))}\nMove work ms: ${ms(work)}\nUntil on screen ms: ${ms(shown)}` : "";
-  return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}.${scrolled} During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.${traceText}\nNow:\n${timelineNow()}` };
+  return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}.${rolled}${scrolled} During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.${traceText}\nNow:\n${timelineNow()}` };
 }
 
 async function dragBox(a: Args): Promise<ToolResult> {

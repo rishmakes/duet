@@ -18,7 +18,7 @@ import { canGrade, mergeGrade } from "../document/grade";
 import type { GradeChange } from "../document/grade";
 import { EFFECT_DEFS, canHaveEffects, defaultEffectValues, newEffectId } from "../document/effects";
 import type { Effect, EffectKind } from "../document/effects";
-import { freshName, keepTracks, newTrackId, stackByTrack, trackRows } from "../document/tracks";
+import { TOUCH, freshName, keepTracks, newTrackId, settleTracks, trackRows } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
 import { boardsOf, openBoard } from "../document/boards";
@@ -1064,7 +1064,6 @@ const pasteElements: CommandDef<PasteArgs> = {
         // only a scene that follows its footage grows; Motion keeps its length
         if (frame.followsFootage && last > frame.duration) frame.duration = round(last);
       }
-      if (track) stackByTrack(next, a.parentId!, roots.map((el) => el.id));
     }
     return next;
   },
@@ -1125,6 +1124,7 @@ const renameTrack: CommandDef<RenameTrackArgs> = {
     const track = findTrack(next, a.id, a.track);
     if (!track || track.name === name) return doc;
     track.name = name;
+    delete track.auto;
     return next;
   },
 };
@@ -1214,7 +1214,6 @@ const setTrack: CommandDef<SetTrackArgs> = {
     }
     // already there, it is no step, unless the rows were saved as tracks just now, so each thing keeps its row
     if (!moved.length) return JSON.stringify(next.elements[frameId].tracks) === JSON.stringify(doc.elements[frameId].tracks) ? doc : next;
-    stackByTrack(next, frameId, moved);
     return next;
   },
 };
@@ -1364,7 +1363,6 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
     if (grows && u > next.elements[a.id].duration) next.elements[a.id].duration = u;
     // sound dropped on a track of its own covers the sound under it, or pushes it along, the same way
     if (!motion && a.track && !a.aside && !pictures.length) next = makeRoom.run(next, { ids: sounds.map((it) => it.id), push: a.push });
-    if (!motion) stackByTrack(next, a.id, made);
     return next;
   },
 };
@@ -1427,7 +1425,6 @@ const addMade: CommandDef<AddMadeArgs> = {
     }
     if (track) {
       next = makeRoom.run(next, { ids: [a.newId] });
-      stackByTrack(next, a.id, [a.newId]);
       if (f.followsFootage && end > next.elements[a.id].duration) next.elements[a.id].duration = end;
     }
     return next;
@@ -3043,9 +3040,6 @@ export interface MakeRoomArgs {
   after?: number;
 }
 
-/** Seconds a thing may touch another by and still count as beside it, not over it. */
-const TOUCH = 0.03;
-
 /**
  * Make room on their tracks for things that just landed there, so no two things on one track play at once
  * and nothing is bumped to another track. By default nothing else moves: what they land on is covered, so a
@@ -3437,7 +3431,6 @@ const addCaptions: CommandDef<AddCaptionsArgs> = {
       el.y = Math.round(mid - el.height / 2);
       made.push(id);
     }
-    stackByTrack(next, a.sceneId, made);
     return next;
   },
 };
@@ -3489,7 +3482,6 @@ const splitCaptions: CommandDef<SplitCaptionsArgs> = {
       el.y = Math.round(middle - el.height / 2);
       made.push(id);
     }
-    stackByTrack(next, a.sceneId, made);
     return next;
   },
 };
@@ -4017,13 +4009,30 @@ export type CommandName = keyof typeof commands;
 
 type ArgsOf<N extends CommandName> = (typeof commands)[N] extends CommandDef<infer A> ? A : never;
 
-export function runCommand<N extends CommandName>(doc: Doc, name: N, args: ArgsOf<N>): Doc {
+/** Do one command inside runTogether. */
+export type RunStep = <N extends CommandName>(doc: Doc, name: N, args: ArgsOf<N>) => Doc;
+
+/**
+ * Several commands that are one change to the designer, like a clip dragged to another track and another time, covering
+ * what it lands on. Where things end up is looked at once, after the last: halfway, the clip may still be over
+ * another one it is only passing.
+ */
+export function runTogether(doc: Doc, steps: (doc: Doc, run: RunStep) => Doc): Doc {
   // Media keeps all the footage the design plays, before and after every change (#378)
   const before = keepFootage(doc);
-  const out = (commands[name] as CommandDef<ArgsOf<N>>).run(before, args);
+  const moved: string[] = [];
+  const out = steps(before, (now, name, args) => {
+    const { ids } = args as { ids?: unknown };
+    if (Array.isArray(ids)) moved.push(...ids);
+    return (commands[name] as CommandDef<typeof args>).run(now, args);
+  });
   if (out === before) return doc;
   // keep what was changed on a copy, rebuild the copies from their components, then line things up
-  return keepFootage(fitFootage(relayout(syncInstances(captureOverrides(before, out)))));
+  return keepFootage(fitFootage(relayout(syncInstances(captureOverrides(before, settleTracks(before, out, moved))))));
+}
+
+export function runCommand<N extends CommandName>(doc: Doc, name: N, args: ArgsOf<N>): Doc {
+  return runTogether(doc, (now, run) => run(now, name, args));
 }
 
 export function commandLabel<N extends CommandName>(name: N, args: ArgsOf<N>): string {

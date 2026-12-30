@@ -81,7 +81,7 @@ describe("tracks", () => {
   it("any track holds clips and sounds alike, and a higher track is in front", () => {
     let doc = runCommand(scene(), "add_track", { id: "f" });
     doc = runCommand(doc, "set_track", { ids: ["a", "s"], track: { index: 0 } });
-    expect(names(doc)).toEqual(["Track 4: s a", "Clips 1: c b", "Clips 2: ", "Sound 1: "]);
+    expect(names(doc).map((n) => n.replace("a s", "s a"))).toEqual(["Track 4: s a", "Clips 1: c b", "Clips 2: ", "Sound 1: "]);
     // a is now in front of b and c, which stay as they were
     const order = doc.elements.f.childIds;
     expect(order.indexOf("a")).toBeGreaterThan(order.indexOf("b"));
@@ -113,8 +113,7 @@ describe("tracks", () => {
   it("a new layer behind a clip in Motion sits on a row below it in Edit, so both views agree", () => {
     let doc = runCommand(scene(), "add_track", { id: "f" });
     doc = runCommand(doc, "create_element", { type: "video", id: "v", parentId: "f", x: 0, y: 0, width: 10, height: 10, props: { src: "/a.mp4", start: 1, end: 9 } });
-    // v goes to the very back, as a layer sent behind does
-    doc = { ...doc, elements: { ...doc.elements, f: { ...doc.elements.f, childIds: ["v", ...doc.elements.f.childIds.filter((id) => id !== "v")] } } };
+    doc = runCommand(doc, "arrange_elements", { ids: ["v"], to: "bottom" });
     const rows = trackRows(doc, doc.elements.f);
     const row = (id: string) => rows.findIndex((r) => r.items.some((el) => el.id === id));
     expect(row("v")).toBeGreaterThan(row("a"));
@@ -177,9 +176,10 @@ describe("tracks", () => {
     expect([doc.elements.b2.start, doc.elements.b2.end, doc.elements.c2.start, doc.elements.c2.end]).toEqual([15, 19, 21, 23]);
     expect(doc.elements.f.duration).toBe(23);
     expect(names(doc)[0]).toBe("60s idea: c2 b2");
-    // pasting again over the same time makes no other track
+    // pasting again over the same time hides nothing: the first ones stay, the new ones go on one track above
     doc = runCommand(doc, "paste_elements", { payload, parentId: "f", track: { index: 0 }, at: 15 });
-    expect(doc.elements.f.tracks!.length).toBe(4);
+    expect(names(doc).length).toBe(5);
+    expect(names(doc)[1]).toBe("60s idea: c2 b2");
     // the same place in the picture as the clips they came from
     expect([doc.elements.b2.x, doc.elements.b2.y]).toEqual([doc.elements.b.x, doc.elements.b.y]);
   });

@@ -14,7 +14,7 @@ function edit() {
   return runCommand(doc, "place_media", { id: "f", items: [clip("a", 4), clip("b", 3), clip("c", 2), clip("m", 60, "sound")], at: 0 });
 }
 
-const rows = (doc: Doc) => trackRows(doc, doc.elements.f).map((r) => r.items.map((el) => `${el.id} ${el.start}-${el.end}`).join(", "));
+const rows = (doc: Doc) => trackRows(doc, doc.elements.f).map((r) => [...r.items].reverse().map((el) => `${el.id} ${el.start}-${el.end}`).join(", "));
 
 describe("ripple_trim (#236)", () => {
   it("the end edge pulled in moves the rest of the track left with it, so no gap opens", () => {

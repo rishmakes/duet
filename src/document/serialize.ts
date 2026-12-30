@@ -2,7 +2,7 @@ import { keepFootage } from "../commands/media";
 import { canCut, cleanControls } from "./moves";
 import { isDerived, syncInstances } from "./components";
 import { relayout } from "./layout";
-import { keepTracks, oldTracks } from "./tracks";
+import { openTracks } from "./tracks";
 import { readWords } from "./words";
 import { CUT_MOVES, playsFile, readView } from "./types";
 import type { Board, Comment, Doc, El, MediaItem } from "./types";
@@ -311,13 +311,8 @@ export function parseDoc(text: string): Doc {
   const comments = Array.isArray(r.comments)
     ? r.comments.filter((c): c is Comment => !!c && typeof c.id === "string" && typeof c.text === "string" && Number.isFinite(c.x) && Number.isFinite(c.y)).map((c) => ({ ...c, by: c.by === "ai" ? "ai" : "you" }) as Comment)
     : [];
-  // a scene gets its rows saved as tracks once, as they showed, so they stop moving about; tracks saved when
-  // each held one kind of thing become plain tracks in the same order, top to bottom
-  for (const el of Object.values(elements)) {
-    if (el.type !== "frame" || !(el.duration > 0)) continue;
-    const saved = new Set((el.tracks ?? []).map((t) => t.id));
-    if (oldTracks(el) || el.childIds.some((c) => elements[c] && !saved.has(elements[c].track ?? ""))) keepTracks({ version: 1, rootIds: [], elements }, el.id);
-  }
+  // every thing in a scene has its track, and what is in front follows from the tracks
+  for (const el of Object.values(elements)) if (el.type === "frame" && el.duration > 0) openTracks({ version: 1, rootIds: [], elements }, el.id);
   const view = readView(r.view);
   // Media keeps all the footage: clips an older file only had on the timeline are listed in Media too (#378)
   return keepFootage(relayout(syncInstances({ version: 1, rootIds: r.rootIds as string[], elements, ...(background ? { background } : {}), ...(styles ? { styles } : {}), ...(brand ? { brand } : {}), ...(system ? { system } : {}), ...(guides ? { guides } : {}), ...(comments.length ? { comments } : {}), ...(r.pages === true ? { pages: true as const } : {}), ...(view ? { view } : {}), ...(media.length ? { media } : {}), ...(words ? { words } : {}), ...(boards ? { boards, board } : {}) })));

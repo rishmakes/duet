@@ -40,8 +40,8 @@ export type DragRowSnap = { key: string; height: number; name: string };
 
 /**
  * Map live rows onto the row slots frozen when a clip drag started (#499).
- * Keeps row count, keys and heights fixed until drop, and maps items by saved track index when
- * `savedTracks` matches the frozen count so temporary evicted rows from `trackRows()` never appear mid-drag.
+ * Keeps row count, keys and heights fixed until drop, and puts every thing on the
+ * slot of its own track when `savedTracks` matches the frozen count.
  */
 export function freezeDragRows(
   snap: DragRowSnap[],

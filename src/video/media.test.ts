@@ -62,12 +62,12 @@ describe("files dropped on the timeline (#492)", () => {
       ["voice.wav", "sound", "/disk/voice.wav"],
     ]);
 
-    // Timeline holds all three on the requested track/aside starting at 5 s (sound at back, visual clips above)
+    // Timeline holds all three on the requested track/aside starting at 5 s (one after another, the sound under them)
     const placed = doc.elements.f.childIds.filter((id) => id !== "v0").map((id) => doc.elements[id]);
     expect(placed.map((el) => [el.name, el.type, el.start, el.end])).toEqual([
-      ["voice", "sound", 5, 7.5],
-      ["still", "image", 9, 12],
       ["shot", "video", 5, 9],
+      ["still", "image", 9, 12],
+      ["voice", "sound", 5, 7.5],
     ]);
     // Visual clips placed aside above row 0 land on a new row above v0
     const shot = placed.find((el) => el.name === "shot")!;

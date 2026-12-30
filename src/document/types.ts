@@ -184,6 +184,8 @@ export interface Track {
   silent?: true;
   /** How loud everything on it is, from 0 to 1, on top of each clip's own volume. Left out when 1. */
   volume?: number;
+  /** Duet made it by itself, to hold something new. It goes when that leaves the scene; naming it makes it the designer's own. */
+  auto?: true;
 }
 
 /** One moment in the changing outline of a drawn shape: where every point and its handles are, in pixels inside the parent. */

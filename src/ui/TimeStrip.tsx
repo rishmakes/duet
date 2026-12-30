@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { runCommand } from "../commands";
+import { runCommand, runTogether } from "../commands";
 import { KEY_GROUPS, usesGroup, fileTimeAt, fpsOf, frameTimeAt, markerJump, maskedClip, nestedScene, sceneOf, spanOf, stepFrames, timecode } from "../document/time";
 import { trimPoints } from "../document/words";
 import { MOVING, playsFile, slipsInside } from "../document/types";
@@ -1143,6 +1143,8 @@ export default function TimeStrip() {
     let lastMove: PointerEvent | null = null;
     // the timeline scrolled since the drag began counts too, so the clip stays under the pointer (#380)
     const scrollFrom = lanes.current?.scrollLeft ?? 0;
+    // up and down too, so it lands on the track the pointer is over, not the one that was there before the scroll
+    const scrollTopFrom = lanes.current?.scrollTop ?? 0;
     const move = (ev: PointerEvent) => {
       lastMove = ev;
       const by = (ev.clientX - from + (lanes.current?.scrollLeft ?? scrollFrom) - scrollFrom) / pps;
@@ -1177,7 +1179,7 @@ export default function TimeStrip() {
         // none of the clips moving together goes before the start
         start = Math.max(0, start, ...others.map((o) => span.start - o.span.start));
         // the row under the pointer, measured against the frozen start spans so height swaps cannot flip it (#499)
-        const over = rowAt(startSpans, ev.clientY);
+        const over = rowAt(startSpans, ev.clientY + (lanes.current?.scrollTop ?? scrollTopFrom) - scrollTopFrom);
         // with Cmd held it pushes what is after it, and there is nothing to push before it: on its own track it
         // stops at the clip before it instead of covering it (#452)
         const push = ev.metaKey || ev.ctrlKey;
@@ -1190,35 +1192,39 @@ export default function TimeStrip() {
         // dragged past the end, the frame grows to hold it
         const shift = start - span.start;
         const last = Math.max(start + long, ...others.map((o) => o.span.end + shift));
-        let next = last > length ? runCommand(dragBase(), "set_duration", { id: frame.id, seconds: last }) : dragBase();
-        const all = [el.id, ...others.map((o) => o.id)];
-        if (look === "cut") {
-          // over another track, it goes there, and the clips moving with it go up or down as many tracks; all are
-          // put on their tracks together before they move, so the rows are kept as they were and none is bumped
-          const placed = all.filter((id) => rowOf(id) >= 0);
-          const to = shiftedRows(placed.map(rowOf), rowOf(el.id), over, startRows.length);
-          next = runCommand(next, "set_track", { ids: placed, track: to.map((row) => startRows[row].track!) });
-        }
-        next = runCommand(next, "set_timing", { ids: [el.id], start, end: start + long });
-        for (const o of others) next = runCommand(next, "set_timing", { ids: [o.id], start: o.span.start + shift, end: o.span.end + shift });
-        reordered = false;
-        if (look === "layers") {
-          const own = rowOf(el.id);
-          const index = own >= 0 && over !== null && over !== own ? layerIndexFor(frame.childIds, startRows.map((r) => r.items[0]?.id), own, over) : null;
-          if (index !== null) {
-            const ids = things.filter((t) => all.includes(t.id)).map((t) => t.id).reverse();
-            next = runCommand(next, "reparent_elements", { ids, parentId: frame.id, index });
-            reordered = true;
+        // one change from start to end: where things are on the tracks is looked at once the clip has landed
+        const done = runTogether(dragBase(), (base, run) => {
+          let next = last > length ? run(base, "set_duration", { id: frame.id, seconds: last }) : base;
+          const all = [el.id, ...others.map((o) => o.id)];
+          if (look === "cut") {
+            // over another track, it goes there, and the clips moving with it go up or down as many tracks; all are
+            // put on their tracks together before they move
+            const placed = all.filter((id) => rowOf(id) >= 0);
+            const to = shiftedRows(placed.map(rowOf), rowOf(el.id), over, startRows.length);
+            next = run(next, "set_track", { ids: placed, track: to.map((row) => startRows[row].track!) });
           }
-        }
-        // it covers what it lands on; with Cmd held, what is later on the track moves along instead
-        const landed = next;
-        // moved along its own track, it pushes what was after it ahead of it, never landing inside one (#452)
-        const ownRow = over === null || over === rowOf(el.id);
-        if (look === "cut") next = runCommand(next, "make_room", { ids: all, push, ...(push && ownRow && !others.length ? { after: span.end } : {}) });
-        // the hint shows only while it is over another clip, to say what will happen to that one
-        setDragHint(look === "cut" && next !== landed ? (push ? "push" : "cover") : null);
-        dragPreviewDoc(next);
+          next = run(next, "set_timing", { ids: [el.id], start, end: start + long });
+          for (const o of others) next = run(next, "set_timing", { ids: [o.id], start: o.span.start + shift, end: o.span.end + shift });
+          reordered = false;
+          if (look === "layers") {
+            const own = rowOf(el.id);
+            const index = own >= 0 && over !== null && over !== own ? layerIndexFor(frame.childIds, startRows.map((r) => r.items[0]?.id), own, over) : null;
+            if (index !== null) {
+              const ids = things.filter((t) => all.includes(t.id)).map((t) => t.id).reverse();
+              next = run(next, "reparent_elements", { ids, parentId: frame.id, index });
+              reordered = true;
+            }
+          }
+          // it covers what it lands on; with Cmd held, what is later on the track moves along instead
+          const landed = next;
+          // moved along its own track, it pushes what was after it ahead of it, never landing inside one (#452)
+          const ownRow = over === null || over === rowOf(el.id);
+          if (look === "cut") next = run(next, "make_room", { ids: all, push, ...(push && ownRow && !others.length ? { after: span.end } : {}) });
+          // the hint shows only while it is over another clip, to say what will happen to that one
+          setDragHint(look === "cut" && next !== landed ? (push ? "push" : "cover") : null);
+          return next;
+        });
+        dragPreviewDoc(done);
       } else if (stretch) {
         const raw = (part === "start" ? span.start : span.end) + by;
         let to = raw;
@@ -1312,12 +1318,22 @@ export default function TimeStrip() {
       edgeRaf = requestAnimationFrame(edgeScroll);
       move(ev);
     };
+    // scrolled up or down with the wheel while the pointer holds still: the track under it is another one now
+    let seenTop = scrollTopFrom;
+    const scrolledOver = () => {
+      const top = lanes.current?.scrollTop ?? seenTop;
+      if (top === seenTop || !moved || !lastMove) return;
+      seenTop = top;
+      move(lastMove);
+    };
+    const box = lanes.current;
     const nearEdge = () => {
       if (!edgeRaf) edgeRaf = requestAnimationFrame(edgeScroll);
     };
     const finish = () => {
       cancelAnimationFrame(edgeRaf);
       window.removeEventListener("pointermove", nearEdge);
+      box?.removeEventListener("scroll", scrolledOver);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
@@ -1347,6 +1363,7 @@ export default function TimeStrip() {
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointermove", nearEdge);
+    box?.addEventListener("scroll", scrolledOver);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", key);

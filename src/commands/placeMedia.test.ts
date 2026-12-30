@@ -94,10 +94,11 @@ describe("place_media", () => {
     expect(doc.elements.f.duration).toBe(10);
   });
 
-  it("in Motion the new layers go just above the picked one and keep the times", () => {
+  it("in Motion the new layers go above the picked one, past what shares its track, and keep the times", () => {
     let doc = runCommand(blank(), "place_media", { id: "f", items: [clip("a", 4), clip("b", 4)], at: 0 });
     doc = runCommand(doc, "place_media", { id: "f", items: [clip("c", 2), clip("d", 2)], at: 1, above: "a" });
-    expect(doc.elements.f.childIds).toEqual(["a", "c", "d", "b"]);
+    // a and b share a track and stay on it, so what is above a is above b too
+    expect(doc.elements.f.childIds).toEqual(["a", "b", "c", "d"]);
     expect(time(doc, "c")).toEqual([1, 3]);
     expect(time(doc, "d")).toEqual([3, 5]);
     expect(time(doc, "b")).toEqual([4, 8]);
