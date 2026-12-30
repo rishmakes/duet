@@ -1,5 +1,5 @@
 import { currentDoc, getState, select, setClock, subscribe } from "../state/store";
-import { clipReport, clipsIn, clockFromClip, onClipPicture, syncClips } from "./clips";
+import { clipReport, clipsIn, clipsReady, clockFromClip, headStart, onClipPicture, syncClips } from "./clips";
 import { clockNow, onSoundReady, syncSound } from "./audioClock";
 import { logError } from "../errorLog";
 import { getLayout } from "../ui/layout";
@@ -13,6 +13,10 @@ let last = 0;
 let rate = 1;
 /** Playing started inside the work area, so it keeps to it. Started outside, it plays the whole scene from there. */
 let inWork = true;
+/** Since when playing waits for its first picture, or null once it runs. The voice never sets off without the picture (#531). */
+let waitingSince: number | null = null;
+/** The longest it waits: a picture that is slower than this comes in on its own. */
+const MOST_WAIT = 1000;
 
 function tick(now: number) {
   const s = getState();
@@ -20,6 +24,15 @@ function tick(now: number) {
   if (!s.clock.playing || !scene?.duration) {
     raf = 0;
     if (s.clock.playing) setClock({ playing: false });
+    return;
+  }
+  if (waitingSince !== null) {
+    last = now;
+    if (clipsReady(currentDoc(s), scene.id, s.clock.t) || now - waitingSince > MOST_WAIT) {
+      waitingSince = null;
+      setClock({});
+    }
+    raf = requestAnimationFrame(tick);
     return;
   }
   // a playing clip sets the pace; with none, the clock runs on its own
@@ -71,9 +84,9 @@ function noteStuckPlay(scene: { name: string; duration: number } | null) {
   setTimeout(() => {
     const now = getState().clock;
     if (now.playing && Math.abs(now.t - t0) < 0.05) {
-      logError("play did nothing", `${scene.name}: still at ${now.t.toFixed(2)} s after 1 s; the window drew ${frames} times; visible ${document.visibilityState}, focused ${document.hasFocus()}; ${clipReport(currentDoc(getState()), scene && s.clock.scene ? s.clock.scene : "", now.t)}`);
+      logError("play did nothing", `${scene.name}: still at ${now.t.toFixed(2)} s after ${1 + MOST_WAIT / 1000} s; the window drew ${frames} times; visible ${document.visibilityState}, focused ${document.hasFocus()}; ${clipReport(currentDoc(getState()), scene && s.clock.scene ? s.clock.scene : "", now.t)}`);
     }
-  }, 1000);
+  }, 1000 + MOST_WAIT);
 }
 
 export function play() {
@@ -92,8 +105,9 @@ export function play() {
   const atEnd = Math.abs(t - to) <= 0.01 || t >= scene.duration - 0.01;
   inWork = atEnd || (t >= from - 0.01 && t < to);
   rate = 1;
-  setClock({ playing: true, t: atEnd ? from : t });
   last = performance.now();
+  waitingSince = last;
+  setClock({ playing: true, t: atEnd ? from : t });
   if (!raf) raf = requestAnimationFrame(tick);
 }
 
@@ -130,6 +144,7 @@ export function shuttle(dir: 1 | -1) {
   inWork = s.clock.t >= from - 0.01 && s.clock.t <= to + 0.01;
   if (s.clock.t <= (inWork ? from : 0) + 0.01) return;
   rate = -1;
+  waitingSince = null;
   last = performance.now();
   setClock({ playing: true });
   if (!raf) raf = requestAnimationFrame(tick);
@@ -187,13 +202,15 @@ export function wireClips() {
   subscribe(() => {
     const s = getState();
     const doc = currentDoc(s);
-    const lead = s.clock.playing && clipsLead();
+    const lead = s.clock.playing && clipsLead() && waitingSince === null;
     const now = `${s.clock.scene}|${s.clock.t}|${lead}`;
-    if (now === was && doc === lastDoc) return;
+    const same = now === was && doc === lastDoc;
+    // in the moment between Play and the voice the playhead rests, but the picture has to set off
+    if (same && !(lead && (clockNow() ?? Infinity) < s.clock.t)) return;
     was = now;
     lastDoc = doc;
     // sound first: it decides whether the clips only give the picture
-    syncSound(doc, s.clock.scene, s.clock.t, lead, s.clock.scene && doc.elements[s.clock.scene]?.duration ? clipsIn(doc, s.clock.scene) : []);
+    if (!same) syncSound(doc, s.clock.scene, s.clock.t, lead, s.clock.scene && doc.elements[s.clock.scene]?.duration ? clipsIn(doc, s.clock.scene) : [], headStart());
     syncClips(doc, s.clock.scene, s.clock.t, lead);
   });
   // a file's sound finished loading: run the sync again so a clip waiting for it joins the clock

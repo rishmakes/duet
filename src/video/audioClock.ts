@@ -255,18 +255,25 @@ export function clockNow(): number | null {
   return t0 + (ctx.currentTime - c0) - lag();
 }
 
+/** Stop what sounds, going out over EDGE like every cut does, so nothing clicks. */
 function stopAll() {
-  for (const r of running) {
+  const now = ctx?.currentTime ?? 0;
+  for (const { source, gain } of running) {
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(0, now + EDGE);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
     try {
-      r.source.stop();
+      source.stop(now + EDGE);
     } catch {
       /* already ended */
     }
-    r.source.disconnect();
-    r.gain.disconnect();
   }
   running = [];
-  for (const l of longParts) l.gain.disconnect();
+  for (const l of longParts) if (!l.sounded.size) l.gain.disconnect();
   longParts = [];
 }
 
@@ -306,12 +313,11 @@ function feedLong() {
   for (const key of pieces.keys()) if (!wanted.has(key)) pieces.delete(key);
 }
 
-function schedule(doc: Doc, scene: El, t: number, ids: string[]) {
+function schedule(doc: Doc, scene: El, t: number, ids: string[], now: number) {
   const c = ctx!;
   stopAll();
   const plan = planSounds(doc, scene, t, ids, viaClock, fileSeconds);
-  // t is the moment now; sounds that begin later wait on the clock, sounds already begun start at their place in the file
-  const now = c.currentTime;
+  // t is the moment at now; sounds that begin later wait on the clock, sounds already begun start at their place in the file
   for (const p of plan) {
     const gain = c.createGain();
     gain.connect(c.destination);
@@ -337,26 +343,27 @@ function schedule(doc: Doc, scene: El, t: number, ids: string[]) {
   feedLong();
 }
 
-/** Start the clock at a moment of a frame and sound everything from there. */
-function begin(doc: Doc, scene: El, t: number, ids: string[]) {
+/** Start the clock at a moment of a frame, `after` seconds from now, and sound everything from there. */
+function begin(doc: Doc, scene: El, t: number, ids: string[], after = 0) {
   const c = context();
   if (!c) return;
   if (c.state !== "running") void c.resume();
-  c0 = c.currentTime;
+  c0 = c.currentTime + after;
   t0 = t;
   on = true;
   scheduledFor = doc;
   scheduledScene = scene.id;
   scheduledReady = readyCount();
-  schedule(doc, scene, t, ids);
+  schedule(doc, scene, t, ids, c0);
 }
 
 /**
  * Keep the sound in step with the playhead. Called whenever the clock or the document changes. Playing
  * normally forwards starts it, a change to the design or a jump of the playhead sounds everything again
- * from the new place, and anything else stops it.
+ * from the new place, and anything else stops it. After Play it begins `headStart` seconds later: a picture takes a
+ * moment to get going, and the two set off together (#531).
  */
-export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: boolean, ids: string[]) {
+export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: boolean, ids: string[], headStart = 0) {
   const scene = sceneId ? doc.elements[sceneId] : null;
   for (const id of ids) {
     const el = doc.elements[id];
@@ -372,10 +379,17 @@ export function syncSound(doc: Doc, sceneId: string | null, t: number, playing: 
     return;
   }
   const mine = clockNow();
-  if (!on) return begin(doc, scene, t, ids);
+  if (!on) return begin(doc, scene, t, ids, headStart);
   feedLong();
-  // the design changed, or the playhead was moved by hand: sound it all again from here
-  if (doc !== scheduledFor || sceneId !== scheduledScene || readyCount() !== scheduledReady || Math.abs((mine ?? t) - t) > 0.1) begin(doc, scene, t, ids);
+  // the playhead was moved by hand: sound it all from there
+  if (sceneId !== scheduledScene || Math.abs((mine ?? t) - t) > 0.1) return begin(doc, scene, t, ids);
+  if (doc === scheduledFor && readyCount() === scheduledReady) return;
+  // the design changed while it plays: the clock runs on, and the new sounds take over at the very moment being sounded.
+  // Starting the clock again from the playhead repeated the last bit of sound at every change (#531)
+  scheduledFor = doc;
+  scheduledReady = readyCount();
+  const now = Math.max(ctx!.currentTime, c0);
+  schedule(doc, scene, t0 + (now - c0), ids, now);
 }
 
 /** Stop everything now. */

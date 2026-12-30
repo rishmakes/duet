@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { shownSpanOf } from "../document/moves";
 import { fileTimeAt, frameTimeAt, spanOf } from "../document/time";
 import { playsFile } from "../document/types";
-import type { Doc } from "../document/types";
+import type { Doc, El } from "../document/types";
 import { logError } from "../errorLog";
 import { hiddenHere } from "../document/tracks";
 import { gainAt } from "../document/sound";
@@ -111,8 +111,7 @@ function letGoOfOldClips(keep: Set<string>, playing: boolean) {
     wanted.delete(v);
     heading.delete(v);
     rolling.delete(v);
-    landing.delete(v);
-    retries.delete(v);
+    setOff.delete(v);
     clearTimeout(settleTimers.get(v));
     settleTimers.delete(v);
   }
@@ -256,7 +255,8 @@ function jump(v: HTMLMediaElement, at: number, quick: boolean, why = "scrub") {
   if (v instanceof HTMLVideoElement && v.readyState >= 2 && !v.seeking && v.videoWidth) keepPicture(v);
   heading.set(v, at);
   // a quick jump lands on the nearest picture that is fast to show; the exact one follows when the hand stops
-  if (quick && typeof v.fastSeek === "function") v.fastSeek(at);
+  // (a player still opening its file forgets a quick jump and stays at the file's beginning)
+  if (quick && v.readyState >= 2 && typeof v.fastSeek === "function") v.fastSeek(at);
   else v.currentTime = at;
 }
 
@@ -335,10 +335,10 @@ export const clipsIn = (doc: Doc, sceneId: string) => {
 /** How far ahead of the playhead a clip coming next is put on its first picture, in seconds. */
 const LOOK_AHEAD = 2;
 /**
- * How long before its cut a clip coming next starts playing, silent and out of sight, so it is already
- * moving when the playhead reaches it. A player takes a moment to get going, and the clock never waits.
+ * How much of a clip coming next plays before its cut, silent and out of sight, in seconds: it is already moving, and
+ * in step with the voice, when the playhead reaches it.
  */
-const ROLL_IN = 0.3;
+const ROLL_IN = 0.7;
 /** How far behind the clock a clip may be and still set its pace, in seconds: about two pictures. */
 const LATE = 0.07;
 /** Players of clips coming next that are already rolling silently towards their cut. */
@@ -368,7 +368,6 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         if (!v.paused) v.pause();
         continue;
       }
-      v.playbackRate = el.speed || 1;
       // in a dissolve past where its file has footage, a clip holds its end picture still
       const last = Number.isFinite(v.duration) && v.duration > 0 ? v.duration - 0.04 : Infinity;
       if ((t < start || t >= end) && (at < 0 || at > last)) {
@@ -379,28 +378,23 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         continue;
       }
       if (playing) {
-        // while playing, the clip leads the clock (see clockFromClip); only a big gap means a jump.
-        // A player already on its picture is not moved again, or it would stall to find the same spot.
         rolling.delete(v);
-        // a jump aimed ahead is measured from where it was aimed, and is left to find its picture for up to a second:
-        // measured from the voice it looked far off at once and was sent again and again, so the picture froze (#531)
-        const pending = clocked ? landing.get(v) : undefined;
-        const gap = Math.abs(v.currentTime - (at + (pending?.shift ?? 0)));
-        const finding = !!pending && v.seeking && performance.now() - pending.when < 1000;
-        if (!finding && (gap > (clocked ? 0.3 : 1) || (v.paused && gap > 0.05))) {
-          wanted.delete(v);
-          clearTimeout(settleTimers.get(v));
-          retries.delete(v);
-          if (clocked) aim(v, at, "far off");
-          else jump(v, at, false, "far off");
-        } else if (clocked && !v.seeking && !v.paused) {
-          // judged against the voice itself: the playhead follows the picture while it plays, so against it a picture
-          // that landed off always looked right and was never aimed again (#531)
-          const heard = clockNow();
-          landed(v, heard === null ? at : fileTimeAt(el, start, heard));
+        paceOf(v, el.speed || 1);
+        const heard = clocked ? clockNow() : null;
+        if (heard !== null) {
+          follow(v, fileTimeAt(el, start, heard), el.speed || 1);
+          continue;
+        }
+        // heard from its own player, the clip leads the clock (see clockFromClip); only a big gap means a jump.
+        // A player already on its picture is not moved again, or it would stall to find the same spot.
+        const gap = Math.abs(v.currentTime - at);
+        if (gap > 1 || (v.paused && gap > 0.05)) {
+          letGoOfScrub(v);
+          jump(v, at, false, "far off");
         }
         if (v.paused) void v.play().catch((e) => logError("clip", e));
       } else {
+        paceOf(v, el.speed || 1);
         if (!v.paused) v.pause();
         if (Math.abs(v.currentTime - at) > 0.02) seekTo(v, at);
       }
@@ -415,23 +409,17 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
         live.add(id);
         const v = clipPlayer(el);
         const rate = el.speed || 1;
-        const lead = start - t;
-        // close to the cut, it starts playing early from just before its first picture, when the file has that much
-        const from = fileTimeAt(el, real, t);
-        if (lead <= ROLL_IN && from >= 0 && v.paused && !v.seeking && v.readyState >= 2) {
-          v.volume = 0;
-          v.playbackRate = rate;
-          retries.delete(v);
-          aim(v, from, "cut coming");
+        const wait = waitPlace(el, real, start);
+        v.volume = 0;
+        const voice = fileTimeAt(el, real, clockNow() ?? t);
+        // it waits a little before its cut, and sets off as the voice gets there, so nothing has to jump at the cut
+        if (voice > wait - startLag * rate || !v.paused) {
+          paceOf(v, rate);
           rolling.add(v);
-          void v.play().catch((e) => logError("clip", e));
-          continue;
-        }
-        if (rolling.has(v)) continue;
-        const at = Math.max(0, fileTimeAt(el, real, start));
-        if (v.paused && !v.seeking && v.readyState >= 1 && Math.abs(v.currentTime - at) > 0.05) {
-          wanted.set(v, at);
-          jump(v, at, false, "waiting at its start");
+          follow(v, voice, rate);
+        } else if (!v.seeking && v.readyState >= 1 && Math.abs(v.currentTime - wait) > 0.02) {
+          wanted.set(v, wait);
+          jump(v, wait, false, "waiting before its cut");
         }
       }
     }
@@ -444,13 +432,47 @@ export function syncClips(doc: Doc, sceneId: string | null, t: number, playing: 
     if (!v.paused) v.pause();
   }
   for (const v of players.values()) if (!v.paused) v.pause();
+  if (playing || !scene?.duration) clearTimeout(nextTimer);
+  else getNextReady(doc, scene.id, t);
   letGoOfOldClips(live, playing);
 }
 
-/**
- * While a frame plays, the clock follows the clip that is playing, so the clip never has to jump to
- * catch the clock. Returns the frame time the clip is at, or null when no clip is playing.
- */
+/** Where in its file a clip coming next waits: a little before its cut, or on its first picture when that is all its file has. */
+const waitPlace = (el: El, real: number, shown: number) => Math.max(0, fileTimeAt(el, real, shown) - ROLL_IN * (el.speed || 1));
+
+let nextTimer: ReturnType<typeof setTimeout> | undefined;
+/** Once the playhead rests, the clips just after it get ready too, so a cut right after Play is not late (#531). */
+function getNextReady(doc: Doc, sceneId: string, t: number) {
+  clearTimeout(nextTimer);
+  nextTimer = setTimeout(() => {
+    const scene = doc.elements[sceneId];
+    const next = clipsIn(doc, sceneId)
+      .map((id) => ({ el: doc.elements[id], shown: shownSpanOf(doc, doc.elements[id], scene).start }))
+      .filter(({ el, shown }) => el.type === "video" && shown > t && shown <= t + LOOK_AHEAD)
+      .sort((a, b) => a.shown - b.shown)
+      .slice(0, MAX_CLIP_PLAYERS - 1);
+    for (const { el, shown } of next) {
+      const v = clipPlayer(el);
+      const wait = waitPlace(el, spanOf(el, scene).start, shown);
+      if (v.paused && Math.abs(v.currentTime - wait) > 0.02) seekTo(v, wait);
+    }
+  }, 250);
+}
+
+/** Whether every clip at this moment is on its exact picture, with more to play. */
+export function clipsReady(doc: Doc, sceneId: string, t: number): boolean {
+  const scene = doc.elements[sceneId];
+  return clipsIn(doc, sceneId).every((id) => {
+    const el = doc.elements[id];
+    const { start, end } = spanOf(el, scene);
+    if (el.type !== "video" || t < start || t >= end) return true;
+    const v = clipPlayers.get(id);
+    const at = fileTimeAt(el, start, t);
+    if (v?.error || (v && at > v.duration - 0.05)) return true;
+    return !!v && !v.seeking && v.readyState >= 3 && Math.abs(v.currentTime - at) <= 0.03;
+  });
+}
+
 /** What each clip at this moment is doing, for a note when playing gets stuck. */
 export function clipReport(doc: Doc, sceneId: string, t: number): string {
   const scene = doc.elements[sceneId];
@@ -467,41 +489,70 @@ export function clipReport(doc: Doc, sceneId: string, t: number): string {
 }
 
 /**
- * Landing a jump on the voice (#531). A player that jumps while playing takes a moment to find its picture, and the
- * voice on the audio clock runs on meanwhile, so it lands behind by that moment. Duet learns how long that is from
- * each landing and aims that far ahead, and a picture that still lands more than a frame off is aimed again, at most
- * twice. Before this a picture stayed up to 130 ms off the voice until the next cut.
+ * Keeping a picture on the voice (#531). A player that jumps while it plays lands late by a different amount each time,
+ * and on a Mac a change of its pace freezes it for about a quarter of a second (webkit.org/b/163433), so neither is ever
+ * used to catch up. Instead a player waits, paused, on a picture a little ahead, and sets off as the voice gets there.
+ * What it needs to get going is nearly the same every time, and Duet learns it from each start.
  */
-let landBias = 0;
-const landing = new Map<HTMLMediaElement, { when: number; shift: number }>();
-const retries = new Map<HTMLMediaElement, number>();
+let startLag = 0.2;
+/** How long the voice should hold back after Play for its picture to be moving when it is heard. */
+export const headStart = () => startLag + 0.05;
+/** Players that set off a moment ago, and when, so how well they landed can be read once. */
+const setOff = new Map<HTMLMediaElement, number>();
+/** How far ahead of the voice a player last went to wait for it: more each time the voice got there first. */
+const waitAhead = new WeakMap<HTMLMediaElement, number>();
 
-function aim(v: HTMLMediaElement, at: number, why: string) {
-  const shift = -landBias;
-  landing.set(v, { when: performance.now(), shift });
-  jump(v, Math.max(0, at + shift), false, why);
+/** How well the last players landed, so a test can say it. */
+const landings: { off: number; when: number }[] = [];
+export const landingsSince = (when: number) => landings.filter((l) => l.when >= when).map((l) => Math.round(l.off * 1000));
+
+/** What a player does about the voice, by how far ahead of it its picture is, in seconds of the frame. */
+export function step(ahead: number, paused: boolean, lag: number): "play on" | "wait" | "set off" | "go ahead and wait" {
+  if (!paused) return Math.abs(ahead) > 1 ? "go ahead and wait" : "play on";
+  if (ahead > 2.5 || ahead < lag - 0.06) return "go ahead and wait";
+  return ahead > lag ? "wait" : "set off";
 }
 
-function landed(v: HTMLMediaElement, at: number) {
-  const l = landing.get(v);
-  // a moment after landing, once it plays at its pace again, the picture says how far off it is
-  if (!l || performance.now() - l.when < 250) return;
-  landing.delete(v);
-  const off = v.currentTime - at;
-  landBias = nextLandBias(landBias, off - l.shift);
-  const tries = retries.get(v) ?? 0;
-  if (Math.abs(off) > 0.04 && tries < 2) {
-    retries.set(v, tries + 1);
-    aim(v, at, "landed off");
-  } else retries.delete(v);
+/** How long a player takes to get going, learned half from the last guess and half from where it landed. One that landed far off had another reason and teaches nothing. */
+export const nextStartLag = (old: number, landedAhead: number): number => (Math.abs(landedAhead) > 0.25 ? old : Math.min(0.4, Math.max(0, old - landedAhead / 2)));
+
+/** Keep a player's picture on the voice, which is at `voice` in its file. */
+function follow(v: HTMLMediaElement, voice: number, rate: number) {
+  if (v.seeking || v.readyState < 2) return;
+  const ahead = (v.currentTime - voice) / rate;
+  const want = wanted.get(v);
+  letGoOfScrub(v);
+  // Play pressed right after scrubbing: the player is still on the nearest quick picture, so it goes to the exact one first
+  if (v.paused && want !== undefined && Math.abs(v.currentTime - want) > 0.01 && want > voice) return jump(v, want, false, "exact picture before playing");
+  const now = performance.now();
+  const next = step(ahead, v.paused, startLag);
+  if (next === "set off") {
+    setOff.set(v, now);
+    void v.play().catch((e) => logError("clip", e));
+  } else if (next === "go ahead and wait") {
+    // the voice was already past where it waited: it goes further ahead this time
+    const far = Math.min(1.5, (waitAhead.get(v) ?? 0.25) + 0.25);
+    waitAhead.set(v, far);
+    if (!v.paused) v.pause();
+    jump(v, voice + far * rate, false, "ahead of the voice");
+  } else if (next === "play on" && now - (setOff.get(v) ?? now) > 300) {
+    setOff.delete(v);
+    waitAhead.delete(v);
+    landings.push({ off: ahead, when: now });
+    if (landings.length > 100) landings.shift();
+    startLag = nextStartLag(startLag, ahead);
+  }
 }
 
-/** The most a jump is aimed ahead or behind: under the 0.3 s that counts as far off, so an aimed jump never looks lost (#531). */
-const MOST_BIAS = 0.25;
+/** Forget where scrubbing last wanted a player, so a late jump of it never lands in the middle of playing. */
+function letGoOfScrub(v: HTMLMediaElement) {
+  wanted.delete(v);
+  clearTimeout(settleTimers.get(v));
+}
 
-/** How far behind a jump lands, learned from the last one: half the old guess, half what was seen, kept within MOST_BIAS. */
-export function nextLandBias(old: number, seen: number): number {
-  return Math.min(MOST_BIAS, Math.max(-MOST_BIAS, old * 0.5 + seen * 0.5));
+/** A player's pace, set only when it really changes. */
+function paceOf(v: HTMLMediaElement, rate: number) {
+  if (Math.abs(v.playbackRate - rate) > 0.001) v.playbackRate = rate;
 }
 
 /**
@@ -513,6 +564,10 @@ export function clockLead(at: number, t: number): number | null {
   return Math.max(t, at);
 }
 
+/**
+ * While a frame plays, the clock follows the clip that is playing, so the clip never has to jump to
+ * catch the clock. Returns the frame time the clip is at, or null when no clip is playing.
+ */
 export function clockFromClip(doc: Doc, sceneId: string, t: number): number | null {
   const scene = doc.elements[sceneId];
   if (!scene?.duration) return null;

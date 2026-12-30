@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUILDER_TOOLS, isBuilderTool, lineText, pick, sampleDoc, summarizeDragTrace } from "./builder";
+import { BUILDER_TOOLS, isBuilderTool, ON_SCREEN, lineText, pick, sampleDoc, summarizeDragTrace } from "./builder";
 import { TOOLS } from "./tools";
 
 const lines = [
@@ -94,5 +94,12 @@ describe("builder tools", () => {
     expect(out.heightChanges).toBe(2);
     expect(out.trackChanges).toBe(2);
     expect(out.parkedOnSeam).toBe(false);
+  });
+});
+
+describe("a check of a project is on screen (the creator watches it)", () => {
+  it("leaves Home for tools that act in a project, not for reading or pressing Home itself", () => {
+    for (const t of ["dev_video", "dev_drag_clip", "dev_drop_footage", "dev_drop_transition", "dev_drag"]) expect(ON_SCREEN.test(t)).toBe(true);
+    for (const t of ["dev_press", "dev_read_interface", "dev_look_at_window", "dev_reload"]) expect(ON_SCREEN.test(t)).toBe(false);
   });
 });

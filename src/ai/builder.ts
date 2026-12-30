@@ -1,12 +1,12 @@
 import { agentIsDriving } from "../ui/dialog";
-import { closeIf } from "../ui/pages";
+import { closeIf, getPage } from "../ui/pages";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
 import { inTestDesign, keepTestDesign, leaveTestDesign, openProjectAt, startTestDesign } from "../project/project";
 import { homeDir } from "@tauri-apps/api/path";
 import { invoke } from "@tauri-apps/api/core";
 import { currentDoc, getState, seenDoc } from "../state/store";
-import { clipPictureOf, clipShownOf, clipsIn, clipState, jumpsOf } from "../video/clips";
+import { headStart, landingsSince, clipPictureOf, clipShownOf, clipsIn, clipState, jumpsOf } from "../video/clips";
 import { clockNow, soundState } from "../video/audioClock";
 import { pause, play, seek } from "../video/play";
 import { getLayout, setLayout } from "../ui/layout";
@@ -372,7 +372,7 @@ async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
   const long = Math.min(60, seconds > 0 ? seconds : scene.duration - t);
   const small = Object.assign(document.createElement("canvas"), { width: 8, height: 8 });
   const g = small.getContext("2d", { willReadFrequently: true })!;
-  type Seen = { at: number; name: string; held: boolean; print: number[]; file: number; seeking: boolean; ready: number };
+  type Seen = { clip: string; at: number; now: number; name: string; held: boolean; print: number[]; file: number; seeking: boolean; ready: number; off: number };
   const seen: Seen[] = [];
   // every jump a player really starts, counted by the player itself
   const seeks = new Map<string, number>();
@@ -405,7 +405,9 @@ async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
             print = [];
           }
         }
-        seen.push({ at, name: el.name, held: !!pic && !(pic instanceof HTMLVideoElement), print, file: v?.currentTime ?? -1, seeking: !!v?.seeking, ready: v?.readyState ?? -1 });
+        const heard = clockNow();
+        const off = v && heard !== null && !v.seeking ? v.currentTime - fileTimeAt(el, spanOf(el, scene).start, heard) : NaN;
+        seen.push({ clip: el.id, at, now: performance.now(), off, name: el.name, held: !!pic && !(pic instanceof HTMLVideoElement), print, file: v?.currentTime ?? -1, seeking: !!v?.seeking, ready: v?.readyState ?? -1 });
       }
       if (performance.now() - began < long * 1000 && getState().clock.playing) requestAnimationFrame(look);
       else done();
@@ -424,12 +426,37 @@ async function watchPlaying(t: number, seconds: number): Promise<ToolResult> {
     const d = diff(a.print, b.print);
     if (d < 0.3 && a.name === b.name) still ??= a;
     else {
-      if (still && b.at - still.at > 0.25)
+      if (still && b.at - still.at > 0.12)
         lines.push(`${still.at.toFixed(2)}-${b.at.toFixed(2)} s: ${b.name} stood still for ${(b.at - still.at).toFixed(2)} s; its player went ${still.file.toFixed(2)} to ${a.file.toFixed(2)} s of its file${still.held || a.held ? ", the canvas was shown the held picture" : ", the canvas was shown the live player"}${a.seeking ? ", still jumping" : ""}`);
       still = null;
       if (d > 25) lines.push(`${b.at.toFixed(2)} s: the picture jumped (${b.name}${a.name !== b.name ? `, after ${a.name}: a cut` : ""})`);
     }
   }
+  // how far the picture was from the voice, and whether the voice or the whole window ever stopped for a moment (#531)
+  const offs = seen.map((x) => Math.abs(x.off)).filter(Number.isFinite).sort((a, b) => a - b);
+  if (offs.length) lines.push(`Picture from the voice: half the time within ${Math.round(offs[offs.length >> 1] * 1000)} ms, 1 in 20 worse than ${Math.round(offs[Math.floor(offs.length * 0.95)] * 1000)} ms, worst ${Math.round(offs[offs.length - 1] * 1000)} ms.`);
+  const cuts = seen.flatMap((x, i) => {
+    if (i && seen[i - 1].clip === x.clip) return [];
+    const near = (s: number) => seen.find((y) => y.clip === x.clip && y.at >= x.at + s && Number.isFinite(y.off));
+    return [`${x.at.toFixed(2)} s: ${[0, 0.3, 1].map((s) => near(s)).map((y) => (y ? Math.round(y.off * 1000) : "-")).join(", ")}`];
+  });
+  lines.push(`When players set off, ms ahead of the voice as each landed: ${landingsSince(began).join(", ") || "none read"}. A player is given ${Math.round(headStart() * 1000 - 50)} ms to get going.`);
+  lines.push(`At each cut, ms ahead of the voice at once, 0.3 s and 1 s after: ${cuts.join("; ")}.`);
+  const slips: string[] = [];
+  const slow: string[] = [];
+  let ahead = -Infinity;
+  for (let i = 0; i < seen.length; i++) {
+    // the voice clock moves in steps, so it is only behind when it stays behind the real clock
+    // before the voice is heard there is nothing to fall behind
+    if (!Number.isFinite(seen[i].off)) continue;
+    const lead = Math.max(...seen.slice(i, i + 6).map((x) => x.at - x.now / 1000));
+    if (ahead - lead > 0.02) {
+      slips.push(`${seen[i].at.toFixed(2)} s by ${Math.round((ahead - lead) * 1000)} ms`);
+      ahead = lead;
+    } else ahead = Math.max(ahead, lead);
+    if (i && seen[i].now - seen[i - 1].now > 60) slow.push(`${seen[i].at.toFixed(2)} s for ${Math.round(seen[i].now - seen[i - 1].now)} ms`);
+  }
+  lines.push(`The voice clock fell behind the real clock: ${slips.join(", ") || "never"}. The window drew nothing: ${slow.join(", ") || "never over 60 ms"}.`);
   const fps = seen.length / Math.max(0.001, (performance.now() - began) / 1000);
   // how often a player set off on a jump, by clip: a picture that keeps jumping never plays smoothly
   const jumps = new Map<string, number>();
@@ -1443,10 +1470,19 @@ export function sampleDoc() {
   return doc;
 }
 
+/** The tools that check a project by acting in it, not Home or another page. */
+export const ON_SCREEN = /^dev_(video|canvas|drag|drag_clip|drag_box|drag_marker|drag_media|drop_transition|drop_footage|drop_file)$/;
+
 /** Run one builder tool. */
 export async function callBuilderTool(name: string, raw: unknown, by?: string): Promise<ToolResult> {
   agentIsDriving();
   const a = (raw && typeof raw === "object" ? raw : {}) as Args;
+  // a check of a project is always on screen: after a reload Home covers it, so the creator saw nothing and the reading
+  // was not of what he would see
+  if (ON_SCREEN.test(name) && getPage()?.name === "home") {
+    closeIf("home");
+    await settle();
+  }
   if (name === "dev_guide") return { text: GUIDE };
   if (name === "dev_test_design") {
     // the design on screen may be someone's real work in progress: never take it away from an AI that is using it
@@ -1481,6 +1517,8 @@ export async function callBuilderTool(name: string, raw: unknown, by?: string): 
     }
     if (!(await openProjectAt(path))) return fail(`${path} could not be opened. Is the path right?`);
     if (by) bindAi(by, getState().project.file);
+    // after a reload Home covers the project, so the creator would see Home while it is being checked
+    closeIf("home");
     await settle();
     return { text: `"${getState().project.name}" is open, and you work in it from now on. Every change is saved into it.` };
   }
