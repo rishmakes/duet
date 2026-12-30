@@ -463,7 +463,8 @@ function movePlayer(v: HTMLMediaElement, at: number, rate: number, playing: bool
   clearTimeout(settleTimers.get(v));
   const gap = Math.abs(v.currentTime - at);
   if (!v.seeking && (gap > FAR || (v.paused && gap > 0.05))) jump(v, at, false);
-  if (v.paused) void v.play().catch((e) => logError("clip", e));
+  // a file that is gone, or cannot be played, has said so once
+  if (v.paused && !v.error) void v.play().catch((e) => logError("clip", e));
 }
 
 /** Whether playing can start at this moment: every clip is on its picture with more to come, and no sound is still being read. */

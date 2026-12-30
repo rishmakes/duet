@@ -56,25 +56,19 @@ export function loadSound(src: string) {
   const c = context();
   if (!c) return;
   const job = (async () => {
+    // its size first: asking for the file itself reads all of it into memory, however big (#531)
+    const probe = await fetch(convertFileSrc(src), { headers: { Range: "bytes=0-1" } });
+    if (!probe.ok) return;
+    if (Number(probe.headers.get("content-range")?.split("/")[1] ?? 0) > MAX_BYTES) return prepareLong(src);
     const res = await fetch(convertFileSrc(src));
-    const size = Number(res.headers.get("content-length") ?? 0);
-    if (!res.ok) return void buffers.set(src, null);
-    if (size > MAX_BYTES) {
-      void res.body?.cancel();
-      buffers.set(src, null);
-      return prepareLong(src);
-    }
-    const data = await res.arrayBuffer();
-    const buf = await c.decodeAudioData(data);
-    buffers.set(src, buf.duration > MAX_SECONDS ? null : buf);
-    if (buf.duration > MAX_SECONDS) prepareLong(src);
+    // a sound the browser cannot decode is prepared like a long one, by Duet itself (#497)
+    const buf = await c.decodeAudioData(await res.arrayBuffer()).catch(() => null);
+    if (!buf || buf.duration > MAX_SECONDS) return prepareLong(src);
+    buffers.set(src, buf);
   })()
-    // a file with no sound in it, or one that cannot be read, keeps the old way
-    .catch((e) => {
-      buffers.set(src, null);
-      logError("audio clock", e);
-    })
+    .catch((e) => logError("audio clock", e))
     .finally(() => {
+      if (!buffers.has(src)) buffers.set(src, null);
       loading.delete(src);
       onReady();
     });

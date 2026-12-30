@@ -4,7 +4,7 @@ import type { Movie } from "./movie";
 vi.mock("@tauri-apps/api/core", () => ({ convertFileSrc: (s: string) => s }));
 vi.mock("../errorLog", () => ({ logError: vi.fn() }));
 /** Ten seconds at 10 pictures a second, one in ten opening on its own. */
-const movie: Movie = { codec: "avc1", description: new Uint8Array(), width: 1920, height: 1080, hasSound: true, end: 100, pictures: Array.from({ length: 100 }, (_, i) => ({ from: i, size: 1, at: i / 10, key: i % 10 === 0 })), shown: Array.from({ length: 100 }, (_, i) => i) };
+const movie: Movie = { codec: "avc1", description: new Uint8Array(), width: 1920, height: 1080, turns: 0, hasSound: true, end: 100, pictures: Array.from({ length: 100 }, (_, i) => ({ from: i, size: 1, at: i / 10, key: i % 10 === 0 })), shown: Array.from({ length: 100 }, (_, i) => i) };
 let opens: Movie | null = movie;
 vi.mock("./movie", async (real) => ({ ...(await real<typeof import("./movie")>()), readMovie: () => opens }));
 
@@ -40,7 +40,7 @@ class FakeDecoder {
     }
   }
 }
-const canvas = () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {} }) });
+const canvas = () => ({ width: 0, height: 0, getContext: () => ({ drawImage() {}, translate() {}, rotate() {} }) });
 vi.stubGlobal("document", { createElement: canvas });
 vi.stubGlobal("VideoDecoder", FakeDecoder);
 vi.stubGlobal("EncodedVideoChunk", class { timestamp: number; constructor(o: { timestamp: number }) { this.timestamp = o.timestamp; } });
@@ -167,6 +167,19 @@ describe("a clip's pictures, shown by the voice's clock (#531)", () => {
     expect(f.at).toBeCloseTo(1.1);
     for (let i = 0; i < 3; i++) decoders[decoders.length - 1].on.error(new Error("broken"));
     expect(f.failed).toBe(true);
+  });
+
+  it("shows the next picture for one the decoder leaves out, instead of standing still", async () => {
+    const f = await clip();
+    f.show(3);
+    await settle();
+    decoders[0].fed.shift();
+    await run();
+    expect(f.isReady(3)).toBe(true);
+    f.show(3.1);
+    await run();
+    expect(f.at).toBeCloseTo(3.1);
+    expect(decoders).toHaveLength(1);
   });
 
   it("never reads past the end of the file: the error took the whole clip away from Duet", async () => {

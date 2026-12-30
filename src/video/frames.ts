@@ -19,7 +19,7 @@ const KEEP = 24;
 /** How many times in a row the decoder may stop before the browser's own player takes over. */
 const MOST_STOPS = 3;
 
-/** After this many ms without a picture a decoder is given more, up to this many pictures: a file never needs more than 16. */
+/** A decoder that has given too few pictures after this many ms gets more, up to this many: a file never needs more than 16. */
 const STUCK = 150;
 const MOST_MORE = 18;
 
@@ -144,6 +144,7 @@ export class Frames {
 
   private source: Source;
   private movie: Movie | null = null;
+  private size: [number, number] = [0, 0];
   private decoder: VideoDecoder | null = null;
   private stops = 0;
   /** Decoded pictures waiting for their moment, the earliest first. */
@@ -159,7 +160,7 @@ export class Frames {
   private ended = false;
   private resting = false;
   private closed = false;
-  /** How many more pictures this file's decoder takes in before it gives one out, learned when it gives none. */
+  /** How many more pictures this file's decoder takes in before it gives one out, learned when it gives too few. */
   private more = 0;
   private stuck: ReturnType<typeof setTimeout> | undefined;
 
@@ -174,10 +175,17 @@ export class Frames {
   private async opened(m: Movie | null) {
     const can = m && typeof VideoDecoder !== "undefined" && (await VideoDecoder.isConfigSupported(this.config(m)).catch(() => null))?.supported;
     if (this.closed) return;
-    if (!m || !can) return this.giveUp(m ? `the computer cannot decode ${m.codec}` : "not a plain H.264 file");
+    if (!m || !can) return this.giveUp(m ? `the computer cannot decode ${m.codec}` : "not a plain H.264 or HEVC file");
     const k = Math.min(1, LONGEST / Math.max(m.width, m.height));
-    this.canvas.width = Math.round(m.width * k);
-    this.canvas.height = Math.round(m.height * k);
+    const [w, h] = [Math.round(m.width * k), Math.round(m.height * k)];
+    this.canvas.width = m.turns % 2 ? h : w;
+    this.canvas.height = m.turns % 2 ? w : h;
+    // turned once for all: every picture is then drawn as the file keeps it
+    const g = this.canvas.getContext("2d")!;
+    g.translate(this.canvas.width / 2, this.canvas.height / 2);
+    g.rotate((m.turns * Math.PI) / 2);
+    g.translate(-w / 2, -h / 2);
+    this.size = [w, h];
     this.movie = m;
     this.pump();
   }
@@ -267,9 +275,9 @@ export class Frames {
     this.stuck = setTimeout(this.feedMore, STUCK);
   }
 
-  /** Some files' pictures come out only after many more went in: a decoder that gives nothing gets more. */
+  /** Some files' pictures come out only after many more went in: a decoder that gives too few gets more, until enough are ready ahead. */
   private feedMore = () => {
-    if (this.goal === null || this.more >= MOST_MORE) return;
+    if (this.ended || this.more >= MOST_MORE || this.ready.length >= AHEAD / 2) return;
     if (this.decoder?.decodeQueueSize === 0) this.more += AHEAD;
     this.stuck = setTimeout(this.feedMore, STUCK);
     this.pump();
@@ -306,9 +314,13 @@ export class Frames {
       }
       now = this.ready.shift()!;
     }
+    // pictures come in order, so a later one means this one cannot be decoded, as after some cuts inside a file: the
+    // next one stands in for it
+    const standsIn = !now && this.goal !== null && this.ready.length > 0;
+    if (standsIn) now = this.ready.shift()!;
     if (!now) return false;
-    this.canvas.getContext("2d")!.drawImage(now, 0, 0, this.canvas.width, this.canvas.height);
-    this.at = now.timestamp / 1e6;
+    this.canvas.getContext("2d")!.drawImage(now, 0, 0, ...this.size);
+    this.at = standsIn ? goal : now.timestamp / 1e6;
     this.goal = null;
     now.close();
     return true;

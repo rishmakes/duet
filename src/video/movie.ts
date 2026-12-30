@@ -17,9 +17,11 @@ export interface Picture {
 export interface Movie {
   codec: string;
   description: Uint8Array;
-  /** As it is shown, which for some cameras is wider than it is kept. */
+  /** As its pictures are kept, stretched for the cameras that ask for it. */
   width: number;
   height: number;
+  /** Quarter turns clockwise it is shown at: a phone held upright films lying down. */
+  turns: number;
   hasSound: boolean;
   /** In the order they are decoded. */
   pictures: Picture[];
@@ -55,9 +57,29 @@ function inside(d: DataView, box: Box | undefined, ...path: string[]): Box | und
   return here;
 }
 
+const hex = (n: number) => n.toString(16);
+
+/** The decoder's name for a picture format, from the format's own header in the file: what cameras and phones make. */
+function codecName(type: string, head: Uint8Array): string {
+  if (type.startsWith("avc")) return `${type}.${[1, 2, 3].map((i) => hex(head[i]).padStart(2, "0")).join("")}`;
+  // HEVC, as phones film: profile, which others can read it (written backwards), tier and level, and its limits
+  const space = ["", "A", "B", "C"][head[1] >> 6];
+  let others = 0;
+  for (let i = 0; i < 32; i++) if (head[2 + (i >> 3)] & (0x80 >> (i & 7))) others += 2 ** i;
+  const limits = [...head.slice(6, 12)];
+  while (limits.length && !limits[limits.length - 1]) limits.pop();
+  return [type, `${space}${head[1] & 31}`, hex(others), `${head[1] & 32 ? "H" : "L"}${head[12]}`, ...limits.map(hex)].join(".");
+}
+
+/** The quarter turns a file asks for, or null for anything else, such as mirrored. */
+function turnsOf(a: number, b: number, c: number, d: number): number | null {
+  const turns = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]].findIndex((m) => [a, b, c, d].every((x, i) => x === m[i] * 0x10000));
+  return turns < 0 ? null : turns;
+}
+
 /**
- * Read a file's list of pictures out of its "moov" part. Null when it is not a plain H.264 video standing upright: the
- * browser's own player knows more kinds, and Duet's light copy of any file is always one of these.
+ * Read a file's list of pictures out of its "moov" part. Null when it is not a plain H.264 or HEVC video: the browser's
+ * own player knows more kinds, and Duet's light copy of any file is always one of these.
  */
 export function readMovie(moov: ArrayBuffer): Movie | null {
   const d = new DataView(moov);
@@ -74,10 +96,10 @@ export function readMovie(moov: ArrayBuffer): Movie | null {
   const hasSound = tracks.some((b) => kindOf(b) === "soun");
   for (const trak of tracks) {
     if (kindOf(trak) !== "vide") continue;
-    // filmed with the phone on its side: the file asks for the picture to be turned
     const tkhd = inside(d, trak, "tkhd")!;
     const turn = tkhd.from + (d.getUint8(tkhd.from) === 1 ? 52 : 40);
-    if (d.getInt32(turn) !== 0x10000 || d.getInt32(turn + 4) !== 0 || d.getInt32(turn + 16) !== 0x10000) return null;
+    const turns = turnsOf(d.getInt32(turn), d.getInt32(turn + 4), d.getInt32(turn + 12), d.getInt32(turn + 16));
+    if (turns === null) return null;
     const mdhd = inside(d, trak, "mdia", "mdhd")!;
     const scale = d.getUint32(mdhd.from + (d.getUint8(mdhd.from) === 1 ? 20 : 12));
     const stbl = inside(d, trak, "mdia", "minf", "stbl")!;
@@ -85,14 +107,14 @@ export function readMovie(moov: ArrayBuffer): Movie | null {
     const stsd = table("stsd")!;
     const entries = [...boxes(d, stsd.from + 8, stsd.to)];
     const entry = entries[0];
-    if (entries.length !== 1 || entry.type !== "avc1") return null;
+    if (entries.length !== 1 || !["avc1", "hvc1", "hev1"].includes(entry.type)) return null;
     const more = [...boxes(d, entry.from + 78, entry.to)];
-    const avcC = more.find((b) => b.type === "avcC");
-    if (!avcC) return null;
+    const head = more.find((b) => b.type === (entry.type === "avc1" ? "avcC" : "hvcC"));
+    if (!head) return null;
     const pasp = more.find((b) => b.type === "pasp");
     const stretch = pasp ? d.getUint32(pasp.from) / d.getUint32(pasp.from + 4) || 1 : 1;
-    const description = new Uint8Array(moov.slice(avcC.from, avcC.to));
-    const codec = `avc1.${[1, 2, 3].map((i) => description[i].toString(16).padStart(2, "0")).join("")}`;
+    const description = new Uint8Array(moov.slice(head.from, head.to));
+    const codec = codecName(entry.type, description);
 
     // the first moment that is shown, when the file begins with something that is not
     let skip = 0;
@@ -155,7 +177,7 @@ export function readMovie(moov: ArrayBuffer): Movie | null {
     else for (let i = 0; i < d.getUint32(keys.from + 4); i++) pictures[d.getUint32(keys.from + 8 + i * 4) - 1].key = true;
 
     const shown = pictures.map((_, i) => i).sort((a, b) => pictures[a].at - pictures[b].at);
-    return { codec, description, width: Math.round(d.getUint16(entry.from + 24) * stretch), height: d.getUint16(entry.from + 26), hasSound, pictures, end: pictures.reduce((to, p) => Math.max(to, p.from + p.size), 0), shown };
+    return { codec, description, width: Math.round(d.getUint16(entry.from + 24) * stretch), height: d.getUint16(entry.from + 26), turns, hasSound, pictures, end: pictures.reduce((to, p) => Math.max(to, p.from + p.size), 0), shown };
   }
   return null;
 }

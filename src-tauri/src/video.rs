@@ -1033,6 +1033,35 @@ mod tests {
     }
 
     #[test]
+    fn a_light_copy_is_made_once_however_many_ask_at_the_same_time() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let dir = std::env::temp_dir().join(format!("duet-once-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("clip.pcm");
+        let made = AtomicU32::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    let got = make_once(&out, |part| {
+                        made.fetch_add(1, Ordering::SeqCst);
+                        std::fs::write(part, "whole").unwrap();
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        Ok(())
+                    });
+                    assert_eq!(std::fs::read_to_string(got.unwrap()).unwrap(), "whole");
+                });
+            }
+        });
+        assert_eq!(made.load(Ordering::SeqCst), 1);
+        // a damaged video from before is not taken for a good one
+        let bad = dir.join("bad.mp4");
+        std::fs::write(&bad, "not a video").unwrap();
+        make_once(&bad, |part| std::fs::write(part, "made again").map_err(|e| e.to_string())).unwrap();
+        assert_eq!(std::fs::read_to_string(&bad).unwrap(), "made again");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn light_copies_not_played_for_two_weeks_are_thrown_away() {
         let dir = std::env::temp_dir().join(format!("duet-previews-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1074,45 +1103,13 @@ fn strip_step(duration: f64) -> f64 {
 /// Duet's own folder with the light copies. Returns where the picture is and how it is laid out.
 #[tauri::command(async)]
 pub fn clip_strip(path: String) -> Result<Strip, String> {
-    use std::hash::{Hash, Hasher};
     let info = probe(&path)?;
-    let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    path.hash(&mut h);
-    meta.len().hash(&mut h);
-    meta.modified().ok().hash(&mut h);
-    let name = format!("{:016x}-strip", h.finish());
-    let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).map_err(|e| e.to_string())?;
-    let dir = PathBuf::from(home).join(crate::duet_dir_name()).join("previews");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let step = strip_step(info.duration);
     let count = ((info.duration / step).ceil() as u32).max(1);
     let width = ((STRIP_HEIGHT as f64 * info.width as f64 / info.height.max(1) as f64).round() as u32).max(2) & !1;
-    let strip = Strip { path: String::new(), step, count, width, height: STRIP_HEIGHT };
-    let out = dir.join(format!("{name}.jpg"));
-    if out.is_file() {
-        if let Ok(f) = std::fs::File::options().append(true).open(&out) {
-            let _ = f.set_modified(std::time::SystemTime::now());
-        }
-        return Ok(Strip { path: out.to_string_lossy().to_string(), ..strip });
-    }
-    let ffmpeg = find("ffmpeg").ok_or(MISSING)?;
-    let part = dir.join(format!("{name}.part.jpg"));
     let filter = format!("fps=1/{step},scale={width}:{STRIP_HEIGHT},tile={count}x1");
-    let status = crate::quiet_command(&ffmpeg)
-        .args(["-y", "-v", "error", "-i", &path, "-an", "-vf", &filter, "-frames:v", "1", "-q:v", "6"])
-        .arg(&part)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| e.to_string())?;
-    if !status.success() || !part.is_file() {
-        let _ = std::fs::remove_file(&part);
-        return Err("Frames of this clip could not be made.".into());
-    }
-    std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
-    Ok(Strip { path: out.to_string_lossy().to_string(), ..strip })
+    let out = keep_once(&path, "-strip.jpg", |part| run_ffmpeg(&["-i", &path, "-an", "-vf", &filter, "-frames:v", "1", "-q:v", "6"], part, "Frames of this clip could not be made."))?;
+    Ok(Strip { path: out, step, count, width, height: STRIP_HEIGHT })
 }
 
 /// How loud a file is along its length, for drawing its sound: the loudest moment in each slice of
@@ -1168,11 +1165,6 @@ fn forget_old_previews(dir: &std::path::Path, now: std::time::SystemTime) {
 /// original. Returns where the copy is.
 #[tauri::command(async)]
 pub fn clip_preview(path: String) -> Result<String, String> {
-    let (out, part, ready) = kept_file(&path, "mp4")?;
-    if ready {
-        return Ok(out.to_string_lossy().to_string());
-    }
-    let ffmpeg = find("ffmpeg").ok_or(MISSING)?;
     // the computer's own video chip, so the copy is made quickly and quietly
     let encoder: &[&str] = if cfg!(target_os = "macos") {
         &["-c:v", "h264_videotoolbox", "-b:v", "4M"]
@@ -1181,47 +1173,71 @@ pub fn clip_preview(path: String) -> Result<String, String> {
     } else {
         &["-c:v", "libx264", "-preset", "veryfast", "-crf", "26"]
     };
+    let mut args = vec!["-i", &path, "-vf", "scale=w=min(1280\\,iw):h=min(1280\\,ih):force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2", "-g", "12", "-pix_fmt", "yuv420p"];
+    args.extend(encoder);
+    args.extend(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]);
+    keep_once(&path, ".mp4", |part| run_ffmpeg(&args, part, "A light copy of this clip could not be made. The original plays instead."))
+}
+
+/// Have ffmpeg make a file, out of sight. When it fails, nothing is left behind and `sorry` says so.
+fn run_ffmpeg(args: &[&str], out: &std::path::Path, sorry: &str) -> Result<(), String> {
+    let ffmpeg = find("ffmpeg").ok_or(MISSING)?;
     let status = crate::quiet_command(&ffmpeg)
-        .args(["-y", "-v", "error", "-i", &path, "-vf", "scale=w=min(1280\\,iw):h=min(1280\\,ih):force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2", "-g", "12", "-pix_fmt", "yuv420p"])
-        .args(encoder)
-        .args(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"])
-        .arg(&part)
+        .args(["-y", "-v", "error"])
+        .args(args)
+        .arg(out)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
         .map_err(|e| e.to_string())?;
-    if !status.success() {
-        let _ = std::fs::remove_file(&part);
-        return Err("A light copy of this clip could not be made. The original plays instead.".into());
+    if status.success() && out.is_file() {
+        return Ok(());
     }
-    std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
-    Ok(out.to_string_lossy().to_string())
+    let _ = std::fs::remove_file(out);
+    Err(sorry.into())
 }
 
-/// Where a file made from a clip is kept in Duet's own folder, named after the clip and when it last changed,
-/// where it is written while being made, and whether it is ready. One made already is marked as used, so it is
-/// kept while the clip is still played; ones not used for two weeks are thrown away.
-fn kept_file(path: &str, ext: &str) -> Result<(PathBuf, PathBuf, bool), String> {
+/// Files being made from clips right now, so one is never made twice at the same time.
+type Turn = std::sync::Arc<Mutex<()>>;
+static TURNS: std::sync::LazyLock<Mutex<std::collections::HashMap<PathBuf, Turn>>> = std::sync::LazyLock::new(Default::default);
+
+/// A file made from a clip once and kept in Duet's own folder, named after the clip and when it last changed. Whoever
+/// asks while it is being made waits for it: two jobs writing one file left a damaged light copy, and a black clip
+/// (#531). One made already is marked as used, so it is kept while the clip is still played; ones not used for two
+/// weeks are thrown away. Returns where it is.
+fn keep_once(path: &str, ending: &str, make: impl FnOnce(&std::path::Path) -> Result<(), String>) -> Result<String, String> {
     use std::hash::{Hash, Hasher};
     let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
     path.hash(&mut h);
     meta.len().hash(&mut h);
     meta.modified().ok().hash(&mut h);
-    let name = format!("{:016x}", h.finish());
     let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).map_err(|e| e.to_string())?;
     let dir = PathBuf::from(home).join(crate::duet_dir_name()).join("previews");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let out = dir.join(format!("{name}.{ext}"));
     forget_old_previews(&dir, std::time::SystemTime::now());
-    let ready = out.is_file();
-    if ready {
-        if let Ok(f) = std::fs::File::options().append(true).open(&out) {
+    make_once(&dir.join(format!("{:016x}{ending}", h.finish())), make)
+}
+
+fn make_once(out: &std::path::Path, make: impl FnOnce(&std::path::Path) -> Result<(), String>) -> Result<String, String> {
+    let turn = TURNS.lock().unwrap_or_else(|e| e.into_inner()).entry(out.to_path_buf()).or_default().clone();
+    let _mine = turn.lock().unwrap_or_else(|e| e.into_inner());
+    let said = out.to_string_lossy().to_string();
+    // a video damaged by an older Duet is made again
+    if out.is_file() && (!said.ends_with(".mp4") || probe(&said).is_ok()) {
+        if let Ok(f) = std::fs::File::options().append(true).open(out) {
             let _ = f.set_modified(std::time::SystemTime::now());
         }
+        return Ok(said);
     }
-    Ok((out, dir.join(format!("{name}.part.{ext}")), ready))
+    // named after this Duet too: a job left over from one that was closed may still be writing its own
+    let name = out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((&name, ""));
+    let part = out.with_file_name(format!("{stem}.{}.part.{ext}", std::process::id()));
+    make(&part)?;
+    std::fs::rename(&part, out).map_err(|e| e.to_string())?;
+    Ok(said)
 }
 
 /// The sound of a clip, read once into plain samples (#439): 16-bit, two channels, 48,000 a second, one after the
@@ -1243,27 +1259,15 @@ fn sound_file(out: &std::path::Path) -> Result<SoundFile, String> {
 #[tauri::command(async)]
 pub fn clip_sound(path: String, speed: Option<f64>) -> Result<SoundFile, String> {
     let speed = speed.filter(|s| s.is_finite() && *s > 0.0 && (*s - 1.0).abs() > 1e-6);
-    let (out, part, ready) = kept_file(&path, &speed.map_or("pcm".to_string(), |s| format!("x{s:.4}.pcm")))?;
-    if ready {
-        return sound_file(&out);
+    let rate = SOUND_RATE.to_string();
+    let tempo = speed.map(tempo);
+    let mut args = vec!["-i", &path, "-vn"];
+    if let Some(t) = &tempo {
+        args.extend(["-af", t]);
     }
-    let ffmpeg = find("ffmpeg").ok_or(MISSING)?;
-    let status = crate::quiet_command(&ffmpeg)
-        .args(["-y", "-v", "error", "-i", &path, "-vn"])
-        .args(speed.map(|s| vec!["-af".to_string(), tempo(s)]).unwrap_or_default())
-        .args(["-ac", "2", "-ar", &SOUND_RATE.to_string(), "-f", "s16le"])
-        .arg(&part)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| e.to_string())?;
-    if !status.success() {
-        let _ = std::fs::remove_file(&part);
-        return Err("The sound of this clip could not be prepared. It plays the old way.".into());
-    }
-    std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
-    sound_file(&out)
+    args.extend(["-ac", "2", "-ar", &rate, "-f", "s16le"]);
+    let out = keep_once(&path, &speed.map_or(".pcm".to_string(), |s| format!(".x{s:.4}.pcm")), |part| run_ffmpeg(&args, part, "The sound of this clip could not be prepared. It plays the old way."))?;
+    sound_file(std::path::Path::new(&out))
 }
 
 /// One thing found in a folder brought into Clips.
