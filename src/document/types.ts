@@ -177,7 +177,10 @@ export interface Marker {
 /** A row on a frame's timeline in Edit. It holds clips, sounds, text and shapes alike. A higher one is in front. */
 export interface Track {
   id: string;
-  name: string;
+  /** Only a name the designer typed, or Captions. Without one it is called by its place, see `trackName`. */
+  name?: string;
+  /** The designer typed the name, so it stays also when it reads like one Duet used to give. */
+  typed?: true;
   /** Nothing on it is drawn, played or exported, including things put on it later. */
   hidden?: true;
   /** Nothing on it is heard, in playing or in export, including things put on it later. */

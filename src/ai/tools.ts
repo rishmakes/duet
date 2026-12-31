@@ -15,7 +15,7 @@ import { defaultLayout } from "../document/layout";
 import { outlineFromData } from "../document/path";
 import { ENTRANCES, FPS_CHOICES, canNest, fpsOf, sceneOf, spanOf, speedFromFootage } from "../document/time";
 import { dbText, dipKeys, loudnessMap } from "../document/sound";
-import { trackOf } from "../document/tracks";
+import { trackName, trackOf } from "../document/tracks";
 import { PEAK_SLICE, peaksOf, speechOf } from "../video/faces";
 import { badCutLine, checkCuts, type Heard } from "../video/cutCheck";
 import { SILENCE_DEFAULT, findSilences, loudnessAt } from "../video/silence";
@@ -1846,6 +1846,7 @@ async function hearSound(a: Args): Promise<ToolResult> {
   if (!peaks?.length) return fail(`The sound of ${el.name} could not be read. It may have none.`);
   const span = spanOf(el, scene);
   const track = trackOf(doc, el);
+  const tracks = doc.elements[el.parentId!].tracks ?? [];
   return {
     text: JSON.stringify({
       id: el.id,
@@ -1856,7 +1857,7 @@ async function hearSound(a: Args): Promise<ToolResult> {
       volume: dbText(el.volume),
       fadeIn: el.fadeIn || 0,
       fadeOut: el.fadeOut || 0,
-      track: track ? { name: track.name, volume: dbText(track.volume ?? 1), silent: !!track.silent } : null,
+      track: track ? { name: trackName(tracks, tracks.indexOf(track)), volume: dbText(track.volume ?? 1), silent: !!track.silent } : null,
       volumePoints: (el.keys.volume ?? []).map((k) => ({ t: k.t, volume: dbText(k.v) })),
     }),
   };

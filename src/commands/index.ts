@@ -7,7 +7,7 @@ import { CUT_MOVES, MOVING, playsFile, restOf, slipsInside } from "../document/t
 import { soundChanged } from "../document/sound";
 import { CONTROL_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, canCut, cleanControls, clipBefore, usualSeconds } from "../document/moves";
 import type { ControlsAsked } from "../document/moves";
-import type { Blend, Comment, CommentMark, CutMoveKind, Doc, El, ElementType, Key, Layout, Moving, PathNode, ShapeKey, TextStyle, Transcript } from "../document/types";
+import type { Blend, Comment, CommentMark, CutMoveKind, Doc, El, ElementType, Key, Layout, Moving, PathNode, ShapeKey, TextStyle, Track, Transcript } from "../document/types";
 import { fixWords, withWords, wordsOfEdit } from "../document/words";
 import type { WordFix } from "../document/words";
 import { CAPTION_LOOKS, CAPTION_STYLE, CAPTIONS_TRACK, SPOKEN_COLOURS, boxedLook, captionChunks, captionMiddle, captionProps, captionRoom, captionText, captionsIn, sizeLook } from "../document/captions";
@@ -19,7 +19,7 @@ import type { GradeChange } from "../document/grade";
 import { EFFECT_DEFS, canHaveEffects, defaultEffectValues, newEffectId } from "../document/effects";
 import type { Effect, EffectKind } from "../document/effects";
 import { TOUCH } from "../document/oneList";
-import { freshName, keepTracks, newTrackId, ownTracks, settleTracks, hasRoom, stepped, trackRows } from "../document/tracks";
+import { keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, hasRoom, stepped, trackRows } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
 import { boardsOf, openBoard } from "../document/boards";
@@ -1113,7 +1113,8 @@ const addTrack: CommandDef<AddTrackArgs> = {
     const f = next.elements[a.id];
     const all = ownTracks(next, a.id);
     const at = Math.max(0, Math.min(all.length, Math.floor(a.index ?? 0)));
-    const track = { id: a.trackId ?? newTrackId(), name: a.name?.trim() || freshName(all) };
+    const track: Track = { id: a.trackId ?? newTrackId() };
+    if (a.name?.trim()) nameTrack(track, a.name.trim());
     f.tracks = [...all.slice(0, at), track, ...all.slice(at)];
     return next;
   },
@@ -1132,8 +1133,10 @@ const renameTrack: CommandDef<RenameTrackArgs> = {
     if (!scene(doc, a.id) || !name) return doc;
     const next = clone(doc);
     const track = findTrack(next, a.id, a.track);
-    if (!track || track.name === name) return doc;
-    track.name = name;
+    if (!track) return doc;
+    const had = track.name;
+    nameTrack(track, name);
+    if (track.name === had) return doc;
     delete track.auto;
     return next;
   },
@@ -1270,7 +1273,7 @@ function trackFor(next: Doc, sceneId: string, ref?: TrackRef, aside?: boolean): 
   const tracks = ownTracks(next, sceneId);
   const target = ref ? tracks[ref.index] : undefined;
   if (target && !aside) return target.id;
-  const made = { id: newTrackId(), name: freshName(tracks) };
+  const made = { id: newTrackId() };
   const index = target ? tracks.indexOf(target) : 0;
   next.elements[sceneId].tracks = [...tracks.slice(0, index), made, ...tracks.slice(index)];
   return made.id;
@@ -1316,7 +1319,7 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
       const own = [...rows].reverse().find((r) => r.items.length && r.items.every((el) => el.type === "sound"));
       soundTrack = dropped?.id ?? (own ? tracks[own.index]?.id : undefined) ?? null;
       if (!soundTrack) {
-        const made = { id: newTrackId(), name: freshName(tracks) };
+        const made = { id: newTrackId() };
         next.elements[a.id].tracks = [...tracks, made];
         soundTrack = made.id;
       }
@@ -2817,7 +2820,7 @@ const takeSoundOff: CommandDef<{ ids: string[] }> = {
       const row = [...rows].reverse().find(free);
       let track = row ? tracks[row.index]?.id : undefined;
       if (!track) {
-        const made = { id: newTrackId(), name: freshName(tracks) };
+        const made = { id: newTrackId() };
         next.elements[sceneId].tracks = [...tracks, made];
         track = made.id;
       }

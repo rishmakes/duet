@@ -1,5 +1,5 @@
 import { agrees, listFollows, together } from "./oneList";
-import { freshName, layerOf, newTrackId, stackOf, trackKind, type TrackKind, type TrackRow } from "./tracks";
+import { layerOf, newTrackId, stackOf, trackKind, type TrackKind, type TrackRow } from "./tracks";
 import type { Doc, El, Track } from "./types";
 
 /**
@@ -15,7 +15,7 @@ const seen = (el: El) => el.type !== "sound";
 /** A track as files from before 31 Oct 2026 saved it: each held one kind of thing. */
 type KindTrack = Track & { kind?: TrackKind };
 
-const baseName = (kind: TrackKind) => (kind === "clips" ? "Clips" : kind === "sound" ? "Sound" : "Titles");
+type Row = Pick<TrackRow, "track" | "items">;
 
 /** Whether a scene's things have tracks that say where they are, not saved when each track held one kind of thing. */
 const hasTracks = (frame: El) => !!frame.tracks?.length && !(frame.tracks as KindTrack[]).some((t) => t.kind);
@@ -35,13 +35,13 @@ function keepApart(list: El[], frame: El): El[] {
  * A thing with no track yet goes on the first row of its kind it fits on, or a new one under them. Used for a
  * scene with no saved tracks, and once, to open a file saved that way.
  */
-function rowsByKind(doc: Doc, frame: El): TrackRow[] {
-  const out: TrackRow[] = [];
+function rowsByKind(doc: Doc, frame: El): Row[] {
+  const out: Row[] = [];
   for (const kind of ["titles", "clips", "sound"] as const) {
     // front first, the way the timeline lists things
     const items = frame.childIds.map((id) => doc.elements[id]).filter((el): el is El => !!el && trackKind(el) === kind).reverse();
     const saved = ((frame.tracks ?? []) as KindTrack[]).filter((t) => (t.kind ?? "clips") === kind);
-    const rows: TrackRow[] = saved.map((track, index) => ({ index, name: track.name, track, items: keepApart(items.filter((el) => el.track === track.id), frame) }));
+    const rows: Row[] = saved.map((track) => ({ track, items: keepApart(items.filter((el) => el.track === track.id), frame) }));
     const placed = new Set(rows.flatMap((r) => r.items));
     const loose = items.filter((el) => !placed.has(el));
     const extra: El[][] = [];
@@ -55,10 +55,10 @@ function rowsByKind(doc: Doc, frame: El): TrackRow[] {
         else extra.push([el]);
       }
     }
-    for (const list of extra) rows.push({ index: rows.length, name: `${baseName(kind)} ${rows.length + 1}`, track: null, items: list });
+    for (const list of extra) rows.push({ track: null, items: list });
     out.push(...rows);
   }
-  return out.map((r, index) => ({ ...r, index }));
+  return out;
 }
 
 /**
@@ -66,14 +66,13 @@ function rowsByKind(doc: Doc, frame: El): TrackRow[] {
  * from before 31 Dec 2026, when a saved track could disagree with what was in front. Every thing seen in front
  * of another is put on a row above it. It is used once, to make the tracks.
  */
-function rowsAsDrawn(doc: Doc, frame: El): TrackRow[] {
+function rowsAsDrawn(doc: Doc, frame: El): Row[] {
   // front first, the way the timeline lists things
   const items = frame.childIds.map((id) => doc.elements[id]).filter((el): el is El => !!el).reverse();
-  const rows: TrackRow[] = hasTracks(frame)
-    ? frame.tracks!.map((track, index) => ({ index, name: track.name, track, items: keepApart(items.filter((el) => el.track === track.id), frame) }))
+  const rows: Row[] = hasTracks(frame)
+    ? frame.tracks!.map((track) => ({ track, items: keepApart(items.filter((el) => el.track === track.id), frame) }))
     : rowsByKind(doc, frame);
-  const names = rows.map((r) => ({ id: "", name: r.name }));
-  const rowOf = new Map<El, TrackRow>();
+  const rowOf = new Map<El, Row>();
   for (const row of rows) for (const el of row.items) rowOf.set(el, row);
   // what is drawn is the truth, so a saved row that says otherwise is a mistake: the thing it hurts most goes loose, to be placed again below
   const wrong = (a: El, b: El) => {
@@ -111,29 +110,27 @@ function rowsAsDrawn(doc: Doc, frame: El): TrackRow[] {
       else hi = Math.min(hi, i);
     }
     hi = Math.max(lo, hi);
-    const fits = (r: TrackRow) => !r.items.some((other) => overlap(el, other, frame));
+    const fits = (r: Row) => !r.items.some((other) => overlap(el, other, frame));
     const row = rows.slice(lo, hi).find(fits);
     if (row) {
       row.items.push(el);
       rowOf.set(el, row);
     } else {
-      const name = freshName(names);
-      names.push({ id: "", name });
-      const made: TrackRow = { index: 0, name, track: null, items: [el] };
+      const made: Row = { track: null, items: [el] };
       rows.splice(lo, 0, made);
       rowOf.set(el, made);
     }
   }
   // two ways to put right what still disagrees with the picture; the one with fewer rows wins
   const [up, down] = [asPictured(rows, items, frame, true), asPictured(rows, items, frame, false)];
-  return (down.length <= up.length ? down : up).map((r, index) => ({ ...r, index }));
+  return down.length <= up.length ? down : up;
 }
 
 /**
  * Rows that agree with the picture in every case: what is under something it is drawn over goes up, one after another
  * from the back, or what is above something drawn over it goes down, from the front. A row left empty by it goes.
  */
-function asPictured(from: TrackRow[], items: El[], frame: El, up: boolean): TrackRow[] {
+function asPictured(from: Row[], items: El[], frame: El, up: boolean): Row[] {
   const rows = from.map((r) => ({ ...r, items: [...r.items] }));
   const empty = new Set(rows.filter((r) => !r.items.length));
   const rowOf = new Map(rows.flatMap((r) => r.items.map((el) => [el, r] as const)));
@@ -150,7 +147,7 @@ function asPictured(from: TrackRow[], items: El[], frame: El, up: boolean): Trac
     const beyond = up ? rows.slice(0, wall).reverse() : rows.slice(wall + 1);
     let to = beyond.find((r) => !r.items.some((o) => overlap(el, o, frame)));
     if (!to) {
-      to = { index: 0, name: freshName(rows.map((r) => ({ id: "", name: r.name }))), track: null, items: [] };
+      to = { track: null, items: [] };
       rows.splice(up ? wall : wall + 1, 0, to);
     }
     to.items.push(el);
@@ -176,7 +173,7 @@ export function openTracks(doc: Doc, frameId: string) {
   if (!placed || !pictures(frame)) {
     const tracks: Track[] = [];
     for (const row of rowsAsDrawn(doc, frame)) {
-      const { kind: _, ...track }: KindTrack = row.track ?? { id: newTrackId(), name: row.name };
+      const { kind: _, ...track }: KindTrack = row.track ?? { id: newTrackId() };
       tracks.push(track);
       for (const el of row.items) doc.elements[el.id].track = track.id;
     }

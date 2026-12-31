@@ -3,6 +3,7 @@ import { canCut, cleanControls } from "./moves";
 import { isDerived, syncInstances } from "./components";
 import { relayout } from "./layout";
 import { openTracks } from "./oldTracks";
+import { openedTrack, trackName } from "./tracks";
 import { readWords } from "./words";
 import { CUT_MOVES, playsFile, readView } from "./types";
 import type { Board, Comment, Doc, El, MediaItem } from "./types";
@@ -203,6 +204,8 @@ export function serializeDoc(doc: Doc): string {
     for (const k of EL_KEYS) if (TEXT_ONLY.has(k) && (el.type !== "text" || el[k] === (FALLBACK as Record<string, unknown>)[k])) continue;
     else if (k === "childIds" && el.type === "instance") ordered[k] = [];
     else if ((k !== "component" || el.component) && ((k !== "componentId" && k !== "overrides") || el.type === "instance") && (!PROTOTYPE_ONLY.has(k) || el[k] !== (FALLBACK as Record<string, unknown>)[k]) && (k !== "locked" || el.locked) && (k !== "hidden" || el.hidden) && (k !== "grade" || el.grade) && (k !== "effects" || (el.effects && el.effects.length > 0)) && (k !== "effectMask" || el.effectMask) && (k !== "effectMaskInvert" || el.effectMaskInvert) && (k !== "layerMask" || el.layerMask) && (k !== "layerMaskInvert" || el.layerMaskInvert) && (k !== "layerMaskDisabled" || el.layerMaskDisabled) && (k !== "mask" || el.mask) && ((k !== "maskFeather" && k !== "maskInvert" && k !== "maskGrow") || el.mask && el[k]) && (k !== "layout" || el.layout) && (k !== "grow" || el.grow) && ((k !== "trim" && k !== "trimStart" && k !== "trimEnd" && k !== "trimOffset") || el.trim) && (k !== "blend" || el.blend !== "normal") && (k !== "blurBehind" || el.blurBehind) && (k !== "reference" || el.reference) && (k !== "rotation" || el.rotation) && ((k !== "anchorX" && k !== "anchorY") || (el[k] ?? 0.5) !== 0.5) && ((k !== "scaleX" && k !== "scaleY") || (el[k] ?? 100) !== 100) && (k !== "src" || el.type === "image" || playsFile(el)) && (k !== "paint" || (el.type === "image" && Object.keys(el.paint ?? {}).length)) && (!TIME_ONLY.has(k) || el[k]) && (k !== "keys" || Object.keys(el.keys).length) && (k !== "shapeKeys" || el.shapeKeys.length) && (k !== "markers" || el.markers?.length) && (k !== "workArea" || el.workArea) && (k !== "tracks" || el.tracks?.length) && (k !== "builtInMotion" || el.builtInMotion) && (k !== "followsFootage" || el.followsFootage) && (k !== "fps" || (el.fps && el.fps !== 30)) &&(k !== "track" || el.track) && (k !== "volume" || playsFile(el)) && ((k !== "fadeIn" && k !== "fadeOut") || (playsFile(el) && el[k])) && (k !== "speed" || (playsFile(el) && el.speed !== 1)) && (k !== "cutIn" || (canCut(el) && !!el.cutIn)) && ((k !== "nodes" && k !== "closed") || el.type === "path") && (k !== "holes" || (el.type === "path" && el.holes && el.holes.length > 0)) && ((k !== "spoken" && k !== "spokenFill") || (el.type === "text" && !!el.spoken?.length)) && ((k !== "plate" && k !== "spokenBox" && k !== "spokenBold" && k !== "arrive" && k !== "font2" && k !== "font2Words" && k !== "breaks" && k !== "sticker" && k !== "drawnBox" && k !== "copies" && k !== "rainbow" && k !== "caps") || (el.type === "text" && !!el[k]))) ordered[k] = el[k];
+    // a copy of Duet from before 31 Dec 2026 needs a name on every track, so the counted ones are written too
+    if (el.tracks?.length) ordered.tracks = el.tracks.map(({ id: track, ...rest }, i) => ({ id: track, ...rest, name: trackName(el.tracks!, i) }));
     elements[id] = ordered;
   }
   const out: Record<string, unknown> = { version: doc.version, rootIds: doc.rootIds, elements };
@@ -312,6 +315,7 @@ export function parseDoc(text: string): Doc {
   const comments = Array.isArray(r.comments)
     ? r.comments.filter((c): c is Comment => !!c && typeof c.id === "string" && typeof c.text === "string" && Number.isFinite(c.x) && Number.isFinite(c.y)).map((c) => ({ ...c, by: c.by === "ai" ? "ai" : "you" }) as Comment)
     : [];
+  for (const el of Object.values(elements)) if (el.tracks) el.tracks = el.tracks.map(openedTrack);
   // every thing in a scene has its track, and the list and the tracks say the same
   for (const el of Object.values(elements)) if (el.type === "frame" && el.duration > 0) openTracks({ version: 1, rootIds: [], elements }, el.id);
   const view = readView(r.view);

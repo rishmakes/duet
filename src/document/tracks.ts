@@ -48,11 +48,19 @@ export function rowLook(items: El[]): TrackKind {
   return items.some((el) => el.type === "sound") ? "sound" : "titles";
 }
 
-/** A name for a new track that no other track of the frame has. */
-export function freshName(tracks: Track[]) {
-  let n = tracks.length + 1;
-  while (tracks.some((t) => t.name === `Track ${n}`)) n++;
-  return `Track ${n}`;
+/** What a track is called: the name typed for it, or Track and its place from the top, counted each time so it is always right. */
+export const trackName = (tracks: Track[], index: number) => tracks[index].name ?? `Track ${index + 1}`;
+
+/** Give a track the name the designer typed. "Track 3" is no name of its own: it goes back to being counted. */
+export function nameTrack(track: Track, typed: string) {
+  delete track.name;
+  delete track.typed;
+  if (!/^track \d+$/i.test(typed)) Object.assign(track, { name: typed, typed: true });
+}
+
+/** A track as a file has it, without a name Duet gave it: its place now, or in older files what it first held. */
+export function openedTrack({ name, ...track }: Track): Track {
+  return !name || (!track.typed && /^(Track|Titles|Clips|Sound) \d+$/.test(name)) ? track : { ...track, name };
 }
 
 /** A new track id. */
@@ -96,7 +104,7 @@ export function trackRows(doc: Doc, frame: El): TrackRow[] {
     const settled = settleTracks(doc, doc, []);
     return trackRows(settled, settled.elements[frame.id]);
   }
-  return tracks.map((track, index) => ({ index, name: track.name, track, items: items.filter((el) => el.track === track.id) }));
+  return tracks.map((track, index) => ({ index, name: trackName(tracks, index), track, items: items.filter((el) => el.track === track.id) }));
 }
 
 /** The scene's tracks, with every thing on one. Works on a copy of the document that is being changed. */
@@ -193,13 +201,11 @@ function write(doc: Doc, frame: El, { list, lanes }: Stack, falls: boolean): Doc
   const had = new Map((frame.tracks ?? []).map((t) => [t.id, t]));
   const ids = new Map<string, string>();
   const tracks: Track[] = [];
-  const names = [...(frame.tracks ?? [])];
   for (const lane of lanes) {
     let track = had.get(lane.id);
     if (!track) {
       const { hidden, silent, volume } = had.get(lane.like ?? "") ?? ({} as Track);
-      track = { id: newTrackId(), name: freshName(names), auto: true, ...(hidden ? { hidden } : {}), ...(silent ? { silent } : {}), ...(volume !== undefined ? { volume } : {}) };
-      names.push(track);
+      track = { id: newTrackId(), auto: true, ...(hidden ? { hidden } : {}), ...(silent ? { silent } : {}), ...(volume !== undefined ? { volume } : {}) };
     }
     ids.set(lane.id, track.id);
     tracks.push(track);
