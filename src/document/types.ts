@@ -184,7 +184,7 @@ export interface Track {
   silent?: true;
   /** How loud everything on it is, from 0 to 1, on top of each clip's own volume. Left out when 1. */
   volume?: number;
-  /** Duet made it by itself, to hold something new. It goes when that leaves the scene; naming it makes it the designer's own. */
+  /** Duet made it by itself, to hold something. It goes when it is empty; naming it makes it the designer's own. */
   auto?: true;
 }
 
@@ -389,8 +389,10 @@ export interface El {
   markers: Marker[];
   /** A frame that plays only: the part being worked on, from its start to its end. Playing begins and stops there; the rest is dimmed. Left out when the whole scene is the work area. */
   workArea?: { start: number; end: number };
-  /** A frame that plays only: its tracks for clips, sounds and titles, top first. Left out while Duet still sorts things into rows by itself. */
+  /** A frame that plays only: its tracks, top first. Everything in it is on one. */
   tracks?: Track[];
+  /** A frame that plays only: built in Motion and not yet changed in Edit, so Duet works its tracks out from the layers. The first change in Edit takes this off. */
+  builtInMotion?: true;
   /** A frame that plays only: its length follows its footage, ending where the last thing on it ends. On while it is worked on in Edit; Motion keeps a fixed length. */
   followsFootage?: boolean;
   /** A frame that plays only: its frames a second, one of FPS_CHOICES. Left out for 30, so older scenes read as 30 (#418). */

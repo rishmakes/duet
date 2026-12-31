@@ -18,7 +18,8 @@ import { canGrade, mergeGrade } from "../document/grade";
 import type { GradeChange } from "../document/grade";
 import { EFFECT_DEFS, canHaveEffects, defaultEffectValues, newEffectId } from "../document/effects";
 import type { Effect, EffectKind } from "../document/effects";
-import { TOUCH, freshName, keepTracks, newTrackId, settleTracks, trackRows } from "../document/tracks";
+import { TOUCH } from "../document/oneList";
+import { freshName, keepTracks, newTrackId, ownTracks, settleTracks, hasRoom, stepped, trackRows } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
 import { boardsOf, openBoard } from "../document/boards";
@@ -199,8 +200,10 @@ const createElement: CommandDef<CreateArgs> = {
     // frames and copies of components stay upright
     el.rotation = el.type === "frame" || el.type === "instance" ? 0 : tidyAngle(Number(el.rotation) || 0);
     next.elements[id] = el;
-    if (parentId) next.elements[parentId].childIds.push(id);
-    else next.rootIds.push(id);
+    // new things come in front; a sound in a scene goes under everything, as the music does in Edit
+    const list = parentId ? next.elements[parentId].childIds : next.rootIds;
+    if (el.type === "sound" && parent && parent.duration > 0) list.unshift(id);
+    else list.push(id);
     if (!a.keepOrder) orderByPosition(next, parentId);
     return next;
   },
@@ -979,6 +982,9 @@ const arrangeElements: CommandDef<ArrangeArgs> = {
         const rest = list.filter((id) => !moving.has(id));
         const mine = list.filter((id) => moving.has(id));
         list.splice(0, list.length, ...(a.to === "top" ? [...rest, ...mine] : [...mine, ...rest]));
+      } else if (pid && next.elements[pid].duration > 0) {
+        // in a scene, past the next one that is on screen at the same time: going past any other would show nothing
+        list.splice(0, list.length, ...stepped(next, next.elements[pid], [...moving], a.to === "up" ? "front" : "back"));
       } else if (a.to === "up") {
         // later in the list is in front: swap each with the one in front of it, front first so they do not leapfrog
         for (let i = list.length - 2; i >= 0; i--) {
@@ -1025,6 +1031,7 @@ const pasteElements: CommandDef<PasteArgs> = {
     const list = a.parentId ? next.elements[a.parentId].childIds : next.rootIds;
     // the track is found before the copies come in, so no row is made just for them
     const track = a.track && a.parentId && next.elements[a.parentId].duration > 0 ? findTrack(next, a.parentId, a.track) : null;
+    const roomless: El[] = [];
     for (const [oldId, el] of Object.entries(a.payload.elements)) {
       if (isDerived(oldId)) continue; // a copy of an instance gets its inside from the component
       const copy: El = structuredClone(el);
@@ -1040,6 +1047,8 @@ const pasteElements: CommandDef<PasteArgs> = {
         copy.y = (inPicture ? el.y : o.y - parentWorld.y) + (a.dy ?? 0);
         // a clip copied from another scene names a track that is not here; it goes on the one asked for
         if (track) copy.track = track.id;
+        // on its own track again only when there is room; else it finds one by where it is among the layers
+        else if (a.parentId && copy.track) roomless.push(copy);
         const at = a.above ? list.indexOf(oldId) : -1;
         if (at >= 0) list.splice(at + 1, 0, copy.id);
         else list.push(copy.id);
@@ -1065,6 +1074,7 @@ const pasteElements: CommandDef<PasteArgs> = {
         if (frame.followsFootage && last > frame.duration) frame.duration = round(last);
       }
     }
+    for (const copy of roomless) if (!frame || !hasRoom(next, frame, copy)) delete copy.track;
     return next;
   },
 };
@@ -1077,7 +1087,7 @@ export interface TrackRef {
 
 /** Save the frame's rows as tracks, then find one. Works on a copy that is being changed. */
 function findTrack(doc: Doc, frameId: string, ref: TrackRef) {
-  return keepTracks(doc, frameId)[ref.index] ?? null;
+  return ownTracks(doc, frameId)[ref.index] ?? null;
 }
 
 const scene = (doc: Doc, id: string) => {
@@ -1101,7 +1111,7 @@ const addTrack: CommandDef<AddTrackArgs> = {
     if (!scene(doc, a.id)) return doc;
     const next = clone(doc);
     const f = next.elements[a.id];
-    const all = keepTracks(next, a.id);
+    const all = ownTracks(next, a.id);
     const at = Math.max(0, Math.min(all.length, Math.floor(a.index ?? 0)));
     const track = { id: a.trackId ?? newTrackId(), name: a.name?.trim() || freshName(all) };
     f.tracks = [...all.slice(0, at), track, ...all.slice(at)];
@@ -1203,7 +1213,7 @@ const setTrack: CommandDef<SetTrackArgs> = {
     const next = clone(doc);
     // the rows are saved once, and every thing is on its new track before any is checked for covering another:
     // moved one at a time, one could be sent back by a thing that was about to leave (#444)
-    const tracks = keepTracks(next, frameId);
+    const tracks = ownTracks(next, frameId);
     const moved: string[] = [];
     for (const [i, id] of a.ids.entries()) {
       const el = next.elements[id];
@@ -1257,7 +1267,7 @@ export interface PlaceMediaArgs {
  * it goes aside. Saves the rows as tracks first. Changes the copy it is given.
  */
 function trackFor(next: Doc, sceneId: string, ref?: TrackRef, aside?: boolean): string {
-  const tracks = keepTracks(next, sceneId);
+  const tracks = ownTracks(next, sceneId);
   const target = ref ? tracks[ref.index] : undefined;
   if (target && !aside) return target.id;
   const made = { id: newTrackId(), name: freshName(tracks) };
@@ -1301,7 +1311,7 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
     let soundTrack: string | null = null;
     if (!motion && sounds.length) {
       const rows = trackRows(next, next.elements[a.id]);
-      const tracks = keepTracks(next, a.id);
+      const tracks = ownTracks(next, a.id);
       const dropped = a.track && !pictures.length ? tracks[a.track.index] : undefined;
       const own = [...rows].reverse().find((r) => r.items.length && r.items.every((el) => el.type === "sound"));
       soundTrack = dropped?.id ?? (own ? tracks[own.index]?.id : undefined) ?? null;
@@ -1333,7 +1343,9 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
         props: { src: it.src, name: it.name.replace(/\.[^.]+$/, ""), start, end, ...(track ? { track } : {}), ...(it.clipFrom && it.clipFrom > 0 && it.type !== "image" ? { clipFrom: it.clipFrom } : {}) },
       });
       const list = next.elements[a.id].childIds.filter((c) => c !== it.id);
-      list.splice(Math.min(slot, list.length), 0, it.id);
+      // a sound goes under everything, unless a layer is picked to put it above
+      if (it.type === "sound" && !a.above) list.unshift(it.id);
+      else list.splice(Math.min(slot, list.length), 0, it.id);
       next.elements[a.id].childIds = list;
       slot++;
       made.push(it.id);
@@ -2182,10 +2194,12 @@ const nestIntoScene: CommandDef<NestArgs> = {
       duration: round(to - from),
       component: true,
       markers: [],
-      tracks: [],
       keys: {},
       shapeKeys: [],
     };
+    // the layers keep the tracks they were on, and only those come along
+    const used = new Set(els.map((el) => el.track));
+    next.elements[a.sceneId].tracks = (outer.tracks ?? []).filter((t) => used.has(t.id)).map((t) => ({ ...t }));
     delete next.elements[a.sceneId].followsFootage;
     delete next.elements[a.sceneId].workArea;
     next.rootIds.push(a.sceneId);
@@ -3044,8 +3058,8 @@ export interface MakeRoomArgs {
  * Make room on their tracks for things that just landed there, so no two things on one track play at once
  * and nothing is bumped to another track. By default nothing else moves: what they land on is covered, so a
  * clip under them gets shorter, is cut in two, or goes. With push, a clip they land inside is cut there, and
- * what starts later on the track moves along by as much as they now overlap it, with no gap. A sound may sit under a clip, so sounds
- * only make room among sounds. Things with no saved track (Motion) are left as they are.
+ * what starts later on the track moves along by as much as they now overlap it, with no gap. Sound and picture never cut
+ * each other: a sound that lands on a clip, or a clip on a sound, goes to a track beside it (settleTracks), so here nothing makes room.
  */
 const makeRoom: CommandDef<MakeRoomArgs> = {
   label: (a) => (a.push ? "Push clips along" : "Cover what is under"),
@@ -3058,7 +3072,7 @@ const makeRoom: CommandDef<MakeRoomArgs> = {
     const mine = new Set(a.ids);
     const sound = (el: El) => el.type === "sound";
     let next = doc;
-    // the things on the same track as these, of the same kind, that did not land
+    // the things on the same track as these that did not land
     const groups = new Map<string, El[]>();
     for (const el of landed) {
       if (el.parentId !== sceneId) continue;
@@ -3072,13 +3086,20 @@ const makeRoom: CommandDef<MakeRoomArgs> = {
       const others = () =>
         frame().childIds.filter((id) => {
           const el = next.elements[id];
-          return !!el && !mine.has(id) && el.track === track && sound(el) === isSound;
+          return !!el && !mine.has(id) && el.track === track;
         });
       // where each one lands, past the end of the scene too, since a scene that follows its footage grows to hold it
       const spans = group.map((el) => {
         const sp = spanOf(next.elements[el.id], frame());
         return { start: sp.start, end: el.end > el.start ? el.end : sp.end };
       });
+      // one that lands on the other kind does not stay on this track, so it cuts and moves nothing here
+      const along = a.push && a.after !== undefined;
+      const onOther = others().some((id) => {
+        const sp = spanOf(next.elements[id], frame());
+        return sound(next.elements[id]) !== isSound && spans.some((l) => sp.end > l.start + TOUCH && sp.start < l.end - TOUCH);
+      });
+      if (onOther && !along) continue;
       if (a.push) {
         const from = a.after ?? Math.min(...spans.map((sp) => sp.start));
         // a drop cuts the clip it lands inside; a clip moved along its track pushes what was after it, whole

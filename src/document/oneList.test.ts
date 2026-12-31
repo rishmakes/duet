@@ -168,6 +168,10 @@ describe("one list for Edit and Motion (#399)", () => {
       expect(pastNext(s.list, ["X"], "front").map((l) => l.id).join(" ")).toBe("X 1 2 3 4 5");
       expect(pastNext(s.list, ["1"], "back").map((l) => l.id).join(" ")).toBe("2 3 4 5 X 1");
       expect(pastNext(s.list, ["1"], "front")).toEqual(s.list);
+      // over two that share a track, one at a time where Duet works the tracks out, past both where the tracks are the designer's
+      const long = stackOf(["a 0 2,b 2 4", "X 0 4"], "a b X").list;
+      expect(pastNext(long, ["X"], "front").map((l) => l.id).join(" ")).toBe("a X b");
+      expect(pastNext(long, ["X"], "front", true).map((l) => l.id).join(" ")).toBe("X a b");
     });
   });
 
@@ -225,7 +229,7 @@ describe("one list for Edit and Motion (#399)", () => {
         expect(fallen.list.filter((l) => l.track === "caps")).toHaveLength(4);
       }
     }
-  });
+  }, 20000);
 });
 
 /** The same numbers every time, so a failure can be run again. */

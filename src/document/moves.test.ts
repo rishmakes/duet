@@ -1,4 +1,4 @@
-import { openTracks } from "./tracks";
+import { openTracks } from "./oldTracks";
 import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { CUT_CONTROLS, CUT_GROUPS, allControls, clipBefore, controlsHelp, controlsMoved, controlsLine, cutLookAt, cutsIn, holdsStill, moveSpan, seamsIn, shownSpanOf } from "./moves";

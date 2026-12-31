@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCommand, runTogether } from "../commands";
+import { cutsIn } from "./moves";
 import { parseDoc, serializeDoc } from "./serialize";
 import { trackRows } from "./tracks";
 import { emptyDoc } from "./types";
@@ -33,13 +34,14 @@ const drag = (doc: Doc, id: string, to: number, start: number, push = false) =>
     return run(now, "make_room", { ids: [id], push });
   });
 
-/** What must hold after every change: a higher track is in front, and nothing on a track is hidden by something else on it. */
+/** What must hold after every change: of two things that play at the same time, the one in front is on the higher track, never the same one. */
 function holds(doc: Doc) {
-  const seen = kids(doc).filter((el) => el.type !== "sound");
-  seen.forEach((el, i) => i && expect(row(doc, el), `${el.id} is in front of ${seen[i - 1].id}`).toBeLessThanOrEqual(row(doc, seen[i - 1])));
+  const all = kids(doc);
+  const meet = (a: El, b: El) => Math.min(a.end || 60, b.end || 60) - Math.max(a.start, b.start) > 0.031;
+  all.forEach((a, i) => all.slice(i + 1).forEach((b) => meet(a, b) && expect(row(doc, b), `${b.id} is in front of ${a.id}`).toBeLessThan(row(doc, a))));
   for (const r of trackRows(doc, doc.elements.f)) {
     expect(r.track).toBeTruthy();
-    for (const a of r.items) for (const b of r.items) if (a !== b && (a.type === "sound") === (b.type === "sound")) expect(Math.min(a.end, b.end) - Math.max(a.start, b.start), `${a.id} and ${b.id} on ${r.name}`).toBeLessThan(0.031);
+    for (const a of r.items) for (const b of r.items) if (a !== b) expect(Math.min(a.end, b.end) - Math.max(a.start, b.start), `${a.id} and ${b.id} on ${r.name}`).toBeLessThan(0.031);
   }
 }
 
@@ -70,15 +72,66 @@ describe("a clip stays on the track it was put on", () => {
         const el = all[pick(all.length)];
         const before = new Map(all.map((k) => [k.id, k.track]));
         const to = pick(5);
+        const last = doc;
         doc = drag(doc, el.id, to, pick(550) / 10, pick(3) === 0);
-        expect(track(doc, el.id)).toBe(String(to + 1));
-        for (const k of kids(doc)) if (k.id !== el.id && before.has(k.id)) expect(k.track, `${k.id} when ${el.id} was dragged`).toBe(before.get(k.id));
-        expect(doc.elements.f.tracks!.length).toBe(5);
+        // it goes where it is dropped; a sound dropped on a clip, or a clip on a sound, goes beside it, as neither cuts the other
+        const me = doc.elements[el.id];
+        const other = kids(doc).some((k) => k.track === String(to + 1) && (k.type === "sound") !== (me.type === "sound") && Math.min(k.end, me.end) - Math.max(k.start, me.start) > 0.031);
+        const others = kids(doc).filter((k) => k.id !== el.id && before.has(k.id));
+        for (const k of others) expect(k.track, `${k.id} when ${el.id} was dragged`).toBe(before.get(k.id));
         holds(doc);
+        if (other) {
+          expect(track(doc, el.id)).not.toBe(String(to + 1));
+          doc = last;
+          continue;
+        }
+        expect(track(doc, el.id)).toBe(String(to + 1));
+        expect(doc.elements.f.tracks!.length).toBe(5);
       }
       const opened = parseDoc(serializeDoc(doc));
       expect(kids(opened).map((k) => [k.id, k.track])).toEqual(kids(doc).map((k) => [k.id, k.track]));
     }
+  });
+});
+
+describe("sound and picture on one track", () => {
+  const mixed = () => scene(["1", "2"], [["s1", "sound", "1", 0, 4], ["v", "video", "1", 4, 10], ["s2", "sound", "1", 12, 15], ["x", "sound", "2", 30, 35]]);
+
+  it("a sound dropped on a clip goes to the track under it, and cuts nothing on the way", () => {
+    const doc = drag(mixed(), "x", 0, 3);
+    expect(track(doc, "x")).toBe("2");
+    expect(["s1", "v", "s2"].map((id) => [doc.elements[id].start, doc.elements[id].end, track(doc, id)])).toEqual([[0, 4, "1"], [4, 10, "1"], [12, 15, "1"]]);
+    holds(doc);
+  });
+
+  it("pushing moves all that is later on the track along, sound and picture alike", () => {
+    const doc = drag(mixed(), "x", 0, 11, true);
+    expect([track(doc, "x"), track(doc, "s2")]).toEqual(["1", "1"]);
+    expect(doc.elements.s2.start).toBe(16);
+    let along = scene(["1"], [["a", "video", "1", 0, 4], ["s", "sound", "1", 4, 6], ["b", "video", "1", 6, 9]]);
+    along = runTogether(along, (now, run) => run(run(now, "set_timing", { ids: ["a"], start: 1, end: 5 }), "make_room", { ids: ["a"], push: true, after: 4 }));
+    expect(["a", "s", "b"].map((id) => [along.elements[id].start, track(along, id)])).toEqual([[1, "1"], [5, "1"], [7, "1"]]);
+    holds(along);
+  });
+});
+
+describe("captions and transitions in a real scene", () => {
+  it("a layer moved between two captions goes past them, also when a picture sits on their track", () => {
+    let doc = scene(["Captions", "2"], [["c1", "text", "Captions", 0, 5], ["c2", "text", "Captions", 5, 10], ["still", "text", "Captions", 10, 20], ["v", "video", "2", 0, 20]]);
+    doc = runCommand(doc, "reparent_elements", { ids: ["v"], parentId: "f", index: 2 });
+    expect(["c1", "c2", "still"].map((id) => track(doc, id))).toEqual(["Captions", "Captions", "Captions"]);
+    expect(kids(doc).pop()!.id).toBe("v");
+    holds(doc);
+  });
+
+  it("clips joined by a transition stay joined", () => {
+    let doc = scene(["1", "2"], [["a", "video", "1", 0, 5], ["b", "video", "1", 5, 10], ["t", "text", "2", 0, 10]]);
+    doc = runCommand(doc, "set_transition", { ids: ["b"], kind: "dissolve", seconds: 1 });
+    expect(doc.elements.b.cutIn).toBeTruthy();
+    doc = runCommand(doc, "reparent_elements", { ids: ["t"], parentId: "f", index: 2 });
+    expect([track(doc, "a"), track(doc, "b")]).toEqual(["1", "1"]);
+    expect(cutsIn(doc, doc.elements.f)).toEqual(["b"]);
+    holds(doc);
   });
 });
 

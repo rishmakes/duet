@@ -1,4 +1,7 @@
 import { isDerived } from "./components";
+import { CAPTIONS_TRACK } from "./captions";
+import { clipBefore } from "./moves";
+import { fall, listFollows, pastNext, together, tracksFollow, type Lane, type Layer, type Stack } from "./oneList";
 import { spanOf } from "./time";
 import type { Doc, El, Track } from "./types";
 
@@ -20,21 +23,6 @@ export const hiddenHere = (doc: Doc, el: El) => !!el.hidden || !!trackOf(doc, el
 /** How loud a clip or sound is at rest, from 0 to 1, with its track: nothing when its track is silent. Over time, see gainAt. */
 export const loudness = (doc: Doc, el: El) => (trackOf(doc, el)?.silent ? 0 : (trackOf(doc, el)?.volume ?? 1) * el.volume);
 
-/** Seconds two things on a track may touch by and still count as beside each other, not over each other. */
-export const TOUCH = 0.03;
-
-/** Whether two things show at the same time in the frame. */
-const overlap = (a: El, b: El, frame: El) => {
-  const x = spanOf(a, frame);
-  const y = spanOf(b, frame);
-  // something as short as a flash is still seen, so it may only touch by half of itself
-  const slack = Math.min(TOUCH + 0.0001, (x.end - x.start) / 2, (y.end - y.start) / 2);
-  return Math.min(x.end, y.end) - Math.max(x.start, y.start) > slack;
-};
-
-/** Whether a thing is seen. A sound is only heard, so it covers nothing, and it may share a track with a clip or a title at the same time. */
-const seen = (el: El) => el.type !== "sound";
-
 /**
  * Where things dragged together land, by row number (top is 0): all move by as many rows as the one held
  * moved, only as far as the topmost and bottommost have room, so each stays apart on its own row (#444).
@@ -43,27 +31,6 @@ const seen = (el: El) => el.type !== "sound";
 export function shiftedRows(own: number[], held: number, over: number | null, count: number): number[] {
   const by = over === null ? 0 : Math.max(-Math.min(...own), Math.min(count - 1 - Math.max(...own), over - held));
   return own.map((row) => row + by);
-}
-
-/** Sort things into as few rows as they fit in, front first, so none in a row show at the same time. */
-export function packRows(list: El[], frame: El): El[][] {
-  const rows: El[][] = [];
-  for (const el of list) {
-    const row = rows.find((r) => !r.some((other) => overlap(el, other, frame)));
-    if (row) row.push(el);
-    else rows.push([el]);
-  }
-  return rows;
-}
-
-/**
- * What a saved track can show, from its things front first: the ones that do not play at the same time as
- * one behind them that is seen too. The rest go on another row, so a clip is never drawn over and hidden.
- */
-function keepApart(list: El[], frame: El): El[] {
-  const kept: El[] = [];
-  for (const el of [...list].reverse()) if (!kept.some((other) => seen(other) === seen(el) && overlap(el, other, frame))) kept.push(el);
-  return kept.reverse();
 }
 
 /** One row on a frame's timeline in Edit. A row with no track is one Duet made by itself and has not saved. */
@@ -75,53 +42,11 @@ export interface TrackRow {
   items: El[];
 }
 
-export const baseName = (kind: TrackKind) => (kind === "clips" ? "Clips" : kind === "sound" ? "Sound" : "Titles");
-
 /** What a row mostly holds, for how tall it starts: a row with a video clip is a clip row, one with only sound a sound row. An empty row is a clip row. */
 export function rowLook(items: El[]): TrackKind {
   if (!items.length || items.some((el) => el.type === "video")) return "clips";
   return items.some((el) => el.type === "sound") ? "sound" : "titles";
 }
-
-/** A track as files from before 31 Oct 2026 saved it: each held one kind of thing. */
-type KindTrack = Track & { kind?: TrackKind };
-
-/**
- * The rows as Duet showed them when each track held one kind of thing: titles on top, then clips, then sound.
- * A thing with no track yet goes on the first row of its kind it fits on, or a new one under them. Used for a
- * scene with no saved tracks, and once, to open a file saved that way.
- */
-function rowsByKind(doc: Doc, frame: El): TrackRow[] {
-  const out: TrackRow[] = [];
-  for (const kind of ["titles", "clips", "sound"] as const) {
-    // front first, the way the timeline lists things
-    const items = frame.childIds.map((id) => doc.elements[id]).filter((el): el is El => !!el && trackKind(el) === kind).reverse();
-    const saved = ((frame.tracks ?? []) as KindTrack[]).filter((t) => (t.kind ?? "clips") === kind);
-    const rows: TrackRow[] = saved.map((track, index) => ({ index, name: track.name, track, items: keepApart(items.filter((el) => el.track === track.id), frame) }));
-    const placed = new Set(rows.flatMap((r) => r.items));
-    const loose = items.filter((el) => !placed.has(el));
-    const extra: El[][] = [];
-    for (const el of loose) {
-      const fits = (list: El[]) => !list.some((other) => overlap(el, other, frame));
-      const row = rows.find((r) => fits(r.items));
-      if (row) row.items.push(el);
-      else {
-        const more = extra.find(fits);
-        if (more) more.push(el);
-        else extra.push([el]);
-      }
-    }
-    for (const list of extra) rows.push({ index: rows.length, name: `${baseName(kind)} ${rows.length + 1}`, track: null, items: list });
-    out.push(...rows);
-  }
-  return out.map((r, index) => ({ ...r, index }));
-}
-
-/** Whether a scene's tracks were saved when each held one kind of thing. */
-export const oldTracks = (frame: El) => ((frame.tracks ?? []) as KindTrack[]).some((t) => t.kind);
-
-/** Whether a scene's things have tracks of their own that say where they are. */
-const hasTracks = (frame: El) => !!frame.tracks?.length && !oldTracks(frame);
 
 /** A name for a new track that no other track of the frame has. */
 export function freshName(tracks: Track[]) {
@@ -130,264 +55,161 @@ export function freshName(tracks: Track[]) {
   return `Track ${n}`;
 }
 
-/**
- * Rows made from what the picture shows, for a scene whose tracks do not say it all: one that has none yet, or a file
- * from before 31 Dec 2026, when a saved track could disagree with what was in front. Every thing seen in front
- * of another is put on a row above it. It is used once, to make the tracks; from then on the tracks decide (settleTracks).
- */
-function rowsAsDrawn(doc: Doc, frame: El): TrackRow[] {
-  // front first, the way the timeline lists things
-  const items = frame.childIds.map((id) => doc.elements[id]).filter((el): el is El => !!el).reverse();
-  const rows: TrackRow[] = hasTracks(frame)
-    ? frame.tracks!.map((track, index) => ({ index, name: track.name, track, items: keepApart(items.filter((el) => el.track === track.id), frame) }))
-    : rowsByKind(doc, frame);
-  const names = rows.map((r) => ({ id: "", name: r.name }));
-  const rowOf = new Map<El, TrackRow>();
-  for (const row of rows) for (const el of row.items) rowOf.set(el, row);
-  // what is drawn is the truth, so a saved row that says otherwise is a mistake: the thing it hurts most goes loose, to be placed again below
-  const wrong = (a: El, b: El) => {
-    // a is in front of b when it comes first in the list, and it must then sit on a row above
-    const [front, back] = items.indexOf(a) < items.indexOf(b) ? [a, b] : [b, a];
-    return seen(a) && seen(b) && overlap(a, b, frame) && rows.indexOf(rowOf.get(front)!) > rows.indexOf(rowOf.get(back)!);
-  };
-  for (;;) {
-    const placed = [...rowOf.keys()];
-    let worst: El | null = null;
-    let most = 0;
-    for (const a of placed) {
-      const count = placed.filter((b) => b !== a && wrong(a, b)).length;
-      // the one with most quarrels moved; at a tie, the one further back
-      if (count > most || (count === most && count > 0 && items.indexOf(a) > items.indexOf(worst!))) {
-        worst = a;
-        most = count;
-      }
-    }
-    if (!worst) break;
-    const row = rowOf.get(worst)!;
-    row.items = row.items.filter((el) => el !== worst);
-    rowOf.delete(worst);
-  }
-  // the oldest first, so a thing put in later never pushes an earlier one off its row
-  for (const el of items.filter((el) => !rowOf.has(el)).reverse()) {
-    // a row above every row of what it covers in time and behind it, and below every row of what is in front of it, so Edit and the layers agree
-    const at = items.indexOf(el);
-    let lo = 0;
-    let hi = rows.length;
-    for (const [other, row] of rowOf) {
-      if (!seen(el) || !seen(other) || !overlap(el, other, frame)) continue;
-      const i = rows.indexOf(row);
-      if (items.indexOf(other) < at) lo = Math.max(lo, i + 1);
-      else hi = Math.min(hi, i);
-    }
-    hi = Math.max(lo, hi);
-    const fits = (r: TrackRow) => !r.items.some((other) => overlap(el, other, frame));
-    const row = rows.slice(lo, hi).find(fits);
-    if (row) {
-      row.items.push(el);
-      rowOf.set(el, row);
-    } else {
-      const name = freshName(names);
-      names.push({ id: "", name });
-      const made: TrackRow = { index: 0, name, track: null, items: [el] };
-      rows.splice(lo, 0, made);
-      rowOf.set(el, made);
-    }
-  }
-  // two ways to put right what still disagrees with the picture; the one with fewer rows wins
-  const [up, down] = [asPictured(rows, items, frame, true), asPictured(rows, items, frame, false)];
-  return (down.length <= up.length ? down : up).map((r, index) => ({ ...r, index }));
-}
-
-/**
- * Rows that agree with the picture in every case: what is under something it is drawn over goes up, one after another
- * from the back, or what is above something drawn over it goes down, from the front. A row left empty by it goes.
- */
-function asPictured(from: TrackRow[], items: El[], frame: El, up: boolean): TrackRow[] {
-  const rows = from.map((r) => ({ ...r, items: [...r.items] }));
-  const empty = new Set(rows.filter((r) => !r.items.length));
-  const rowOf = new Map(rows.flatMap((r) => r.items.map((el) => [el, r] as const)));
-  const done: El[] = [];
-  const list = items.filter(seen);
-  for (const el of up ? list.reverse() : list) {
-    // the nearest row, on the way it goes, of what it shows together with
-    const met = done.filter((o) => overlap(el, o, frame)).map((o) => rows.indexOf(rowOf.get(o)!));
-    const wall = up ? Math.min(rows.length, ...met) : Math.max(-1, ...met);
-    done.push(el);
-    const own = rowOf.get(el)!;
-    if (up ? rows.indexOf(own) < wall : rows.indexOf(own) > wall) continue;
-    own.items = own.items.filter((o) => o !== el);
-    const beyond = up ? rows.slice(0, wall).reverse() : rows.slice(wall + 1);
-    let to = beyond.find((r) => !r.items.some((o) => overlap(el, o, frame)));
-    if (!to) {
-      to = { index: 0, name: freshName(rows.map((r) => ({ id: "", name: r.name }))), track: null, items: [] };
-      rows.splice(up ? wall : wall + 1, 0, to);
-    }
-    to.items.push(el);
-    rowOf.set(el, to);
-  }
-  return rows.filter((r) => r.items.length || empty.has(r));
-}
-
-/**
- * The rows on a frame's timeline in Edit, top first: each thing on the track it was put on, always. Any track holds
- * clips, sounds, text and shapes alike. A scene without saved tracks sorts its things into title, clip and sound rows by itself.
- */
-export function trackRows(doc: Doc, frame: El): TrackRow[] {
-  if (!hasTracks(frame)) return rowsAsDrawn(doc, frame);
-  const onTrack = (el: El | undefined): el is El => !!el && frame.tracks!.some((t) => t.id === el.track);
-  if (!frame.childIds.every((id) => !doc.elements[id] || onTrack(doc.elements[id]))) {
-    const settled = settleTracks(doc, doc, []);
-    return trackRows(settled, settled.elements[frame.id]);
-  }
-  // front first, the way the timeline lists things
-  const items = frame.childIds.map((id) => doc.elements[id]).filter(onTrack).reverse();
-  return frame.tracks!.map((track, index) => ({ index, name: track.name, track, items: items.filter((el) => el.track === track.id) }));
-}
-
 /** A new track id. */
 let made = 0;
 export const newTrackId = () => `track-${Date.now().toString(36)}${(made++).toString(36)}`;
 
-/**
- * The scene's own tracks. One that has none yet gets them from the rows it shows, so everything stays put from now on.
- * Works on a copy of the document that is being changed.
- */
-export function keepTracks(doc: Doc, frameId: string): Track[] {
-  const frame = doc.elements[frameId];
-  return hasTracks(frame) ? frame.tracks! : saveRows(doc, frame, trackRows(doc, frame));
+/** A thing as the one list sees it: when it plays, and its track. */
+export const layerOf = (el: El, frame: El): Layer => ({ id: el.id, ...spanOf(el, frame), track: el.track ?? null, ...(el.type === "sound" ? { sound: true } : {}) });
+
+/** What a track does to all that is on it, as one word: two tracks with the same word treat a thing the same. */
+const switchesOf = (t: Track) => [t.hidden && "hidden", t.silent && "silent", t.volume !== undefined && `volume ${t.volume}`].filter(Boolean).join(" ");
+
+/** A scene as the one list: its things, front first, and its tracks, top first. */
+export function stackOf(doc: Doc, frame: El): Stack {
+  const lanes = (frame.tracks ?? []).map((t): Lane => ({ id: t.id, ...(switchesOf(t) ? { switches: switchesOf(t) } : {}), ...(t.name === CAPTIONS_TRACK ? { closed: true } : {}), ...(t.auto ? { auto: true } : {}) }));
+  const on = new Set(lanes.map((l) => l.id));
+  const things = frame.childIds.map((id) => doc.elements[id]).filter((el) => !!el);
+  const captions = new Set(lanes.filter((l) => l.closed).map((l) => l.id));
+  // clips joined by a transition, one after another, are one bond
+  const joined = new Map<string, string>();
+  for (const b of things.filter((el) => el.cutIn).sort((x, y) => spanOf(x, frame).start - spanOf(y, frame).start)) {
+    const a = clipBefore(doc, b, frame);
+    if (!a) continue;
+    if (!joined.has(a.id)) joined.set(a.id, a.id);
+    joined.set(b.id, joined.get(a.id)!);
+  }
+  const list = things.reverse().map((el): Layer => {
+    const layer = layerOf(el, frame);
+    if (!on.has(layer.track ?? "")) return { ...layer, track: null };
+    const bond = captions.has(layer.track!) ? "captions" : joined.get(el.id);
+    return bond ? { ...layer, bond } : layer;
+  });
+  return { list, lanes };
 }
 
-/** Make rows the scene's own tracks. Changes the document it is given. */
-function saveRows(doc: Doc, frame: El, rows: TrackRow[]): Track[] {
-  const tracks: Track[] = [];
-  for (const row of rows) {
-    const { kind: _, ...track }: KindTrack = row.track ?? { id: newTrackId(), name: row.name };
-    tracks.push(track);
-    for (const el of row.items) doc.elements[el.id].track = track.id;
+/** The rows on a frame's timeline in Edit, top first: each thing on its track. Any track holds clips, sounds, text and shapes alike. */
+export function trackRows(doc: Doc, frame: El): TrackRow[] {
+  const items = frame.childIds.map((id) => doc.elements[id]).filter((el): el is El => !!el).reverse();
+  const tracks = frame.tracks ?? [];
+  if (items.some((el) => !tracks.some((t) => t.id === el.track))) {
+    const settled = settleTracks(doc, doc, []);
+    return trackRows(settled, settled.elements[frame.id]);
   }
-  frame.tracks = tracks;
+  return tracks.map((track, index) => ({ index, name: track.name, track, items: items.filter((el) => el.track === track.id) }));
+}
+
+/** The scene's tracks, with every thing on one. Works on a copy of the document that is being changed. */
+export function keepTracks(doc: Doc, frameId: string): Track[] {
+  const frame = doc.elements[frameId];
+  if (frame.childIds.some((id) => doc.elements[id] && !frame.tracks?.some((t) => t.id === doc.elements[id].track))) {
+    const settled = settleTracks(doc, doc, []).elements;
+    for (const id of frame.childIds) if (doc.elements[id]) doc.elements[id].track = settled[id].track;
+    Object.assign(frame, { tracks: settled[frameId].tracks, childIds: [...settled[frameId].childIds] });
+    if (settled[frameId].builtInMotion) frame.builtInMotion = true;
+  }
+  return (frame.tracks ??= []);
+}
+
+/** The same, for a change made in Edit: from now on the tracks are the designer's, and Duet no longer works them out (see `fall`). */
+export function ownTracks(doc: Doc, frameId: string): Track[] {
+  const tracks = keepTracks(doc, frameId);
+  delete doc.elements[frameId].builtInMotion;
   return tracks;
 }
 
-/** Things seen, back to front, put in the order of their tracks: a higher track is in front. On one track they keep the order they had. */
-const byTrack = (list: El[], row: (el: El) => number) => list.map((el, i) => ({ el, i })).sort((a, b) => row(b.el) - row(a.el) || a.i - b.i).map((x) => x.el);
-
-/** The frame's list with the things seen in a new order. A sound stays right after the thing it came after. */
-function reordered(doc: Doc, frame: El, order: El[]): string[] {
-  const after = new Map<string, string[]>([["", []]]);
-  let last = "";
-  for (const id of frame.childIds) {
-    if (doc.elements[id] && seen(doc.elements[id])) after.set((last = id), []);
-    else after.get(last)!.push(id);
-  }
-  return [...after.get("")!, ...order.flatMap((el) => [el.id, ...after.get(el.id)!])];
+/** Whether a thing's own track is one of the frame's, with nothing else on it at that time. */
+export function hasRoom(doc: Doc, frame: El, el: El): boolean {
+  const me = layerOf(el, frame);
+  return !!frame.tracks?.some((t) => t.id === el.track) && !frame.childIds.some((id) => id !== el.id && doc.elements[id]?.track === el.track && together(layerOf(doc.elements[id], frame), me));
 }
 
-/**
- * A scene from a file, made ready: every thing has its track, and what is in front follows from the tracks. A file
- * where the two say different things gets its tracks from the picture, once, so it looks as it did when it was saved.
- * Changes the document it is given.
- */
-export function openTracks(doc: Doc, frameId: string) {
-  const frame = doc.elements[frameId];
-  const things = frame.childIds.map((id) => doc.elements[id]).filter((el) => !!el);
-  if (!things.length) return;
-  const row = (el: El) => (frame.tracks ?? []).findIndex((t) => t.id === el.track);
-  const right = (a: El, b: El) => !overlap(a, b, frame) || (seen(a) && seen(b) ? row(a) > row(b) : seen(a) !== seen(b) || row(a) !== row(b));
-  const agree = hasTracks(frame) && things.every((a, i) => row(a) >= 0 && things.slice(i + 1).every((b) => right(a, b)));
-  if (!agree) saveRows(doc, frame, rowsAsDrawn(doc, frame));
-  frame.childIds = reordered(doc, frame, byTrack(things.filter(seen), row));
-}
+/** A frame's things, back to front, with some brought one step forward or sent one step back: past the next that plays at the same time, and in a scene with the designer's tracks past what shares its track. */
+export const stepped = (doc: Doc, frame: El, ids: string[], way: "front" | "back") => pastNext(stackOf(doc, frame).list, ids, way, !frame.builtInMotion).map((l) => l.id).reverse();
 
 /**
- * The one place that decides where things are on the tracks, after every change (31 Dec 2026). A thing stays on the track
- * it was put on, and a higher track is in front. Only what the change touched may go to another track by itself, and only when:
- * it is new here and no track was asked for; its new time covers something on its own track; or it was brought forward or sent back among
- * the layers, and its track no longer fits that. It then goes on the nearest track that fits, or on a new one.
+ * The one place that decides where things are, after every change (#399). A scene is one list (oneList.ts): Motion shows it as
+ * layers, Edit as tracks. What the change touched is put right, and nothing else moves:
+ * - put on a track, or moved in time while the scene is worked on in Edit: the track is as asked, and the list follows;
+ * - moved among the layers, new without a track, or moved in time in Motion: the list is as asked, and the track follows.
+ * A scene built in Motion has no tracks of the designer's yet, so all of them are worked out from the list, until the first change in Edit.
  * `moved` names what the change was asked to move.
  */
 export function settleTracks(before: Doc, after: Doc, moved: string[]): Doc {
   let out = after;
-  for (const frame of Object.values(after.elements)) if (frame.type === "frame" && hasTracks(frame) && !isDerived(frame.id)) out = settleScene(before, out, frame, moved);
+  for (const frame of Object.values(after.elements)) if (frame.type === "frame" && frame.duration > 0 && !isDerived(frame.id)) out = settleScene(before, out, frame, moved);
   return out;
 }
 
 function settleScene(before: Doc, after: Doc, frame: El, moved: string[]): Doc {
-  const things = frame.childIds.map((id) => after.elements[id]).filter((el) => !!el);
-  let tracks = frame.tracks!;
-  const trackIds = new Map(things.map((el) => [el, el.track]));
-  let rows = new Map(tracks.map((t, i) => [t.id, i]));
-  const row = (el: El) => rows.get(trackIds.get(el) ?? "") ?? -1;
-
-  // what the change touched, and of that, what has to find a track
+  const stack = stackOf(after, frame);
   const was = before.elements[frame.id];
-  const here = (el: El) => before.elements[el.id]?.parentId === frame.id;
-  const stack = (doc: Doc, ids: string[]) => ids.filter((id) => doc.elements[id] && seen(doc.elements[id]) && before.elements[id]?.parentId === frame.id && after.elements[id]?.parentId === frame.id).join();
-  const restacked = !!was && was !== frame && stack(before, was.childIds) !== stack(after, frame.childIds);
-  const touched = (el: El) => {
-    const old = before.elements[el.id];
-    return !old || !here(el) || old.start !== el.start || old.end !== el.end || old.track !== el.track;
-  };
-  const loose = new Set<El>();
-  for (const el of things) {
-    const old = before.elements[el.id];
-    if (row(el) < 0 || (old && !here(el)) || (restacked && seen(el) && moved.includes(el.id) && old?.track === el.track)) loose.add(el);
-  }
-  const still = things.filter((el) => !loose.has(el) && !touched(el));
-  for (const el of things) {
-    if (loose.has(el) || !touched(el)) continue;
-    if (still.some((o) => row(o) === row(el) && seen(o) === seen(el) && overlap(o, el, frame))) loose.add(el);
-    else still.push(el);
+  const edit = !!frame.followsFootage;
+  const here = (id: string) => (before.elements[id]?.parentId === frame.id ? before.elements[id] : null);
+
+  // what the change moved among the layers: only that, not what came or went around it
+  const order = (doc: Doc, f: El) => [...f.childIds].reverse().filter((id) => doc.elements[id] && here(id) && after.elements[id]?.parentId === frame.id);
+  const [old, now] = [was ? order(before, was) : [], order(after, frame)];
+  const restacked = old.join() === now.join() ? [] : moved.filter((id) => now.includes(id));
+
+  const onTrack: string[] = [];
+  const inList: string[] = [];
+  for (const l of stack.list) {
+    const o = here(l.id);
+    const from = o && was ? spanOf(o, was) : null;
+    if (!l.track) inList.push(l.id);
+    else if (!o || !from || o.track !== l.track) onTrack.push(l.id);
+    else if (restacked.includes(l.id)) inList.push(l.id);
+    else if (from.start !== l.start || from.end !== l.end) (edit ? onTrack : inList).push(l.id);
   }
 
-  // the rest go in the order of their tracks, around the ones that have to find one
-  const stackNow = things.filter(seen);
-  const rest = byTrack(stackNow.filter((el) => !loose.has(el)), row);
-  let n = 0;
-  const order = stackNow.map((el) => (loose.has(el) ? el : rest[n++]));
+  const touched = onTrack.length + inList.length > 0;
+  const fresh = stack.list.length > 0 && !stack.lanes.length && !edit;
+  const falls = fresh || (!!frame.builtInMotion && !(edit && touched));
+  let out = stack;
+  if (onTrack.length) {
+    // the ones that follow the list wait beside what they were in front of, until the tracks are right
+    const waiting = new Set(inList);
+    const put = listFollows(was ? stackOf(before, was) : { list: [], lanes: [] }, { ...stack, list: stack.list.filter((l) => !waiting.has(l.id)) }, onTrack);
+    const list = [...put.list];
+    [...stack.list].reverse().forEach((l, i, back) => {
+      if (waiting.has(l.id)) list.splice(i ? list.findIndex((o) => o.id === back[i - 1].id) : list.length, 0, l);
+    });
+    out = { ...put, list };
+  }
+  if (inList.length) {
+    const first = restacked[0];
+    out = tracksFollow(out, inList, first && now.indexOf(first) > old.indexOf(first) ? "back" : "front");
+  }
+  // a track Duet made goes when its things have left
+  const used = new Set(out.list.map((l) => l.track));
+  out = { ...out, lanes: out.lanes.filter((l) => !l.auto || used.has(l.id)) };
+  if (falls && (touched || old.length !== was?.childIds.length)) out = fall(out);
+  return write(after, frame, out, falls);
+}
 
-  const placed = things.filter((el) => !loose.has(el));
-  for (const el of things) {
-    if (!loose.has(el)) continue;
-    // below what is in front of it and above what is behind it: on the same track only when the two never show together
-    const own = row(el);
-    const near = placed.filter((o) => seen(el) && seen(o)).map((o) => ({ row: row(o), apart: overlap(el, o, frame) ? 1 : 0, front: order.indexOf(o) > order.indexOf(el) }));
-    const under = (list: typeof near) => Math.max(0, ...list.filter((o) => o.front).map((o) => o.row + o.apart));
-    const over = (list: typeof near) => Math.min(tracks.length - 1, ...list.filter((o) => !o.front).map((o) => o.row - o.apart));
-    let lo = under(near);
-    let hi = over(near);
-    // asked to go between two things that share a track: it goes past both, the way it was going, as neither of them moves
-    const between = near.some((o) => o.front && near.some((b) => !b.front && b.row === o.row && b.apart + o.apart > 0));
-    if (between && lo > hi) {
-      if (own >= 0 && own <= hi) hi = over(near.filter((o) => o.row >= lo));
-      else lo = under(near.filter((o) => o.row <= hi));
+/** The document with a scene's list and tracks as given, or the same one when nothing changed. */
+function write(doc: Doc, frame: El, { list, lanes }: Stack, falls: boolean): Doc {
+  const had = new Map((frame.tracks ?? []).map((t) => [t.id, t]));
+  const ids = new Map<string, string>();
+  const tracks: Track[] = [];
+  const names = [...(frame.tracks ?? [])];
+  for (const lane of lanes) {
+    let track = had.get(lane.id);
+    if (!track) {
+      const { hidden, silent, volume } = had.get(lane.like ?? "") ?? ({} as Track);
+      track = { id: newTrackId(), name: freshName(names), auto: true, ...(hidden ? { hidden } : {}), ...(silent ? { silent } : {}), ...(volume !== undefined ? { volume } : {}) };
+      names.push(track);
     }
-    const free = (r: number) => !placed.some((o) => row(o) === r && (r !== own || seen(o) === seen(el)) && overlap(o, el, frame));
-    const fits = tracks.map((_, r) => r).filter((r) => r >= lo && r <= hi && free(r));
-    // the nearest to where it was; something new goes as high as it can
-    if (own >= 0) fits.sort((a, b) => Math.abs(a - own) - Math.abs(b - own) || a - b);
-    if (fits.length) trackIds.set(el, tracks[fits[0]].id);
-    else {
-      const made: Track = { id: newTrackId(), name: freshName(tracks), auto: true };
-      const at = lo > hi ? hi + 1 : lo;
-      tracks = [...tracks.slice(0, at), made, ...tracks.slice(at)];
-      rows = new Map(tracks.map((t, i) => [t.id, i]));
-      trackIds.set(el, made.id);
-    }
-    placed.push(el);
+    ids.set(lane.id, track.id);
+    tracks.push(track);
   }
-
-  // a track Duet made by itself goes when what was on it has left the scene, so none is left behind empty
-  const left = new Set((was?.childIds ?? []).filter((id) => !frame.childIds.includes(id)).map((id) => before.elements[id]?.track));
-  if (tracks.some((t) => t.auto && left.has(t.id) && !things.some((el) => trackIds.get(el) === t.id))) {
-    tracks = tracks.filter((t) => !(t.auto && left.has(t.id) && !things.some((el) => trackIds.get(el) === t.id)));
-    rows = new Map(tracks.map((t, i) => [t.id, i]));
-  }
-
-  const childIds = reordered(after, frame, byTrack(order, row));
-  const changed = things.filter((el) => trackIds.get(el) !== el.track);
-  if (!changed.length && tracks === frame.tracks && childIds.join() === frame.childIds.join()) return after;
-  const elements = { ...after.elements, [frame.id]: { ...frame, tracks, childIds } };
-  for (const el of changed) elements[el.id] = { ...el, track: trackIds.get(el) };
-  return { ...after, elements };
+  const childIds = list.map((l) => l.id).reverse();
+  const changed = list.filter((l) => doc.elements[l.id].track !== ids.get(l.track!));
+  const sameTracks = tracks.length === (frame.tracks ?? []).length && tracks.every((t, i) => t === frame.tracks![i]);
+  if (!changed.length && sameTracks && childIds.join() === frame.childIds.join() && !!frame.builtInMotion === falls) return doc;
+  const { builtInMotion: _, ...rest } = frame;
+  const elements = { ...doc.elements, [frame.id]: { ...rest, tracks, childIds, ...(falls ? { builtInMotion: true as const } : {}) } };
+  for (const l of changed) elements[l.id] = { ...doc.elements[l.id], track: ids.get(l.track!)! };
+  return { ...doc, elements };
 }

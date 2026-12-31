@@ -841,7 +841,7 @@ export default function TimeStrip() {
       select([frame.id]);
     };
     if (dragSnap) {
-      return freezeDragRows(dragSnap, live, frame.tracks, things).map((r, index) => ({
+      return freezeDragRows(dragSnap, live).map((r, index) => ({
         key: r.key,
         name: r.name,
         height: r.height,
@@ -852,7 +852,7 @@ export default function TimeStrip() {
       }));
     }
     return live.map((r) => ({
-      key: r.track?.id ?? `row-${r.index}`,
+      key: r.track!.id,
       name: r.name,
       items: r.items,
       track: { index: r.index },
@@ -1134,6 +1134,7 @@ export default function TimeStrip() {
       key: sr.key,
       height: heightByRow.get(ri) ?? DEFAULT_TRACK_H[rowLook(sr.items)],
       name: sr.name,
+      saved: frame.tracks?.[ri] ?? null,
     }));
     let moved = false;
     // in Layers, a bar pulled onto another row puts its layer there, in front of or behind that one (#160)

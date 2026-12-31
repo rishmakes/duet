@@ -1,5 +1,3 @@
-import { TOUCH } from "./tracks";
-
 /**
  * One list for Edit and Motion (#399). Every thing in a scene is a layer with two facts: when it plays, and what it
  * is above. Motion shows the list as it is. Edit shows the same list on tracks, things side by side.
@@ -39,6 +37,9 @@ export interface Stack {
   list: Layer[];
   lanes: Lane[];
 }
+
+/** Seconds two layers may touch by and still count as beside each other, not over each other. */
+export const TOUCH = 0.03;
 
 /** Whether two layers play at the same time. Ones that only touch do not. */
 export function together(a: Layer, b: Layer): boolean {
@@ -217,7 +218,7 @@ const freshId = (lanes: Lane[]) => {
 /**
  * Edit: the layers in `moved` are on the track the designer put them on, and the list follows. No other layer changes track, ever.
  * Where one still plays over another on its track (a sound put on a clip, as neither cuts the other), it goes to the nearest free track:
- * a sound rather below, anything seen rather above.
+ * a sound below, anything seen above, or on a new one there.
  */
 export function listFollows(before: Stack, stack: Stack, moved: string[]): Stack {
   const going = new Set(moved);
@@ -228,10 +229,10 @@ export function listFollows(before: Stack, stack: Stack, moved: string[]): Stack
     const own = lanes.findIndex((l) => l.id === x.track);
     const free = (lane: Lane) => !placed.some((o) => o.track === lane.id && together(o, x));
     if (!free(lanes[own])) {
-      const side = x.sound ? 1 : -1;
-      const fits = lanes.map((_, r) => r).filter((r) => r !== own && !lanes[r].closed && (lanes[r].switches ?? "") === (lanes[own].switches ?? "") && free(lanes[r]));
-      fits.sort((a, b) => Math.abs(a - own) - Math.abs(b - own) || (b - a) * side);
-      if (fits.length) x.track = lanes[fits[0]].id;
+      // the nearest on its side, so a clip is never put under what it was dropped on, out of sight
+      const side = lanes.map((_, r) => r).filter((r) => (x.sound ? r > own : r < own));
+      const to = (x.sound ? side : side.reverse()).find((r) => !lanes[r].closed && (lanes[r].switches ?? "") === (lanes[own].switches ?? "") && free(lanes[r]));
+      if (to !== undefined) x.track = lanes[to].id;
       else {
         const old = lanes[own];
         const made: Lane = { id: freshId(lanes), auto: true, ...(old.switches ? { switches: old.switches, like: old.like ?? old.id } : {}) };
@@ -244,20 +245,25 @@ export function listFollows(before: Stack, stack: Stack, moved: string[]): Stack
 
   const rows = rowsOf(lanes);
   const row = (l: Layer) => rows.get(l.track!)!;
-  for (const x of list.filter((l) => going.has(l.id))) {
+  const waiting = new Set(list.filter((l) => going.has(l.id)));
+  for (const x of [...waiting]) {
+    waiting.delete(x);
     const old = before.list.find((l) => l.id === x.id);
     const from = list.indexOf(x);
     list.splice(from, 1);
-    // on another track, it goes beside what that track sits between; on the same one, it stays where it was, as near as the rule allows
+    const sure = (o: Layer) => !waiting.has(o);
+    // on the same track it stays where it was in the list, as near as the rule allows
     let at = from;
     if (!old || old.track !== x.track) {
-      const below = list.findIndex((o) => row(o) > row(x));
-      at = below < 0 ? list.length : below;
+      // on another one it goes beside its neighbour there, the later in front, or between what the track sits between
+      const mates = list.filter((o) => sure(o) && o.track === x.track).sort((a, b) => Math.abs(a.start - x.start) - Math.abs(b.start - x.start));
+      const below = list.findIndex((o) => sure(o) && row(o) > row(x));
+      at = mates.length ? list.indexOf(mates[0]) + (mates[0].start > x.start ? 1 : 0) : below < 0 ? list.length : below;
     }
     list.forEach((o, i) => {
-      if (row(o) < row(x) && together(o, x)) at = Math.max(at, i + 1);
+      if (sure(o) && row(o) < row(x) && together(o, x)) at = Math.max(at, i + 1);
     });
-    const under = list.findIndex((o) => row(o) > row(x) && together(o, x));
+    const under = list.findIndex((o) => sure(o) && row(o) > row(x) && together(o, x));
     if (under >= 0) at = Math.min(at, under);
     list.splice(at, 0, x);
   }
@@ -324,8 +330,11 @@ export function fall(stack: Stack): Stack {
   return { list: stack.list.map((l) => ({ ...l, track: track.get(l.id)! })), lanes };
 }
 
-/** Bring forward or send back one step: past the next layer that plays at the same time, as going past any other would show nothing. */
-export function pastNext(list: Layer[], ids: string[], way: "front" | "back"): Layer[] {
+/**
+ * Bring forward or send back one step: past the next layer that plays at the same time, as going past any other would show nothing.
+ * With `whole`, past all it plays with on that layer's track too, so a step never stops between two that share a track and splits them.
+ */
+export function pastNext(list: Layer[], ids: string[], way: "front" | "back", whole = false): Layer[] {
   const going = new Set(ids);
   const out = way === "front" ? [...list] : [...list].reverse();
   // front first, so layers moved together do not leapfrog
@@ -334,6 +343,7 @@ export function pastNext(list: Layer[], ids: string[], way: "front" | "back"): L
     let to = at - 1;
     while (to >= 0 && !together(out[to], x)) to--;
     if (to < 0 || going.has(out[to].id)) continue;
+    if (whole) to = out.findIndex((o) => o.track === out[to].track && !going.has(o.id) && together(o, x));
     out.splice(at, 1);
     out.splice(to, 0, x);
   }
