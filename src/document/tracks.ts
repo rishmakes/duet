@@ -23,16 +23,6 @@ export const hiddenHere = (doc: Doc, el: El) => !!el.hidden || !!trackOf(doc, el
 /** How loud a clip or sound is at rest, from 0 to 1, with its track: nothing when its track is silent. Over time, see gainAt. */
 export const loudness = (doc: Doc, el: El) => (trackOf(doc, el)?.silent ? 0 : (trackOf(doc, el)?.volume ?? 1) * el.volume);
 
-/**
- * Where things dragged together land, by row number (top is 0): all move by as many rows as the one held
- * moved, only as far as the topmost and bottommost have room, so each stays apart on its own row (#444).
- * With the pointer over no row, they stay where they are.
- */
-export function shiftedRows(own: number[], held: number, over: number | null, count: number): number[] {
-  const by = over === null ? 0 : Math.max(-Math.min(...own), Math.min(count - 1 - Math.max(...own), over - held));
-  return own.map((row) => row + by);
-}
-
 /** One row on a frame's timeline in Edit. A row with no track is one Duet made by itself and has not saved. */
 export interface TrackRow {
   /** Its place among the rows, top first. */

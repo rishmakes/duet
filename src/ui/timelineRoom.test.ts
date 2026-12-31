@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { El, Track } from "../document/types";
 import type { TrackRow } from "../document/tracks";
-import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, rowAt, edgeStep } from "./timelineRoom";
+import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep } from "./timelineRoom";
 import type { DragRowSnap } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
@@ -53,37 +53,44 @@ describe("a click on empty room", () => {
   });
 });
 
-describe("rowAt (#499)", () => {
-  // top row is tall (80px clip row), bottom row is short (28px title/still row)
-  const spans = [
-    { row: 0, top: 100, bottom: 180 },
-    { row: 1, top: 180, bottom: 208 },
-  ];
+describe("heldAt: a clip pulled up or down (#505)", () => {
+  // four tracks as they were when the drag began: tall, short, tall, tall. Their middles: 40, 94, 148, 228
+  const spans = [[0, 80], [80, 108], [108, 188], [188, 268]].map(([top, bottom], row) => ({ row, top, bottom }));
+  const one = (held: number, d: number) => heldAt(spans, [held], held, d);
 
-  it("finds the row containing pointerY, treating the seam as the lower row", () => {
-    expect(rowAt(spans, 100)).toBe(0);
-    expect(rowAt(spans, 179.9)).toBe(0);
-    expect(rowAt(spans, 180)).toBe(1);
-    expect(rowAt(spans, 207.9)).toBe(1);
+  it("goes with the hand: never more than a tenth of the way to the next track behind it, and never a jump", () => {
+    let last = one(0, 0).by;
+    for (let d = 0; d <= 188; d += 0.5) {
+      const { by } = one(0, d);
+      expect(Math.abs(by - d)).toBeLessThanOrEqual(8.01);
+      expect(by - last).toBeGreaterThanOrEqual(0);
+      expect(by - last).toBeLessThanOrEqual(0.7);
+      last = by;
+    }
   });
 
-  it("past the top or bottom track it stays on that track, so a clip never jumps back (#499)", () => {
-    expect(rowAt(spans, 99.9)).toBe(0);
-    expect(rowAt(spans, -500)).toBe(0);
-    expect(rowAt(spans, 208)).toBe(1);
-    expect(rowAt(spans, 900)).toBe(1);
+  it("lines up with a track when it is near it, for a fifth of the way in all", () => {
+    for (const d of [-7, 0, 7]) expect(one(3, d).by).toBeCloseTo(0);
+    for (const d of [-85, -80, -73]) expect(one(3, d).by).toBeCloseTo(-80);
+    expect(one(3, -20).by).toBeCloseTo(-15);
+    expect(one(3, -40).by).toBeCloseTo(-40);
   });
 
-  it("returns null only when there are no rows", () => {
-    expect(rowAt([], 150)).toBeNull();
+  it("is the next track's from halfway, wherever the hand holds it", () => {
+    expect([26, 28, 80, 82, 147, 149].map((d) => one(0, d).row)).toEqual([0, 1, 1, 2, 2, 3]);
+    expect([-39, -41].map((d) => one(3, d).row)).toEqual([3, 2]);
   });
 
-  it("keeps the same target at the 80px/28px seam because spans are frozen at drag start", () => {
-    // even if a clip moving from row 0 to row 1 would have shrunk row 0 to 28px live,
-    // repeated lookups against the start spans never flip back and forth
-    expect(rowAt(spans, 150)).toBe(0);
-    expect(rowAt(spans, 185)).toBe(1);
-    expect(rowAt(spans, 185)).toBe(1);
+  it("past the top or bottom track it stays on that track (#499)", () => {
+    expect(one(1, -500)).toEqual({ row: 0, by: -54 });
+    expect(one(1, 900)).toEqual({ row: 3, by: 134 });
+  });
+
+  it("clips held together go as many tracks, only as far as there is room for all (#444)", () => {
+    expect(heldAt(spans, [1, 2], 1, -500)).toEqual({ row: 0, by: -54 });
+    expect(heldAt(spans, [1, 2], 2, -500)).toEqual({ row: 1, by: -54 });
+    expect(heldAt(spans, [0, 3], 3, -500)).toEqual({ row: 3, by: 0 });
+    expect(heldAt([], [0], 0, 50)).toEqual({ row: 0, by: 0 });
   });
 });
 

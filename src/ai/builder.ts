@@ -1004,6 +1004,8 @@ export interface DragSample {
   y: number;
   heights: number[];
   track: number | null;
+  /** How far the clip shows behind the hand, up or down, in pixels (#505). */
+  behind?: number;
 }
 
 export interface DragTraceSummary {
@@ -1015,6 +1017,7 @@ export interface DragTraceSummary {
   startTrack: number | null;
   endTrack: number | null;
   parkedOnSeam: boolean;
+  mostBehind: number;
 }
 
 /** Summarise row-height and clip-track stability across pointer moves in a clip drag (#499). */
@@ -1038,6 +1041,7 @@ export function summarizeDragTrace(samples: DragSample[], seamY?: number | null,
     startTrack: samples[0]?.track ?? null,
     endTrack: samples[samples.length - 1]?.track ?? null,
     parkedOnSeam,
+    mostBehind: Math.max(0, ...samples.map((s) => Math.abs(s.behind ?? 0))),
   };
 }
 
@@ -1116,12 +1120,11 @@ async function dragClip(a: Args): Promise<ToolResult> {
     const row = Array.from(document.querySelectorAll<HTMLElement>("[data-row]")).find((row) => row.querySelector(".time-name")?.textContent?.trim().startsWith(String(a.track)));
     if (!row) return fail(`No track called "${a.track}".`);
     const rr = row.getBoundingClientRect();
-    const srcRow = bar.closest<HTMLElement>("[data-row]");
-    if (srcRow && srcRow !== row) {
-      const sr = srcRow.getBoundingClientRect();
-      seamY = rr.top < sr.top ? rr.bottom : rr.top;
-    }
-    y1 = park > 0 && seamY !== null ? seamY : rr.top + rr.height / 2;
+    const sr = bar.closest("[data-row]")!.getBoundingClientRect();
+    // the clip goes with the hand, so it lands on the track once its own middle is there; halfway it goes over (#505)
+    const way = rr.top + rr.height / 2 - (sr.top + sr.height / 2);
+    if (way) seamY = y0 + way / 2;
+    y1 = park > 0 && seamY !== null ? seamY : y0 + way;
   } else if (park > 0) {
     return fail("Say which track shares the seam to park on, as track.");
   }
@@ -1134,9 +1137,11 @@ async function dragClip(a: Args): Promise<ToolResult> {
   if (a.noSnap) setLayout({ snapping: false });
   const readSample = (x: number, y: number): DragSample => {
     const heights = Array.from(document.querySelectorAll<HTMLElement>("[data-row]"), (row) => Math.round(row.getBoundingClientRect().height * 10) / 10);
-    const clipRow = document.querySelector<HTMLElement>(`.time-span[data-clip-id="${CSS.escape(el.id)}"]`)?.closest<HTMLElement>("[data-row]");
+    const now = document.querySelector<HTMLElement>(`.time-span[data-clip-id="${CSS.escape(el.id)}"]`);
+    const clipRow = now?.closest<HTMLElement>("[data-row]");
+    const b = now?.getBoundingClientRect();
     const track = clipRow?.dataset.row !== undefined ? Number(clipRow.dataset.row) : null;
-    return { x, y, heights, track };
+    return { x, y, heights, track, ...(b ? { behind: Math.round((y - y0 + (r.top + r.height / 2) - (b.top + b.height / 2)) * 10) / 10 } : {}) };
   };
   const samples: DragSample[] = [];
   spot.dispatchEvent(new PointerEvent("pointerdown", { ...base, buttons: 1, clientX: x0, clientY: y0 }));

@@ -21,18 +21,30 @@ export function roomUnder(t: Under, isSpace: boolean): "lane" | "outside" | null
 /** A row's number and vertical span as measured when a drag began. */
 export type RowSpan = { row: number; top: number; bottom: number };
 
+/** How much of the way from one track to the next a held clip stays caught on the one it is at, half of it on each side (#505). */
+const CATCH = 0.2;
+
 /**
- * The row under pointerY using the spans measured when the drag started, so rows changing height
- * mid-drag never flip the target back and forth (#499). Above the top row it is the top row and below the
- * bottom row the bottom one, so a clip dragged past the last track stays there instead of jumping back (#499).
- * Null only when there are no rows.
+ * Where a clip held on row `held` is once the hand has gone `d` pixels down (minus is up): how far down it shows, and the
+ * row it lands on when let go. It goes along with the hand, and only near a track it lines up with it, a light catch; halfway
+ * to the next track it is the next one's. `own` are the rows of all that is held, which go together: none past the top or
+ * bottom track. The spans are those from the start, so rows changing height mid-drag never flip it (#499).
  */
-export function rowAt(spans: RowSpan[], pointerY: number): number | null {
-  if (!spans.length) return null;
-  for (const s of spans) if (pointerY >= s.top && pointerY < s.bottom) return s.row;
-  const top = spans.reduce((a, b) => (b.top < a.top ? b : a));
-  const bottom = spans.reduce((a, b) => (b.bottom > a.bottom ? b : a));
-  return pointerY < top.top ? top.row : bottom.row;
+export function heldAt(spans: RowSpan[], own: number[], held: number, d: number): { row: number; by: number } {
+  const middle = new Map(spans.map((s) => [s.row, (s.top + s.bottom) / 2]));
+  const from = middle.get(held);
+  if (from === undefined) return { row: held, by: 0 };
+  const rests = [...middle]
+    .filter(([row]) => middle.has(Math.min(...own) + row - held) && middle.has(Math.max(...own) + row - held))
+    .map(([row, y]) => ({ row, by: y - from }))
+    .sort((a, b) => a.by - b.by);
+  const below = rests.findIndex((r) => r.by > d);
+  if (below === 0) return rests[0];
+  if (below < 0) return rests[rests.length - 1];
+  const [a, b] = [rests[below - 1], rests[below]];
+  const along = (d - a.by) / (b.by - a.by);
+  const shown = Math.max(0, Math.min(1, (along - CATCH / 2) / (1 - CATCH)));
+  return { row: along < 0.5 ? a.row : b.row, by: a.by + shown * (b.by - a.by) };
 }
 
 /** A track's row as it was when a clip drag began: its track id as key, its height, name and switches, so rows never flip or jump mid-drag (#499). */

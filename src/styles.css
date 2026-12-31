@@ -3888,6 +3888,24 @@ option {
   border: 1px solid var(--time-shape);
   cursor: grab;
 }
+/* held, a clip shows over the tracks it is between, under the names and the ruler; let go, it slides onto its track (#505) */
+.time-lane:has(> [data-held]) {
+  z-index: 3;
+}
+.time-span[data-held] {
+  z-index: 3;
+}
+.time-span[data-held="in-hand"] {
+  cursor: grabbing;
+}
+.time-span[data-held="landing"] {
+  transition: transform 120ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .time-span[data-held="landing"] {
+    transition: none;
+  }
+}
 .time-row.on .time-span,
 .time-span.on {
   background: var(--time-shape);

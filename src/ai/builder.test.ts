@@ -61,8 +61,8 @@ describe("builder tools", () => {
     const out = summarizeDragTrace(
       [
         { x: 100, y: 150, heights: [28, 80], track: 1 },
-        { x: 110, y: 128, heights: [28, 80], track: 0 },
-        { x: 110, y: 128, heights: [28, 80], track: 0 },
+        { x: 110, y: 128, heights: [28, 80], track: 0, behind: -4 },
+        { x: 110, y: 128, heights: [28, 80], track: 0, behind: 2 },
         { x: 110, y: 128, heights: [28, 80], track: 0 },
       ],
       128,
@@ -77,6 +77,7 @@ describe("builder tools", () => {
       startTrack: 1,
       endTrack: 0,
       parkedOnSeam: true,
+      mostBehind: 4,
     });
   });
 
