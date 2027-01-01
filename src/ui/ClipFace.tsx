@@ -2,7 +2,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fileTimeAt } from "../document/time";
 import type { El } from "../document/types";
-import { PEAK_SLICE, drawLoudness, frameAt, peaksOf, stripOf } from "../video/faces";
+import { PEAK_SLICE, drawLoudness, frameAt, middleAt, peaksOf, stripOf } from "../video/faces";
 import type { Strip } from "../video/faces";
 
 /** Wider than this is stretched, so a very long bar stays a size a canvas can be. */
@@ -74,7 +74,7 @@ function ClipFace({ el, from, pps, width, height, on }: { el: El; from: number; 
       // frames side by side at the picture's shape; each shows the second of the file under its middle
       const tile = Math.max(8, (strip.width * pic) / strip.height / per);
       for (let x = 0; x < w; x += tile) {
-        const t = fileTimeAt(el, from, from + ((x + tile / 2) * per) / pps);
+        const t = fileTimeAt(el, from, from + (middleAt(x, tile, w) * per) / pps);
         g.drawImage(frames, frameAt(strip, t) * strip.width, 0, strip.width, strip.height, x, 0, tile, pic);
       }
     }

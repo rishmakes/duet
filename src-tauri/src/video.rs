@@ -936,6 +936,21 @@ mod tests {
     }
 
     #[test]
+    fn a_strip_has_no_empty_frame_at_its_end() {
+        if find("ffmpeg").is_none() {
+            return;
+        }
+        // white for 5.25 seconds is 6 places with 5 frames to put in them
+        let out = std::env::temp_dir().join(format!("duet-strip-{}.gray", std::process::id()));
+        let filter = strip_filter(1.0, 6, 84);
+        run_ffmpeg(&["-f", "lavfi", "-i", "color=white:s=320x180:r=30:d=5.25", "-vf", &filter, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo"], &out, "no strip").unwrap();
+        let picture = std::fs::read(&out).unwrap();
+        let _ = std::fs::remove_file(&out);
+        assert_eq!(picture.len(), 6 * 84 * STRIP_HEIGHT as usize);
+        assert!(picture.iter().all(|&p| p > 200));
+    }
+
+    #[test]
     fn loudness_is_the_loudest_moment_of_each_slice() {
         let slice = (PEAK_RATE as f64 * PEAK_SLICE) as usize;
         let mut samples: Vec<u8> = Vec::new();
@@ -1099,6 +1114,12 @@ fn strip_step(duration: f64) -> f64 {
     (duration / STRIP_MOST).max(1.0)
 }
 
+/// Frames side by side in one picture. What a file has too few of, as when it ends early in its last second or its sound goes on
+/// longer, is its last frame again: an empty place in the picture is a black clip on the timeline.
+fn strip_filter(step: f64, count: u32, width: u32) -> String {
+    format!("fps=1/{step},scale={width}:{STRIP_HEIGHT},tpad=stop={count}:stop_mode=clone,tile={count}x1")
+}
+
 /// A strip of small frames from a clip, for its bar on the timeline. Made once per file and kept in
 /// Duet's own folder with the light copies. Returns where the picture is and how it is laid out.
 #[tauri::command(async)]
@@ -1107,8 +1128,8 @@ pub fn clip_strip(path: String) -> Result<Strip, String> {
     let step = strip_step(info.duration);
     let count = ((info.duration / step).ceil() as u32).max(1);
     let width = ((STRIP_HEIGHT as f64 * info.width as f64 / info.height.max(1) as f64).round() as u32).max(2) & !1;
-    let filter = format!("fps=1/{step},scale={width}:{STRIP_HEIGHT},tile={count}x1");
-    let out = keep_once(&path, "-strip.jpg", |part| run_ffmpeg(&["-i", &path, "-an", "-vf", &filter, "-frames:v", "1", "-q:v", "6"], part, "Frames of this clip could not be made."))?;
+    let filter = strip_filter(step, count, width);
+    let out = keep_once(&path, "-frames.jpg", |part| run_ffmpeg(&["-i", &path, "-an", "-vf", &filter, "-frames:v", "1", "-q:v", "6"], part, "Frames of this clip could not be made."))?;
     Ok(Strip { path: out, step, count, width, height: STRIP_HEIGHT })
 }
 

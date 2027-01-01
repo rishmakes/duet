@@ -75,5 +75,8 @@ export function speechOf(src: string): Promise<[number, number][] | null> {
   return p;
 }
 
+/** The middle of what shows of a frame drawn at `x`, `tile` wide, on a bar `wide` wide: a bar's end cuts its last frame off. */
+export const middleAt = (x: number, tile: number, wide: number) => x + Math.min(tile, wide - x) / 2;
+
 /** Which frame of a strip shows a second of the file. */
 export const frameAt = (s: Strip, fileTime: number) => Math.max(0, Math.min(s.count - 1, Math.floor(fileTime / s.step)));
