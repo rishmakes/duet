@@ -4193,6 +4193,14 @@ option {
 .time-span.sound.on .clip-face.wave {
   color: rgba(255, 255, 255, 0.85);
 }
+/* a clip with its sound turned off: its volume line is faint, and a small crossed speaker is by its name (#399) */
+.time-span.sound-off .volume-line {
+  opacity: 0.4;
+}
+.time-span-name svg {
+  vertical-align: -2px;
+  margin-right: 3px;
+}
 .time.cut .time-span.video .time-span-name,
 .time.cut .time-span.sound .time-span-name {
   color: #fff;
@@ -12193,6 +12201,32 @@ button.ctx-item.store-make-option:hover {
 .sound-num small {
   color: var(--muted);
   font-size: 10px;
+}
+/* the switch beside Volume: turned off, the slider keeps its place and still moves, but dimmed (#399) */
+.sound-volume .grade-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sound-switch {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sound-switch:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+.sound-volume.off > input,
+.sound-volume.off > .sound-num {
+  opacity: 0.45;
 }
 .sound-hint {
   margin: 6px 0 0;

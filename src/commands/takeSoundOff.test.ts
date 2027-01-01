@@ -22,7 +22,8 @@ describe("take the sound off a clip (#430)", () => {
     const next = runCommand(start, "take_sound_off", { ids: ["a"] });
     const [s] = sounds(next);
     expect(s).toMatchObject({ src: "/m/a.mp4", name: "a sound", start: 0, end: 4, clipFrom: 2, volume: 0.8, fadeIn: 0.5, parentId: "f" });
-    expect(next.elements.a.volume).toBe(0);
+    // the clip is turned off and keeps its volume, so turning it on again is as it was
+    expect(next.elements.a).toMatchObject({ muted: true, volume: 0.8 });
     expect(start.elements.a.volume).toBe(0.8);
     const rows = trackRows(next, next.elements.f);
     const soundRow = rows.find((r) => r.items.some((el) => el.id === s.id))!;
@@ -39,5 +40,7 @@ describe("take the sound off a clip (#430)", () => {
   it("does nothing to a clip already quiet", () => {
     const quiet = runCommand(edit(), "set_props", { ids: ["a"], props: { volume: 0 } });
     expect(runCommand(quiet, "take_sound_off", { ids: ["a"] })).toBe(quiet);
+    const off = runCommand(edit(), "set_props", { ids: ["a"], props: { muted: true } });
+    expect(runCommand(off, "take_sound_off", { ids: ["a"] })).toBe(off);
   });
 });

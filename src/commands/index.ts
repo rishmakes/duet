@@ -19,7 +19,7 @@ import type { GradeChange } from "../document/grade";
 import { EFFECT_DEFS, canHaveEffects, defaultEffectValues, newEffectId } from "../document/effects";
 import type { Effect, EffectKind } from "../document/effects";
 import { TOUCH } from "../document/oneList";
-import { freeSoundTrack, goesOn, hasRoom, isSound, keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, stepped } from "../document/tracks";
+import { freeSoundTrack, goesOn, hasRoom, isSound, keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, soundOff, stepped } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
 import { boardsOf, openBoard } from "../document/boards";
@@ -523,6 +523,11 @@ const setProps: CommandDef<SetPropsArgs> = {
       const { anchorX, anchorY, ...props } = a.props;
       if ((anchorX !== undefined || anchorY !== undefined) && hasAnchor(next, id)) moveAnchor(el, { x: anchorX, y: anchorY });
       Object.assign(el, props);
+      if ("muted" in a.props) {
+        if (!a.props.muted || !playsFile(el)) delete el.muted;
+        // turned on, it is heard: an older file, or a slider pulled all the way down, has it off with a volume of 0
+        if (!a.props.muted && playsFile(el) && soundOff(el)) el.volume = 1;
+      }
       if ("rotation" in a.props) {
         // a rotation that changes over time keeps whole turns: 360 is one full spin, and minus turns the other way
         const turn = Number(a.props.rotation) || 0;
@@ -2810,16 +2815,15 @@ export interface ResetSoundArgs {
   ids: string[];
 }
 
-/** Puts the sound of clips back as the file is: full volume, no fades, no volume points. One step to undo. */
 /**
  * A video clip's sound taken off to work on alone (#430): a sound clip from the same file, at the same moment and with
- * the same trims, speed, volume and fades, on a sound track below; the video clip keeps its picture and goes quiet.
+ * the same trims, speed, volume and fades, on a sound track below; the video clip keeps its picture and its own sound is turned off.
  * The sound goes on the lowest sound track that is free at that time, or on a new one at the bottom.
  */
 const takeSoundOff: CommandDef<{ ids: string[] }> = {
   label: (a) => (a.ids.length > 1 ? "Take the sound off clips" : "Take the sound off a clip"),
   run: (doc, a) => {
-    const clips = (a.ids ?? []).map((id) => doc.elements[id]).filter((el) => el?.type === "video" && el.src && el.volume > 0 && el.parentId && scene(doc, el.parentId));
+    const clips = (a.ids ?? []).map((id) => doc.elements[id]).filter((el) => el?.type === "video" && el.src && !soundOff(el) && el.parentId && scene(doc, el.parentId));
     if (!clips.length) return doc;
     let next = clone(doc);
     for (const c of clips) {
@@ -2838,14 +2842,13 @@ const takeSoundOff: CommandDef<{ ids: string[] }> = {
         keepOrder: true,
         props: { src: c.src, name: `${c.name} sound`, start: c.start, end: c.end, clipFrom: c.clipFrom, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed, track, ...(volumeKeys ? { keys: { volume: volumeKeys } } : {}) },
       });
-      const quiet = next.elements[c.id];
-      quiet.volume = 0;
-      if (quiet.keys.volume) delete quiet.keys.volume;
+      next.elements[c.id].muted = true;
     }
     return next;
   },
 };
 
+/** Puts the sound of clips back as the file is: on, full volume, no fades, no volume points. One step to undo. */
 const resetSound: CommandDef<ResetSoundArgs> = {
   label: () => "Reset sound",
   run: (doc, a) => {
@@ -2854,6 +2857,7 @@ const resetSound: CommandDef<ResetSoundArgs> = {
     const next = clone(doc);
     for (const id of ids) {
       const n = next.elements[id];
+      delete n.muted;
       n.volume = 1;
       n.fadeIn = 0;
       n.fadeOut = 0;

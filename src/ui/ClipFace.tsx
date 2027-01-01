@@ -19,9 +19,9 @@ const readyLoud = new Map<string, Uint8Array>();
 
 /**
  * What is in a clip, drawn along its bar: small frames of the picture for a video, with how loud it is
- * in a strip underneath, and only how loud it is for a sound. `from` is the moment the bar starts. It follows the clip's speed and where it was cut from.
+ * in a strip underneath, and only how loud it is for a sound, faint when its sound is turned `off`. `from` is the moment the bar starts. It follows the clip's speed and where it was cut from.
  */
-function ClipFace({ el, from, pps, width, height, on }: { el: El; from: number; pps: number; width: number; height: number; on: boolean }) {
+function ClipFace({ el, from, pps, width, height, on, off }: { el: El; from: number; pps: number; width: number; height: number; on: boolean; off?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [strip, setStrip] = useState<Strip | null>(() => readyFrames.get(el.src)?.strip ?? null);
   const [frames, setFrames] = useState<HTMLImageElement | null>(() => readyFrames.get(el.src)?.img ?? null);
@@ -86,6 +86,7 @@ function ClipFace({ el, from, pps, width, height, on }: { el: El; from: number; 
       // a video's sound has the strip under its frames to itself
       const band = (video ? VIDEO_WAVE : height) - 6;
       g.fillStyle = video ? "rgba(255, 255, 255, 0.85)" : getComputedStyle(c).color;
+      g.globalAlpha = off ? 0.3 : 1;
       const mid = video ? pic + VIDEO_WAVE / 2 : height / 2;
       // the slices of the file under each column, where the clip was cut from and at its speed
       drawLoudness(g, loud, w, mid, band, (x) => {
@@ -95,7 +96,7 @@ function ClipFace({ el, from, pps, width, height, on }: { el: El; from: number; 
     }
     // only where the clip was cut from and its speed change what is drawn, so an edit elsewhere draws nothing again
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [video, strip, frames, loud, el.clipFrom, el.speed, from, pps, width, height, on]);
+  }, [video, strip, frames, loud, el.clipFrom, el.speed, from, pps, width, height, on, off]);
 
   return <canvas ref={canvas} className={`clip-face ${video ? "frames" : "wave"}`} style={{ width, height }} aria-hidden />;
 }
@@ -112,5 +113,6 @@ export default memo(
     a.pps === b.pps &&
     a.width === b.width &&
     a.height === b.height &&
-    a.on === b.on,
+    a.on === b.on &&
+    a.off === b.off,
 );

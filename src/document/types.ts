@@ -407,6 +407,8 @@ export interface El {
   /** A video clip or a sound only: the second in its file where playing starts, and how loud it is from 0 to 1. For these, src is where the file is on the computer. A sound has no place on the canvas: it is only heard. */
   clipFrom: number;
   volume: number;
+  /** A video clip or a sound only: its sound is turned off, and its volume, points and fades wait for it to be on again. Left out when it is heard. Ask `soundOff`, which also knows older files. */
+  muted?: boolean;
   /** A video clip or a sound only: seconds its sound takes to rise at its start, and to die away at its end. They stay with the ends when it is trimmed. */
   fadeIn: number;
   fadeOut: number;

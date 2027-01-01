@@ -2,6 +2,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { playsFile } from "../document/types";
 import type { El, Moving } from "../document/types";
 import { soundChanged } from "../document/sound";
+import { soundOff } from "../document/tracks";
 import { cutNow } from "../video/edit";
 import { getPickedTrack, pickTrack } from "./pickedTrack";
 import { logError } from "../errorLog";
@@ -213,7 +214,7 @@ export function clipMenu(el: El, opt: { mark?: KeyMark; unpick: () => void; tran
     out.push("line", { label: "Speed…", name: "menu-speed", run: props }, { label: "Volume…", name: "menu-volume", run: props });
     if (soundChanged(el)) out.push({ label: "Reset sound", name: "menu-reset-volume", run: () => dispatch("reset_sound", { ids: [el.id] }) });
     // the sound comes off onto its own clip, to cut and move on its own (#430)
-    if (el.type === "video" && el.volume > 0) out.push({ label: "Take the sound off", name: "menu-take-sound-off", run: () => dispatch("take_sound_off", { ids: withPicked(el) }) });
+    if (el.type === "video" && !soundOff(el)) out.push({ label: "Take the sound off", name: "menu-take-sound-off", run: () => dispatch("take_sound_off", { ids: withPicked(el) }) });
     out.push({
       label: "Transcribe…",
       name: "menu-transcribe",

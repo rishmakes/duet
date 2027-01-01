@@ -2,14 +2,17 @@ import { useEffect, useState } from "react";
 import { currentDoc, dispatch, dragCancel, dragPreview, useStore } from "../state/store";
 import { spanOf } from "../document/time";
 import { fromLevel, soundChanged, toLevel, volumeAt } from "../document/sound";
+import { soundOff } from "../document/tracks";
 import type { El } from "../document/types";
+import Icon from "./Icons";
+import { switchSound } from "./soundSwitch";
 
 type Kind = "volume" | "fadeIn" | "fadeOut";
 
 const shown = (kind: Kind, v: number) => (kind === "volume" ? `${Math.round(toLevel(v) * 100)}` : v.toFixed(1));
 
-/** One sound control: drag it, type a number, or double click its name to put it back. */
-function Row({ ids, kind, label, value, max, unit, hint }: { ids: string[]; kind: Kind; label: string; value: number | null; max: number; unit: string; hint: string }) {
+/** One sound control: drag it, type a number, or double click its name to put it back. Volume has the switch for the sound beside its name. */
+function Row({ ids, kind, label, value, max, unit, hint, off, onSwitch }: { ids: string[]; kind: Kind; label: string; value: number | null; max: number; unit: string; hint: string; off?: boolean; onSwitch?: () => void }) {
   const rest = kind === "volume" ? 1 : 0;
   const v = value ?? rest;
   // the volume slider moves in loudness as it is heard, the same as the line on the clip: 50 sounds half as loud
@@ -30,9 +33,14 @@ function Row({ ids, kind, label, value, max, unit, hint }: { ids: string[]; kind
     else setText(shown(kind, v));
   };
   return (
-    <div className={`grade-row unit sound-${kind}${v !== rest ? " moved" : ""}`} title={hint}>
+    <div className={`grade-row unit sound-${kind}${v !== rest ? " moved" : ""}${off ? " off" : ""}`} title={hint}>
       <span className="grade-name" title="Double click to put it back" onDoubleClick={() => done(rest)}>
         {label}
+        {onSwitch && (
+          <button className="sound-switch" data-name="sound-switch" aria-pressed={!off} title={off ? "Turn the sound on, as loud as it was" : "Turn the sound off. Its volume stays as it is"} onClick={onSwitch} onDoubleClick={(e) => e.stopPropagation()}>
+            <Icon name={off ? "sound-off" : "sound"} size={14} />
+          </button>
+        )}
       </span>
       <input
         type="range"
@@ -71,7 +79,7 @@ export default function SoundSection({ els, scene }: { els: El[]; scene: El | nu
           Reset sound
         </button>
       </div>
-      <Row ids={ids} kind="volume" label="Volume" value={same((e) => volumeAt(e, t))} max={100} unit="%" hint="How loud it is. 100% is the file as it is, 50% sounds half as loud, 0 is silent." />
+      <Row ids={ids} kind="volume" label="Volume" value={same((e) => volumeAt(e, t))} max={100} unit="%" hint="How loud it is. 100% is the file as it is, 50% sounds half as loud, 0 is silent." off={els.every(soundOff)} onSwitch={() => switchSound(els)} />
       <Row ids={ids} kind="fadeIn" label="Fade in" value={same((e) => e.fadeIn || 0)} max={most} unit="s" hint="Seconds the sound takes to rise at its start." />
       <Row ids={ids} kind="fadeOut" label="Fade out" value={same((e) => e.fadeOut || 0)} max={most} unit="s" hint="Seconds the sound takes to die away at its end." />
       <p className="sound-hint">

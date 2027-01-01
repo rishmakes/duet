@@ -20,8 +20,14 @@ export function trackOf(doc: Doc, el: El): Track | null {
 /** Whether a thing is hidden, by itself or by its track. */
 export const hiddenHere = (doc: Doc, el: El) => !!el.hidden || !!trackOf(doc, el)?.hidden;
 
-/** How loud a clip or sound is at rest, from 0 to 1, with its track: nothing when its track is silent. Over time, see gainAt. */
-export const loudness = (doc: Doc, el: El) => (trackOf(doc, el)?.silent ? 0 : (trackOf(doc, el)?.volume ?? 1) * el.volume);
+/** Whether a clip's own sound is turned off. Files from before 2 Jan 2027 say it with a volume of 0 and no points. */
+export const soundOff = (el: El) => !!el.muted || (el.volume <= 0 && !el.keys.volume?.length);
+
+/** Whether a clip or sound can be heard: its own sound is on, and its track's too. Playing, export and everything that listens go by this. */
+export const canHear = (doc: Doc, el: El) => !soundOff(el) && !trackOf(doc, el)?.silent;
+
+/** How loud a clip or sound is at rest, or at its loudest point, from 0 to 1, with its track: nothing when it cannot be heard. Over time, see gainAt. */
+export const loudness = (doc: Doc, el: El) => (canHear(doc, el) ? (trackOf(doc, el)?.volume ?? 1) * (el.keys.volume?.length ? Math.max(...el.keys.volume.map((k) => k.v)) : el.volume) : 0);
 
 /** One row on a frame's timeline in Edit. A row with no track is one Duet made by itself and has not saved. */
 export interface TrackRow {

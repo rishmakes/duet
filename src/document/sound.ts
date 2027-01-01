@@ -1,5 +1,5 @@
 import { fileTimeAt, spanOf, valueAt, withKey } from "./time";
-import { trackOf } from "./tracks";
+import { canHear, trackOf } from "./tracks";
 import type { Doc, El, Key } from "./types";
 
 /** Quieter than this many decibels counts as silent. */
@@ -13,8 +13,8 @@ export const dbText = (v: number) => (v <= fromDb(QUIETEST_DB) ? "Silent" : `${M
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
-/** Whether a clip's sound was changed from how the file is: its volume, a fade or a volume point. */
-export const soundChanged = (el: El) => !!(el.keys.volume?.length || (el.volume ?? 1) !== 1 || el.fadeIn || el.fadeOut);
+/** Whether a clip's sound was changed from how the file is: turned off, its volume, a fade or a volume point. */
+export const soundChanged = (el: El) => !!(el.muted || el.keys.volume?.length || (el.volume ?? 1) !== 1 || el.fadeIn || el.fadeOut);
 
 /**
  * Loudness the way a person hears it, from 0 to 1: 1 is the file as it is, 0.5 sounds half as loud
@@ -78,9 +78,8 @@ export function fadeAt(el: El, span: { start: number; end: number }, t: number) 
 
 /** How loud a clip or sound is heard at a moment, from 0 to 1: its track, its volume over time and its fades together. */
 export function gainAt(doc: Doc, el: El, scene: El, t: number) {
-  const track = trackOf(doc, el);
-  if (track?.silent) return 0;
-  return clamp((track?.volume ?? 1) * volumeAt(el, t) * fadeAt(el, spanOf(el, scene), t));
+  if (!canHear(doc, el)) return 0;
+  return clamp((trackOf(doc, el)?.volume ?? 1) * volumeAt(el, t) * fadeAt(el, spanOf(el, scene), t));
 }
 
 /** Whether its loudness changes while it plays, so a single number cannot say it. */
