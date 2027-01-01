@@ -44,7 +44,7 @@ import { freeSoundTrack, isSound, soundOff, trackName, trackRows } from "../docu
 import { TimePart, partOf, partTop, scrollPart, showRow, shownBox } from "./TimePart";
 import TrackSize from "./TrackSize";
 import type { TrackRow } from "../document/tracks";
-import { switchSound } from "./soundSwitch";
+import { layerSound, switchSound } from "./soundSwitch";
 import { pickTrack, usePickedTrack } from "./pickedTrack";
 import { ASK_TRANSCRIBE, HearingCard, HearingLine, TranscribeBox, useHearingAll } from "./Transcribe";
 import { AutoCaptionsBox, useMakingCaptions } from "./AutoCaptions";
@@ -922,6 +922,8 @@ export default function TimeStrip() {
   const allHidden = (row: DisplayRow) => (row.track ? !!row.saved?.hidden : row.items.length > 0 && row.items.every((el) => el.hidden));
   // in Edit the switches belong to the track; in Motion they belong to each layer
   const quiet = (row: DisplayRow) => (row.track ? !!row.saved?.silent : row.items.filter(playsFile).every(soundOff));
+  // in Motion, a layer whose track is off in Edit: its speaker only says so, and its own switch waits as it is (#399)
+  const trackOff = (row: DisplayRow) => !row.track && row.items.some((el) => playsFile(el) && layerSound(doc, el) === "track");
   const trackPicked = (row: DisplayRow) => !!row.track && trackPick?.frameId === frame.id && trackPick.index === row.track.index;
   // Motion draws each transition across the layers of its two clips (#238)
   const moveSeams = look === "layers" ? seamsIn(doc, frame).filter((s) => s.b.cutIn) : [];
@@ -1834,7 +1836,7 @@ export default function TimeStrip() {
     return (
       <div
         key={el.id}
-        className={`time-span ${el.type} ${nestedScene(doc, el) ? "nest" : ""} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""} ${off ? "sound-off" : ""}`}
+        className={`time-span ${el.type} ${nestedScene(doc, el) ? "nest" : ""} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""} ${off ? "sound-off" : ""} ${look === "layers" && playsFile(el) && layerSound(doc, el) === "track" ? "track-off" : ""}`}
         data-clip-id={el.id}
         data-name={`span-${el.name}`}
         style={{
@@ -2373,16 +2375,18 @@ export default function TimeStrip() {
                 </button>
                 {(row.track || row.items.some(playsFile)) && (
                   <button
-                    className={`time-eye time-sound ${quiet(row) ? "off" : ""}`}
+                    className={`time-eye time-sound ${quiet(row) || trackOff(row) ? "off" : ""}`}
+                    aria-disabled={trackOff(row)}
                     data-name={`sound-${row.name}`}
-                    title={quiet(row) ? "Turn its sound on" : row.track ? "Turn this track's sound off, for everything on it now and later, in playing and in export" : "Turn its sound off, in playing and in the video you export"}
+                    title={trackOff(row) ? "Track is off in Edit" : quiet(row) ? "Turn its sound on" : row.track ? "Turn this track's sound off, for everything on it now and later, in playing and in export" : "Turn its sound off, in playing and in the video you export"}
                     onClick={(e) => {
                       e.stopPropagation();
+                      if (trackOff(row)) return;
                       if (row.track) dispatch("set_track_switch", { id: frame.id, track: row.track, silent: !quiet(row) });
                       else switchSound(row.items.filter(playsFile));
                     }}
                   >
-                    <Icon name={quiet(row) ? "sound-off" : "sound"} size={12} />
+                    <Icon name={quiet(row) || trackOff(row) ? "sound-off" : "sound"} size={12} />
                   </button>
                 )}
                 {rowH !== undefined && rowH >= TRACK_THIN && row.track && row.items.some(playsFile) && (

@@ -4197,6 +4197,10 @@ option {
 .time-span.sound-off .volume-line {
   opacity: 0.4;
 }
+/* in Motion, a clip whose whole track is off in Edit */
+.time-span.track-off {
+  opacity: 0.5;
+}
 .time-span-name svg {
   vertical-align: -2px;
   margin-right: 3px;
@@ -6484,8 +6488,10 @@ button.agent-perm {
 .time-eye.time-sound {
   margin-left: -4px;
 }
-.time-eye:disabled {
+.time-eye:disabled,
+.time-eye[aria-disabled="true"] {
   opacity: 0.25;
+  color: var(--muted);
   cursor: default;
   background: none;
 }
