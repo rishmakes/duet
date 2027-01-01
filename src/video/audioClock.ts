@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { fileTimeAt, heardSpanOf, spanOf } from "../document/time";
-import { gainAt } from "../document/sound";
+import { gainAt, gainMoves } from "../document/sound";
 import type { Doc, El } from "../document/types";
 import { logError } from "../errorLog";
 import { readPart } from "./readPart";
@@ -186,8 +186,7 @@ export function planSounds(doc: Doc, scene: El, t: number, ids: string[], ready:
     const length = Math.min(end - from, fileLength(key) - offset);
     if (length <= 0.001) continue;
     const gains: [number, number][] = [];
-    const moving = el.keys.volume?.length || el.fadeIn || el.fadeOut;
-    if (!moving) gains.push([0, gainAt(doc, el, scene, from)]);
+    if (!gainMoves(doc, el)) gains.push([0, gainAt(doc, el, scene, from)]);
     else for (let s = 0; s < length + STEP; s += STEP) gains.push([s, gainAt(doc, el, scene, from + Math.min(s, length))]);
     out.push({ id: el.id, src: key, after: from - t, offset, length, gains });
   }

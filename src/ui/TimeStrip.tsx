@@ -40,7 +40,7 @@ import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC, keyWords } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
-import { freeSoundTrack, isSound, soundOff, trackName, trackRows } from "../document/tracks";
+import { freeSoundTrack, hasSound, isSound, soundOff, trackName, trackRows } from "../document/tracks";
 import { TimePart, backToPlace, clipRoom, keepPlace, partOf, partTop, scrollPart, showRow, shownBox } from "./TimePart";
 import TrackSize from "./TrackSize";
 import type { TrackRow } from "../document/tracks";
@@ -396,6 +396,7 @@ export default function TimeStrip() {
   // what the bar under the timeline acts on: the picked things in this scene, and of those the clips and sounds
   const pickedHere = frame ? selection.map((id) => doc.elements[id]).filter((el): el is El => !!el && el.parentId === frame.id) : [];
   const pickedPlays = pickedHere.filter((el) => playsFile(el));
+  const pickedSounds = pickedHere.filter((el) => hasSound(doc, el));
   const heardKey = heard.map((el) => el.src).join("|");
   useEffect(() => {
     if (!hushing) return;
@@ -958,9 +959,10 @@ export default function TimeStrip() {
   rowsRef.current = displayRows;
   const allHidden = (row: DisplayRow) => (row.track ? !!row.saved?.hidden : row.items.length > 0 && row.items.every((el) => el.hidden));
   // in Edit the switches belong to the track; in Motion they belong to each layer
-  const quiet = (row: DisplayRow) => (row.track ? !!row.saved?.silent : row.items.filter(playsFile).every(soundOff));
+  const heardOn = (row: DisplayRow) => row.items.filter((el) => hasSound(doc, el));
+  const quiet = (row: DisplayRow) => (row.track ? !!row.saved?.silent : heardOn(row).every(soundOff));
   // in Motion, a layer whose track is off in Edit: its speaker only says so, and its own switch waits as it is (#399)
-  const trackOff = (row: DisplayRow) => !row.track && row.items.some((el) => playsFile(el) && layerSound(doc, el) === "track");
+  const trackOff = (row: DisplayRow) => !row.track && heardOn(row).some((el) => layerSound(doc, el) === "track");
   const trackPicked = (row: DisplayRow) => !!row.track && trackPick?.frameId === frame.id && trackPick.index === row.track.index;
   // Motion draws each transition across the layers of its two clips (#238)
   const moveSeams = look === "layers" ? seamsIn(doc, frame).filter((s) => s.b.cutIn) : [];
@@ -1864,7 +1866,8 @@ export default function TimeStrip() {
     // in Cut the bars stay clean: a thing's marks are listed in the panel on the right
     const keyTimes = look === "cut" ? [] : [...new Set(MOVING.flatMap((p) => (el.keys[p] ?? []).map((k) => k.t)))];
     const isSelected = selection.includes(el.id);
-    const off = playsFile(el) && soundOff(el);
+    const sounds = hasSound(doc, el);
+    const off = sounds && soundOff(el);
     const rH = look === "cut" ? rowH : undefined;
     const spanH = rH !== undefined ? Math.max(8, rH - (playsFile(el) ? 8 : 4)) : undefined;
     const faceH = rH !== undefined ? Math.max(12, rH - 10) : el.type === "video" ? VIDEO_BAR : FOOTAGE_BAR;
@@ -1873,7 +1876,7 @@ export default function TimeStrip() {
     return (
       <div
         key={el.id}
-        className={`time-span ${el.type} ${nestedScene(doc, el) ? "nest" : ""} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""} ${off ? "sound-off" : ""} ${look === "layers" && playsFile(el) && layerSound(doc, el) === "track" ? "track-off" : ""}`}
+        className={`time-span ${el.type} ${nestedScene(doc, el) ? "nest" : ""} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""} ${off ? "sound-off" : ""} ${look === "layers" && sounds && layerSound(doc, el) === "track" ? "track-off" : ""}`}
         data-clip-id={el.id}
         data-name={`span-${el.name}`}
         style={{
@@ -1905,7 +1908,7 @@ export default function TimeStrip() {
         {face && playsFile(el) && <ClipFace el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} off={off} />}
         {/* a masked clip still shows its pictures and sound on its bar (#381) */}
         {face && maskedClip(doc, el) && <ClipFace el={maskedClip(doc, el)!} from={spanOf(maskedClip(doc, el)!, frame).start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
-        {face && playsFile(el) && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}
+        {face && sounds && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}
         {look === "cut" && (face || rH! >= TRACK_NAMED) && (
           <span className="time-span-name">
             {nestedScene(doc, el) && <em className="time-nest-mark" title="A scene of its own. Double-click to open it">Scene</em>}
@@ -2410,7 +2413,7 @@ export default function TimeStrip() {
                 >
                   <Icon name={allHidden(row) ? "eye-off" : "eye"} size={12} />
                 </button>
-                {(row.track || row.items.some(playsFile)) && (
+                {(row.track || heardOn(row).length > 0) && (
                   <button
                     className={`time-eye time-sound ${quiet(row) || trackOff(row) ? "off" : ""}`}
                     aria-disabled={trackOff(row)}
@@ -2420,13 +2423,13 @@ export default function TimeStrip() {
                       e.stopPropagation();
                       if (trackOff(row)) return;
                       if (row.track) dispatch("set_track_switch", { id: frame.id, track: row.track, silent: !quiet(row) });
-                      else switchSound(row.items.filter(playsFile));
+                      else switchSound(heardOn(row));
                     }}
                   >
                     <Icon name={quiet(row) || trackOff(row) ? "sound-off" : "sound"} size={12} />
                   </button>
                 )}
-                {rowH !== undefined && rowH >= TRACK_THIN && row.track && row.items.some(playsFile) && (
+                {rowH !== undefined && rowH >= TRACK_THIN && row.track && heardOn(row).length > 0 && (
                   <input
                     type="range"
                     className="track-volume"
@@ -2453,7 +2456,7 @@ export default function TimeStrip() {
                     }}
                   />
                 )}
-                {!(row.track || row.items.some(playsFile)) && (
+                {!(row.track || heardOn(row).length > 0) && (
                   <button className="time-eye time-sound" disabled title="Nothing here has sound">
                     <Icon name="sound-off" size={12} />
                   </button>
@@ -2669,7 +2672,7 @@ export default function TimeStrip() {
             <ActButton icon="cut-here" label="Split" hint="S" name="act-split" onClick={() => cutNow("split")} />
             <ActButton icon="trash" label="Delete" hint="Delete. D also closes the gap" name="act-delete" onClick={() => dispatch("delete_elements", { ids: pickedHere.map((el) => el.id) })} />
             {pickedPlays.length > 0 && <SpeedCard els={pickedPlays} />}
-            {pickedPlays.length > 0 && <VolumeCard els={pickedPlays} scene={frame} />}
+            {pickedSounds.length > 0 && <VolumeCard els={pickedSounds} scene={frame} />}
           </>
         ) : (
           <>

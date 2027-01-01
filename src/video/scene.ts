@@ -233,7 +233,7 @@ export function soundsOf(doc: Doc, sceneId: string) {
     const { start, end } = heardSpanOf(doc, el, scene);
     if (end <= start) continue;
     // a sound that changes loudness while it plays is written as points; a steady one as one number
-    const moving = gainMoves(el);
+    const moving = gainMoves(doc, el);
     out.push({ path: el.src, from: fileTimeAt(el, span.start, start), at: start, length: end - start, volume: moving ? 1 : loudness(doc, el), speed: el.speed || 1, ...(moving ? { gains: gainPoints(doc, el, scene, start, end) } : {}) });
   }
   return out;

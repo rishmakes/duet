@@ -19,7 +19,7 @@ import type { GradeChange } from "../document/grade";
 import { EFFECT_DEFS, canHaveEffects, defaultEffectValues, newEffectId } from "../document/effects";
 import type { Effect, EffectKind } from "../document/effects";
 import { TOUCH } from "../document/oneList";
-import { freeSoundTrack, goesOn, hasRoom, isSound, keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, soundOff, stepped } from "../document/tracks";
+import { freeSoundTrack, goesOn, hasRoom, hasSound, isSound, keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, soundOff, stepped } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
 import { boardsOf, openBoard } from "../document/boards";
@@ -524,9 +524,9 @@ const setProps: CommandDef<SetPropsArgs> = {
       if ((anchorX !== undefined || anchorY !== undefined) && hasAnchor(next, id)) moveAnchor(el, { x: anchorX, y: anchorY });
       Object.assign(el, props);
       if ("muted" in a.props) {
-        if (!a.props.muted || !playsFile(el)) delete el.muted;
+        if (!a.props.muted || !hasSound(next, el)) delete el.muted;
         // turned on, it is heard: an older file, or a slider pulled all the way down, has it off with a volume of 0
-        if (!a.props.muted && playsFile(el) && soundOff(el)) el.volume = 1;
+        if (!a.props.muted && hasSound(next, el) && soundOff(el)) el.volume = 1;
       }
       if ("rotation" in a.props) {
         // a rotation that changes over time keeps whole turns: 360 is one full spin, and minus turns the other way
@@ -2785,7 +2785,7 @@ const setVolumeLine: CommandDef<SetVolumeLineArgs> = {
   run: (doc, a) => {
     const scene = sceneOf(doc, a.id);
     const el = doc.elements[a.id];
-    if (!el || !playsFile(el) || !scene || !Array.isArray(a.keys)) return doc;
+    if (!el || !hasSound(doc, el) || !scene || !Array.isArray(a.keys)) return doc;
     const next = clone(doc);
     const n = next.elements[a.id];
     const unit = (x: number) => Math.max(0, Math.min(1, x));
@@ -2852,7 +2852,7 @@ const extractAudio: CommandDef<{ ids: string[] }> = {
 const resetSound: CommandDef<ResetSoundArgs> = {
   label: () => "Reset sound",
   run: (doc, a) => {
-    const ids = a.ids.filter((id) => doc.elements[id] && playsFile(doc.elements[id]) && soundChanged(doc.elements[id]));
+    const ids = a.ids.filter((id) => doc.elements[id] && hasSound(doc, doc.elements[id]) && soundChanged(doc.elements[id]));
     if (!ids.length) return doc;
     const next = clone(doc);
     for (const id of ids) {

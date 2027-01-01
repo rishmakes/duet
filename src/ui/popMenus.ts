@@ -2,7 +2,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { playsFile } from "../document/types";
 import type { El, Moving } from "../document/types";
 import { soundChanged } from "../document/sound";
-import { soundOff } from "../document/tracks";
+import { hasSound, soundOff } from "../document/tracks";
 import { cutNow } from "../video/edit";
 import { getPickedTrack, pickTrack } from "./pickedTrack";
 import { logError } from "../errorLog";
@@ -208,11 +208,14 @@ export function clipMenu(el: El, opt: { mark?: KeyMark; unpick: () => void; tran
   const picked = withPicked(el);
   if (nestedScene(doc, el)) out.push("line", { label: "Open the nested scene", name: "menu-open-nest", run: () => openNested(el) });
   else if (canNest(doc, picked)) out.push("line", { label: "Nest into a scene", name: "menu-nest", run: () => nestPicked(picked) });
-  if (playsFile(el)) {
-    // speed and sound live in Properties: these open the panel on them
-    const props = () => setLayout({ rightHidden: false, videoTab: "properties" });
-    out.push("line", { label: "Speed…", name: "menu-speed", run: props }, { label: "Volume…", name: "menu-volume", run: props });
+  // speed and sound live in Properties: these open the panel on them
+  const props = () => setLayout({ rightHidden: false, videoTab: "properties" });
+  if (playsFile(el)) out.push("line", { label: "Speed…", name: "menu-speed", run: props });
+  if (hasSound(doc, el)) {
+    out.push({ label: "Volume…", name: "menu-volume", run: props });
     if (soundChanged(el)) out.push({ label: "Reset sound", name: "menu-reset-volume", run: () => dispatch("reset_sound", { ids: [el.id] }) });
+  }
+  if (playsFile(el)) {
     // the sound comes off onto its own clip, to cut and move on its own (#430)
     if (el.type === "video" && !soundOff(el)) out.push({ label: "Extract audio", name: "menu-extract-audio", run: () => dispatch("extract_audio", { ids: withPicked(el) }) });
     out.push({

@@ -172,6 +172,8 @@ export function syncInstances(doc: Doc): Doc {
         for (const p of MOVING) if (e.keys[p]) e.keys[p] = e.keys[p]!.map((k) => ({ ...k, t: r(k.t) }));
         if (e.shapeKeys?.length) e.shapeKeys = e.shapeKeys.map((k) => ({ ...k, t: r(k.t) }));
       };
+      // what is on a track of the scene that is off or quieter there is so in every copy of it (#52)
+      if (shift !== null) inst.tracks = copy(main.tracks);
       const build = (srcId: string, parentId: string) => {
         const s = next.elements[srcId];
         if (!s) return;

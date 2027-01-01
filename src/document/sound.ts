@@ -1,5 +1,5 @@
 import { fileTimeAt, spanOf, valueAt, withKey } from "./time";
-import { canHear, trackOf } from "./tracks";
+import { canHear, soundsThrough, trackLoudness } from "./tracks";
 import type { Doc, El, Key } from "./types";
 
 /** Quieter than this many decibels counts as silent. */
@@ -76,14 +76,14 @@ export function fadeAt(el: El, span: { start: number; end: number }, t: number) 
   return clamp(g);
 }
 
-/** How loud a clip or sound is heard at a moment, from 0 to 1: its track, its volume over time and its fades together. */
+/** How loud a clip or sound is heard at a moment of `scene`, from 0 to 1: its tracks, its volume over time and its fades, and those of every nested scene around it. */
 export function gainAt(doc: Doc, el: El, scene: El, t: number) {
   if (!canHear(doc, el)) return 0;
-  return clamp((trackOf(doc, el)?.volume ?? 1) * volumeAt(el, t) * fadeAt(el, spanOf(el, scene), t));
+  return clamp(soundsThrough(doc, el).reduce((g, p) => g * volumeAt(p, t) * fadeAt(p, spanOf(p, scene), t), trackLoudness(doc, el)));
 }
 
-/** Whether its loudness changes while it plays, so a single number cannot say it. */
-export const gainMoves = (el: El) => !!el.keys.volume?.length || (el.fadeIn || 0) > 0 || (el.fadeOut || 0) > 0;
+/** Whether its loudness changes while it plays, by itself or by a nested scene around it, so a single number cannot say it. */
+export const gainMoves = (doc: Doc, el: El) => soundsThrough(doc, el).some((p) => !!p.keys.volume?.length || (p.fadeIn || 0) > 0 || (p.fadeOut || 0) > 0);
 
 /**
  * How loud it is from one moment of the frame to another, as straight pieces: [seconds from `from`, gain].

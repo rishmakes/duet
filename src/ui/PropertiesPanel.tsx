@@ -6,6 +6,7 @@ import { gradientColourAt, playsFile } from "../document/types";
 import { BLEND_GROUPS } from "../document/types";
 import type { Blend, El, Layout, Moving } from "../document/types";
 import SoundSection from "./SoundSection";
+import { hasSound } from "../document/tracks";
 import { canBeComponent, isLooseCopy } from "../document/components";
 import { canTurn, hasAnchor } from "../document/geometry";
 import { defaultLayout } from "../document/layout";
@@ -1142,7 +1143,7 @@ export default function PropertiesPanel() {
           </button>
         </div>
       )}
-      {mode === "motion" && els.length > 0 && els.every(playsFile) && <SoundSection els={els} scene={sceneOf(doc, els[0].id)} />}
+      {mode === "motion" && els.length > 0 && els.every((el) => hasSound(doc, el)) && <SoundSection els={els} scene={sceneOf(doc, els[0].id)} />}
       {mode === "motion" && els.length > 0 && els.every(playsFile) && <PlaySpeedSection els={els} />}
       {keyed && <SpeedSection el={keyed} />}
 

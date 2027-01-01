@@ -2,8 +2,8 @@ import { isDerived } from "./components";
 import { CAPTIONS_TRACK } from "./captions";
 import { clipBefore } from "./moves";
 import { fall, listFollows, pastNext, together, tracksFollow, type Lane, type Layer, type Stack } from "./oneList";
-import { spanOf } from "./time";
-import type { Doc, El, Track } from "./types";
+import { nestedScene, spanOf } from "./time";
+import { playsFile, type Doc, type El, type Track } from "./types";
 
 /** Whether a thing is only heard. Edit has two parts: what is seen on top, sound under it, and a track holds one or the other (#399). */
 export const isSound = (el: Pick<El, "type">) => el.type === "sound";
@@ -23,11 +23,31 @@ export const hiddenHere = (doc: Doc, el: El) => !!el.hidden || !!trackOf(doc, el
 /** Whether a clip's own sound is turned off. Files from before 2 Jan 2027 say it with a volume of 0 and no points. */
 export const soundOff = (el: El) => !!el.muted || (el.volume <= 0 && !el.keys.volume?.length);
 
-/** Whether a clip or sound can be heard: its own sound is on, and its track's too. Playing, export and everything that listens go by this. */
-export const canHear = (doc: Doc, el: El) => !soundOff(el) && !trackOf(doc, el)?.silent;
+/** Whether a thing has sound to turn off, make louder or fade: a clip, a sound, or a nested scene with any of them inside (#52). */
+export function hasSound(doc: Doc, el: El): boolean {
+  const inside = (e: El): boolean => e.childIds.some((id) => !!doc.elements[id] && (playsFile(doc.elements[id]) || inside(doc.elements[id])));
+  return playsFile(el) || (!!nestedScene(doc, el) && inside(el));
+}
 
-/** How loud a clip or sound is at rest, or at its loudest point, from 0 to 1, with its track: nothing when it cannot be heard. Over time, see gainAt. */
-export const loudness = (doc: Doc, el: El) => (canHear(doc, el) ? (trackOf(doc, el)?.volume ?? 1) * (el.keys.volume?.length ? Math.max(...el.keys.volume.map((k) => k.v)) : el.volume) : 0);
+/** A clip or sound and all it sits in, up to the page: groups, nested scenes and the scene that plays. */
+function pathOf(doc: Doc, el: El): El[] {
+  const out = [el];
+  for (let p = doc.elements[el.parentId ?? ""]; p; p = doc.elements[p.parentId ?? ""]) out.push(p);
+  return out;
+}
+
+/** Those with a volume, fades and a switch of their own: the clip or sound, and every nested scene around it. What each does adds up: a half inside a half is a quarter. */
+export const soundsThrough = (doc: Doc, el: El) => pathOf(doc, el).filter((p) => p === el || p.type === "instance");
+
+/** How loud the tracks make it: its own, and that of everything around it. Nothing when one of them is off. */
+export const trackLoudness = (doc: Doc, el: El) => pathOf(doc, el).reduce((v, p) => v * (trackOf(doc, p)?.silent ? 0 : (trackOf(doc, p)?.volume ?? 1)), 1);
+
+/** Whether a clip or sound can be heard: nothing on the way out is off, not its own sound or track, nor those of a nested scene around it. Playing, export and everything that listens go by this. */
+export const canHear = (doc: Doc, el: El) => soundsThrough(doc, el).every((p) => !soundOff(p)) && pathOf(doc, el).every((p) => !trackOf(doc, p)?.silent);
+
+/** How loud a clip or sound is at rest, or at its loudest point, from 0 to 1, with its tracks and the nested scenes around it: nothing when it cannot be heard. Over time, see gainAt. */
+export const loudness = (doc: Doc, el: El) =>
+  canHear(doc, el) ? soundsThrough(doc, el).reduce((v, p) => v * (p.keys.volume?.length ? Math.max(...p.keys.volume.map((k) => k.v)) : p.volume), trackLoudness(doc, el)) : 0;
 
 /** One row on a frame's timeline in Edit. A row with no track is one Duet made by itself and has not saved. */
 export interface TrackRow {
