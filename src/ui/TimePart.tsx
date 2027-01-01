@@ -71,11 +71,12 @@ export function TimePart({ name, style, children }: { name: "picture" | "sound";
   return (
     <div className="time-part" data-part={name} ref={part} style={style}>
       <div className="time-part-in">
-        {children}
-        {/* the room under the last row, so the names column goes on to the bottom */}
+        {/* the room that is left is on the far side of the line between the parts, so a track pulled taller grows into it */}
+        {name === "sound" && children}
         <div className="time-row time-fill">
           <span className="time-name" />
         </div>
+        {name === "picture" && children}
       </div>
       <i className="time-part-bar" data-name={`scroll-${name}`} onPointerDown={pull} />
     </div>

@@ -16,6 +16,8 @@
   --edge: transparent;
   /* each timeline track is a faint strip with a gap above and below, so rows read apart without lines */
   --track: rgba(255, 255, 255, 0.045);
+  /* the audio tracks in Edit: the same strip, a little warmer */
+  --track-sound: rgba(229, 169, 60, 0.085);
   /* a panel's header strip (the left tabs, the Properties strip): a step between the panel and the frame */
   --panel-head: color-mix(in srgb, var(--panel) 35%, var(--bg));
   --text: #ece8e6;
@@ -89,6 +91,7 @@
   --seam: #e3e2e6;
   --edge: transparent;
   --track: rgba(0, 0, 0, 0.04);
+  --track-sound: rgba(196, 128, 10, 0.1);
   --panel-head: color-mix(in srgb, var(--panel) 35%, var(--bg));
   --bg: #ececee;
   --panel: #ffffff;
@@ -4011,12 +4014,15 @@ option {
 }
 .time-part {
   position: relative;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
   /* cut off without a scroll box: inside one, the names would not stay on the left */
   overflow-y: clip;
   display: flex;
   flex-direction: column;
+}
+.time-part[data-part="sound"] {
+  --track: var(--track-sound);
 }
 .time-part-in {
   flex: 1 0 auto;
@@ -4069,31 +4075,95 @@ option {
 .time.cut .time-span.video {
   height: 72px;
 }
+/* the edge of a track that is pulled: it goes along with the names when the timeline is scrolled sideways, and lights up under the pointer */
 .time-row-grip {
   position: absolute;
-  left: 0;
+  left: var(--sl, 0px);
   width: var(--names);
-  bottom: -3px;
-  height: 6px;
+  height: 9px;
   cursor: row-resize;
   z-index: 6;
 }
-.time-row-grip:hover {
+.time-row-grip.picture {
+  top: -3px;
+}
+.time-row-grip.sound {
+  bottom: -3px;
+}
+.time-row-grip::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
   background: var(--accent);
-  opacity: 0.35;
+  opacity: 0;
+}
+.time-row-grip.picture::after {
+  top: 3px;
+}
+.time-row-grip.sound::after {
+  bottom: 3px;
+}
+.time-row-grip:hover::after,
+.time-row-grip:active::after {
+  opacity: 1;
+}
+/* the handle on the line between the two parts, in the middle of what shows of the timeline */
+.split-grip {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--sl, 0px) + (var(--names) + var(--wide)) / 2);
+  width: 44px;
+  height: 4px;
+  margin: -2px 0 0 -22px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+}
+.time-split:hover .split-grip,
+.time-split:active .split-grip {
+  background: var(--accent);
+  opacity: 1;
+}
+/* all tracks taller or thinner: a small picture of them that is pulled */
+.track-size {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 20px;
+  margin-left: -7px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.track-size rect {
+  fill: var(--time-video);
+}
+.track-size rect.sound {
+  fill: var(--time-sound);
+}
+.track-size:hover,
+.track-size:active {
+  background: var(--track);
 }
 .time-row.row-compact .time-name {
   font-size: 10px;
   line-height: 12px;
 }
-.time-row.row-compact .time-eye {
-  width: 10px;
-  height: 10px;
-  margin: 0 2px 0 -8px;
+/* a thin track: its clips are strips of colour, strong enough to read an edit from afar */
+.time.cut .row-compact .time-span:not(.on) {
+  background: color-mix(in srgb, var(--time-shape) 50%, var(--panel));
 }
-.time-row.row-compact .time-eye svg {
-  width: 9px;
-  height: 9px;
+.time.cut .row-compact .time-span.video:not(.on) {
+  background: color-mix(in srgb, var(--time-video) 50%, var(--panel));
+}
+.time.cut .row-compact .time-span.sound:not(.on) {
+  background: color-mix(in srgb, var(--time-sound) 50%, var(--panel));
 }
 .clip-face {
   position: absolute;
@@ -12261,9 +12331,6 @@ button.ctx-item.store-make-option:hover {
   border-radius: 50%;
   background: var(--time-sound);
   border: 2px solid var(--panel);
-}
-.time-row.row-compact .track-volume {
-  display: none;
 }
 /* the chat under the right panel in Studio: the panel above, a line to pull, the chat below */
 .right-stack {

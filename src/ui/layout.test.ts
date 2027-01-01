@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { TRACK_H, defaults, isColorOpen, modeOf, openingView, parseLayout, rightTabOf, spaceOf, viewOf } from "./layout";
+import { TRACK_H, TRACK_SIZES, defaults, nextTrackSize, sizedTrack, isColorOpen, modeOf, openingView, parseLayout, rightTabOf, spaceOf, viewOf } from "./layout";
 import { emptyDoc } from "../document/types";
 import { runCommand } from "../commands";
 import { parseDoc, serializeDoc } from "../document/serialize";
@@ -124,10 +124,19 @@ describe("layout migration and per-space panels", () => {
 });
 
 describe("track heights in Edit", () => {
+  it("all tracks get taller or thinner together, never too thin to grab, and a click goes round the sizes", () => {
+    expect([1, 2, 0.3, 0.28].map((size) => sizedTrack(64, size))).toEqual([64, 128, 19, 18]);
+    expect(sizedTrack(120, 1.5)).toBeGreaterThan(sizedTrack(64, 1.5));
+    expect(TRACK_SIZES.map(nextTrackSize)).toEqual([1, 1.9, 0.3]);
+    expect([0.6, 1.4, 2.8].map(nextTrackSize)).toEqual([1, 1.9, 0.3]);
+    expect(defaults().trackSize).toBe(1);
+    expect([parseLayout({ trackSize: 99 }).trackSize, parseLayout({ trackSize: "big" }).trackSize]).toEqual([3, 1]);
+  });
+
   it("one height for all that is seen and a shorter one for sound, and a track keeps the height it was pulled to", () => {
     expect(TRACK_H.sound).toBeLessThan(TRACK_H.picture);
     expect(defaults().rowH).toBeUndefined();
-    expect(parseLayout({ rowH: { a: 120, b: 5, c: 900 } }).rowH).toEqual({ a: 120, b: 18, c: 240 });
+    expect(parseLayout({ rowH: { a: 120, b: -5, c: "x" } }).rowH).toEqual({ a: 120 });
   });
 });
 

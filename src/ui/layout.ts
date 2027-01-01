@@ -94,7 +94,9 @@ export interface Dock {
   videoTab: RightTab;
   /** In Photo, whether the right panel shows Properties or Colour. */
   photoTab: RightTab;
-  /** How tall a track in Edit is, by its id, once the designer has pulled its edge. Until then, TRACK_H. */
+  /** How tall all tracks in Edit are, as a multiple of their own height. */
+  trackSize: number;
+  /** How tall a track in Edit is at size 1, by its id, once the designer has pulled its edge. Until then, TRACK_H. */
   rowH?: Record<string, number>;
   /** How tall the sound part of Edit's timeline is, once the designer has pulled the line above it. Until then both parts get the room they need. */
   soundH?: number;
@@ -110,7 +112,17 @@ export const TRACK_MAX_H = 240;
 export const NO_HEIGHTS: Record<string, number> = {};
 /** How tall a track in Edit starts: one height for all that is seen, a shorter one for sound, whatever is on it (#399). */
 export const TRACK_H = { picture: 64, sound: 48 };
+/** Thinner than this, a track shows its name and its clips as strips of colour, and nothing else. */
+export const TRACK_THIN = 34;
+/** The sizes a click goes through: thin enough to see a whole edit, as they start, and tall. */
+export const TRACK_SIZES = [0.3, 1, 1.9];
+export const clampTrackSize = (size: number) => Math.max(0.28, Math.min(3, size));
+/** The next size up from where the tracks are, and from the tallest back to the thinnest. */
+export const nextTrackSize = (size: number) => TRACK_SIZES.find((s) => s > size * 1.05) ?? TRACK_SIZES[0];
+/** How tall a track is on screen, from its height at size 1. */
+export const sizedTrack = (height: number, size: number) => Math.max(TRACK_MIN_H, Math.min(TRACK_MAX_H, Math.round(height * size)));
 export const defaults = (): Dock => ({
+  trackSize: 1,
   leftW: 232,
   rightW: 248,
   leftHidden: false,
@@ -171,10 +183,11 @@ export function parseLayout(raw: unknown): Dock {
     const space: Space = r.space === "kitchen" ? "kitchen" : "edit";
     const videoTab: RightTab = r.videoTab === "color" ? "color" : "properties";
     const photoTab: RightTab = r.photoTab === "properties" ? "properties" : "color";
+    const trackSize = typeof r.trackSize === "number" && Number.isFinite(r.trackSize) ? clampTrackSize(r.trackSize) : 1;
     const rowH: Record<string, number> = {};
     const rawRowH = (r as Record<string, unknown>).rowH;
     if (rawRowH && typeof rawRowH === "object")
-      for (const [id, h] of Object.entries(rawRowH)) if (typeof h === "number" && Number.isFinite(h)) rowH[id] = Math.max(TRACK_MIN_H, Math.min(TRACK_MAX_H, Math.round(h)));
+      for (const [id, h] of Object.entries(rawRowH)) if (typeof h === "number" && h > 0 && Number.isFinite(h)) rowH[id] = h;
     const open = (r.projectsOpen ?? {}) as Partial<Record<Space, unknown>>;
     const projectsOpen = { kitchen: open.kitchen === true, edit: open.edit === true };
     const docked = (r.chatDocked ?? {}) as Partial<Record<Space, unknown>>;
@@ -183,7 +196,7 @@ export function parseLayout(raw: unknown): Dock {
     const panelChatH = typeof r.panelChatH === "number" && Number.isFinite(r.panelChatH) ? Math.max(PANEL_CHAT_MIN, Math.round(r.panelChatH)) : 360;
     const recipeOn = typeof r.recipeOn === "string" ? r.recipeOn : null;
     const shelvesShut = Array.isArray(r.shelvesShut) ? r.shelvesShut.filter((n): n is string => typeof n === "string") : [];
-    return { ...defaults(), ...r, recipeFull: false, chatFull: false, canvasMax: false, panelMax: null, projectsOpen, chatDocked, chatInPanel, panelChatH, recipeOn, shelvesShut, prototyping: false, mode, space, timeLook, timeTool: "select", maskPaint: null, keyReveal: null, timeMax: false, videoTab, photoTab, rowH };
+    return { ...defaults(), ...r, recipeFull: false, chatFull: false, canvasMax: false, panelMax: null, projectsOpen, chatDocked, chatInPanel, panelChatH, recipeOn, shelvesShut, prototyping: false, mode, space, timeLook, timeTool: "select", maskPaint: null, keyReveal: null, timeMax: false, videoTab, photoTab, trackSize, rowH };
   }
   return defaults();
 }

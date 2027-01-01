@@ -1112,7 +1112,7 @@ export interface AddTrackArgs {
 
 /** A new, empty track: for all that is seen, or for sound. */
 const addTrack: CommandDef<AddTrackArgs> = {
-  label: (a) => (a.sound ? "New sound track" : "New track"),
+  label: (a) => (a.sound ? "New audio track" : "New video track"),
   run: (doc, a) => {
     if (!scene(doc, a.id)) return doc;
     const next = clone(doc);

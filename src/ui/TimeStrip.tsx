@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { runCommand, runTogether } from "../commands";
 import { KEY_GROUPS, usesGroup, fileTimeAt, fpsOf, frameTimeAt, markerJump, maskedClip, nestedScene, sceneOf, spanOf, stepFrames, timecode } from "../document/time";
@@ -29,7 +30,7 @@ import type { PlaceWhere } from "../video/media";
 import { ActButton, ActPop, SpeedCard, VolumeCard } from "./TimeActions";
 import { editToolForKey, keyPutsDownEditTool } from "./Toolbar";
 import type { TimeTool } from "./layout";
-import { NO_HEIGHTS, TIME_MIN_H, TRACK_H, TRACK_MAX_H, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
+import { NO_HEIGHTS, TIME_MIN_H, TRACK_H, TRACK_THIN, TRACK_MAX_H, sizedTrack, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
@@ -40,6 +41,7 @@ import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
 import { freeSoundTrack, isSound, trackName, trackRows } from "../document/tracks";
 import { TimePart, partOf, partTop, scrollPart, showRow, shownBox } from "./TimePart";
+import TrackSize from "./TrackSize";
 import type { TrackRow } from "../document/tracks";
 import { pickTrack, usePickedTrack } from "./pickedTrack";
 import { ASK_TRANSCRIBE, HearingCard, HearingLine, TranscribeBox, useHearingAll } from "./Transcribe";
@@ -129,7 +131,8 @@ export default function TimeStrip() {
   const timeH = useLayout((d) => d.timeH ?? 170);
   const rowHs = useLayout((d) => d.rowH ?? NO_HEIGHTS);
   const soundH = useLayout((d) => d.soundH);
-  const heightOf = (track: Track | null | undefined) => (track && rowHs[track.id]) || TRACK_H[track?.sound ? "sound" : "picture"];
+  const trackSize = useLayout((d) => d.trackSize);
+  const heightOf = (track: Track | null | undefined) => sizedTrack((track && rowHs[track.id]) || TRACK_H[track?.sound ? "sound" : "picture"], trackSize);
   // the names beside the rows can be pulled wider, to read long file names
   // in Motion they are never narrower than each kind of change's numbers need (#503)
   const NAMES = useLayout((d) => (look === "cut" ? d.namesW ?? 150 : Math.max(d.namesW ?? 150, 270)));
@@ -1575,16 +1578,24 @@ export default function TimeStrip() {
     window.addEventListener("pointerup", up);
   };
 
-  /** Drag the bottom edge of a track in Edit to make it taller or shorter. It keeps that height whatever is put on it. */
-  const dragTrackHeight = (e: React.PointerEvent, id: string, startH: number) => {
+  /**
+   * Pull a track's far edge to make it taller or shorter: the top of what is seen, the bottom of a sound, so it grows away from the
+   * line between the two parts. It keeps that height whatever is put on it.
+   */
+  const dragTrackHeight = (e: React.PointerEvent, track: Track, startH: number) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const fromY = e.clientY;
+    const row = e.currentTarget.closest<HTMLElement>("[data-row]")!;
+    const part = partOf(row)!;
+    // the edge that stays where it is: the line between the parts may not move either, or the track would slip from the hand
+    const still = () => row.getBoundingClientRect()[track.sound ? "top" : "bottom"];
+    const [fromY, at] = [e.clientY, still()];
+    const soundPart = lanes.current?.querySelector<HTMLElement>('[data-part="sound"]');
     const move = (ev: PointerEvent) => {
-      const nextH = Math.max(TRACK_MIN_H, Math.min(TRACK_MAX_H, Math.round(startH + ev.clientY - fromY)));
-      const cur = getLayout().rowH ?? {};
-      if (cur[id] !== nextH) setLayout({ rowH: { ...cur, [id]: nextH } });
+      const nextH = Math.max(TRACK_MIN_H, Math.min(TRACK_MAX_H, startH + (track.sound ? ev.clientY - fromY : fromY - ev.clientY)));
+      flushSync(() => setLayout({ soundH: getLayout().soundH ?? soundPart?.offsetHeight, rowH: { ...getLayout().rowH, [track.id]: nextH / trackSize } }));
+      scrollPart(part, partTop(part) + still() - at);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -1593,18 +1604,20 @@ export default function TimeStrip() {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
+  const resetTrackHeight = (track: Track) => {
+    const { [track.id]: _, ...rest } = getLayout().rowH ?? {};
+    setLayout({ rowH: rest });
+  };
 
   /** Pull the line between pictures and sound to give one more room and the other less. */
   const dragSplit = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
     const [pics, sound] = ["picture", "sound"].map((name) => lanes.current?.querySelector<HTMLElement>(`[data-part="${name}"]`)?.offsetHeight ?? 0);
-    const room = lanes.current?.querySelector<HTMLElement>(".time-inner > .time-fill")?.offsetHeight ?? 0;
     const fromY = e.clientY;
     const move = (ev: PointerEvent) => {
       if (Math.abs(ev.clientY - fromY) < 2) return;
-      // the room under the tracks is the sound part's from the first pull, so the line stays under the hand
-      setLayout({ soundH: Math.round(Math.max(24, Math.min(pics + sound + room - 24, sound + room + fromY - ev.clientY))) });
+      setLayout({ soundH: Math.round(Math.max(24, Math.min(pics + sound - 24, sound + fromY - ev.clientY))) });
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -1816,6 +1829,8 @@ export default function TimeStrip() {
     const rH = look === "cut" ? rowH : undefined;
     const spanH = rH !== undefined ? Math.max(8, rH - (playsFile(el) ? 8 : 4)) : undefined;
     const faceH = rH !== undefined ? Math.max(12, rH - 10) : el.type === "video" ? VIDEO_BAR : FOOTAGE_BAR;
+    // a thin track has no room for pictures, waves or a name: its clips are plain strips of colour
+    const face = look === "cut" && !(rH !== undefined && rH < TRACK_THIN);
     return (
       <div
         key={el.id}
@@ -1848,11 +1863,11 @@ export default function TimeStrip() {
           rightClick(e, clipMenu(el, { unpick: () => setPicked([]), transcribe: () => setAskWords("open") }));
         }}
       >
-        {look === "cut" && playsFile(el) && <ClipFace el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
+        {face && playsFile(el) && <ClipFace el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
         {/* a masked clip still shows its pictures and sound on its bar (#381) */}
-        {look === "cut" && maskedClip(doc, el) && <ClipFace el={maskedClip(doc, el)!} from={spanOf(maskedClip(doc, el)!, frame).start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
-        {look === "cut" && playsFile(el) && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}
-        {look === "cut" && (
+        {face && maskedClip(doc, el) && <ClipFace el={maskedClip(doc, el)!} from={spanOf(maskedClip(doc, el)!, frame).start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
+        {face && playsFile(el) && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}
+        {face && (
           <span className="time-span-name">
             {nestedScene(doc, el) && <em className="time-nest-mark" title="A scene of its own. Double-click to open it">Scene</em>}
             {el.name}
@@ -2143,7 +2158,7 @@ export default function TimeStrip() {
       <div className="time-body">
       {(dragHint || ghost?.free) && (
         <div className="time-drag-hint" data-name="timeline-drag-hint">
-          {!dragHint ? (ghost!.ri !== null ? `Lands on ${trackName(frame.tracks!, ghost!.ri)}` : draggedFootage().every((it) => it.kind === "sound") ? "Lands on a new sound track" : "Lands on a new track on top") : dragHint === "push" ? "Pushing clips along" : `Covers the clip under it · hold ${MAC ? "⌘" : "Ctrl"} to push it along`}
+          {!dragHint ? (ghost!.ri !== null ? `Lands on ${trackName(frame.tracks!, ghost!.ri)}` : draggedFootage().every((it) => it.kind === "sound") ? "Lands on a new audio track" : "Lands on a new video track") : dragHint === "push" ? "Pushing clips along" : `Covers the clip under it · hold ${MAC ? "⌘" : "Ctrl"} to push it along`}
         </div>
       )}
       <div
@@ -2218,6 +2233,7 @@ export default function TimeStrip() {
         <div className="time-inner">
         <div className="time-row ruler">
           <span className="time-name">
+            {look === "cut" && <TrackSize />}
             <i className="names-grip" onPointerDown={pullNames} title="Pull to make the names wider or narrower" />
           </span>
           <div className="time-lane" onPointerDown={scrub} style={{ width: laneWidth }}>
@@ -2321,7 +2337,7 @@ export default function TimeStrip() {
                 data-row={ri}
                 data-kind={look === "cut" ? part : undefined}
                 data-track-key={row.track ? row.key : undefined}
-                className={`time-row ${rowH !== undefined && rowH <= 16 ? "row-compact" : ""} ${(row.target ?? row.items.some((el) => selection.includes(el.id))) ? "on" : ""} ${allHidden(row) ? "is-hidden" : ""} ${look === "layers" && soloDims(row.items) ? "solo-dim" : ""} ${trackPicked(row) ? "picked" : ""} ${rowDrop === ri ? "drop-above" : ""} ${rowDrop === displayRows.length && ri === displayRows.length - 1 ? "drop-below" : ""}`}
+                className={`time-row ${rowH !== undefined && rowH < TRACK_THIN ? "row-compact" : ""} ${(row.target ?? row.items.some((el) => selection.includes(el.id))) ? "on" : ""} ${allHidden(row) ? "is-hidden" : ""} ${look === "layers" && soloDims(row.items) ? "solo-dim" : ""} ${trackPicked(row) ? "picked" : ""} ${rowDrop === ri ? "drop-above" : ""} ${rowDrop === displayRows.length && ri === displayRows.length - 1 ? "drop-below" : ""}`}
                 style={rowH !== undefined ? { height: rowH } : undefined}
               >
               <span
@@ -2370,7 +2386,7 @@ export default function TimeStrip() {
                     <Icon name={quiet(row) ? "sound-off" : "sound"} size={12} />
                   </button>
                 )}
-                {look === "cut" && row.track && row.items.some(playsFile) && (
+                {rowH !== undefined && rowH >= TRACK_THIN && row.track && row.items.some(playsFile) && (
                   <input
                     type="range"
                     className="track-volume"
@@ -2512,10 +2528,11 @@ export default function TimeStrip() {
               </div>
               {row.saved && rowH !== undefined && (
                 <div
-                  className="time-row-grip"
+                  className={`time-row-grip ${part}`}
                   data-name={`resize-track-${part}`}
-                  title="Drag to make this track taller or shorter"
-                  onPointerDown={(e) => dragTrackHeight(e, row.saved!.id, rowH)}
+                  title="Pull to make this track taller or shorter. Double-click to put it back"
+                  onPointerDown={(e) => dragTrackHeight(e, row.saved!, rowH)}
+                  onDoubleClick={() => resetTrackHeight(row.saved!)}
                 />
               )}
             </div>
@@ -2535,27 +2552,28 @@ export default function TimeStrip() {
           };
           return (
             <>
-              <TimePart name="picture" style={soundH === undefined ? { minHeight: room(false) } : { flex: "1 1 0" }}>
+              <TimePart name="picture" style={soundH === undefined ? { minHeight: room(false) } : { flex: "1 1 0", minHeight: 24 }}>
                 {rows(false)}
               </TimePart>
-              <div className="time-row time-split" data-name="sound-split" title="Pull to give the sound more room or less. Double-click to go back" onPointerDown={dragSplit} onDoubleClick={() => setLayout({ soundH: undefined })}>
+              <div className="time-row time-split" data-name="sound-split" title="Pull up to see more audio, down to see more video. Double-click to put it back" onPointerDown={dragSplit} onDoubleClick={() => setLayout({ soundH: undefined })}>
                 <span className="time-name" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                  <button className="pill track-add" data-name="new-track" title="A new track on top of the others, picked, so what you paste goes on it" onClick={newTrack(false)}>
-                    + Track
+                  <button className="pill track-add" data-name="new-track" title="A new video track on top of the others, picked, so what you paste goes on it" onClick={newTrack(false)}>
+                    + Video
                   </button>
-                  <button className="pill track-add" data-name="new-sound-track" title="A new track for sound, under the others, picked, so what you paste goes on it" onClick={newTrack(true)}>
-                    + Sound
+                  <button className="pill track-add" data-name="new-sound-track" title="A new audio track under the others, picked, so what you paste goes on it" onClick={newTrack(true)}>
+                    + Audio
                   </button>
                 </span>
+                <i className="split-grip" />
               </div>
-              <TimePart name="sound" style={soundH === undefined ? { minHeight: room(true) } : { height: soundH }}>
+              <TimePart name="sound" style={soundH === undefined ? { minHeight: room(true) } : { flex: `0 1 ${soundH}px`, minHeight: 24 }}>
                 {rows(true)}
               </TimePart>
             </>
           );
         })()}
-        {/* a names cell that fills the room under the last row, so the playhead never shows through the names when the lanes slide under them */}
-        {(look === "layers" || soundH === undefined) && (
+        {/* in Motion, a names cell that fills the room under the last row, so the playhead never shows through the names when the lanes slide under them */}
+        {look === "layers" && (
           <div className="time-row time-fill">
             <span className="time-name" />
           </div>

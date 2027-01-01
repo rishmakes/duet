@@ -1237,7 +1237,7 @@ async function dragBox(a: Args): Promise<ToolResult> {
     const lr = lane.getBoundingClientRect();
     const x = lr.left + (Math.max(0, Number(at) || 0) * lr.width) / frame.duration!;
     if (String(track) === "below") {
-      const fill = document.querySelector(".time-inner > .time-row.time-fill")?.getBoundingClientRect();
+      const fill = document.querySelector('.time-part[data-part="sound"] .time-fill')?.getBoundingClientRect();
       return fill && fill.height > 8 ? { x, y: fill.top + fill.height / 2 } : null;
     }
     const row = rows.find((row) => row.querySelector(".time-name")?.textContent?.trim().startsWith(String(track)));

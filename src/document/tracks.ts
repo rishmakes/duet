@@ -32,22 +32,22 @@ export interface TrackRow {
   items: El[];
 }
 
-/** What a track is called: the name typed for it, or Track or Sound and its place from the top of its part, counted each time so it is always right. */
+/** What a track is called: the name typed for it, or Video or Audio and its place from the top of its part, counted each time so it is always right. */
 export const trackName = (tracks: Track[], index: number) => {
   const { name, sound } = tracks[index];
-  return name ?? `${sound ? "Sound" : "Track"} ${tracks.slice(0, index + 1).filter((t) => !!t.sound === !!sound).length}`;
+  return name ?? `${sound ? "Audio" : "Video"} ${tracks.slice(0, index + 1).filter((t) => !!t.sound === !!sound).length}`;
 };
 
-/** Give a track the name the designer typed. "Track 3", or "Sound 3" for a sound track, is no name of its own: it goes back to being counted. */
+/** Give a track the name the designer typed. "Video 3", or "Audio 3" for a sound track, is no name of its own: it goes back to being counted. */
 export function nameTrack(track: Track, typed: string) {
   delete track.name;
   delete track.typed;
-  if (!(track.sound ? /^sound \d+$/i : /^track \d+$/i).test(typed)) Object.assign(track, { name: typed, typed: true });
+  if (!(track.sound ? /^audio \d+$/i : /^video \d+$/i).test(typed)) Object.assign(track, { name: typed, typed: true });
 }
 
 /** A track as a file has it, without a name Duet gave it: its place now, or in older files what it first held. */
 export function openedTrack({ name, ...track }: Track): Track {
-  return !name || (!track.typed && /^(Track|Titles|Clips|Sound) \d+$/.test(name)) ? track : { ...track, name };
+  return !name || (!track.typed && /^(Video|Audio|Track|Titles|Clips|Sound) \d+$/.test(name)) ? track : { ...track, name };
 }
 
 /** A new track id. */
