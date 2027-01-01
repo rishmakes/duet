@@ -27,13 +27,41 @@ export function scrollPart(part: HTMLElement, to: number) {
   part.dispatchEvent(new Event("scroll"));
 }
 
-/** Scroll a row's part just far enough to show it. */
+/** The room the clips show in on the whole timeline: beside the names and under the ruler, which both stay. */
+export function clipRoom(lanes: HTMLElement) {
+  const ruler = lanes.querySelector(".ruler")!;
+  const [box, names] = [lanes.getBoundingClientRect(), ruler.querySelector(".time-name")!.getBoundingClientRect()];
+  return { left: names.right, right: box.left + lanes.clientWidth, top: ruler.getBoundingClientRect().bottom, bottom: box.top + lanes.clientHeight };
+}
+
+/** Scroll up or down just far enough to show a whole row: its part in Edit, the one list in Motion. */
 export function showRow(row: HTMLElement) {
   const part = partOf(row);
-  if (!part) return;
-  const [p, r] = [part.getBoundingClientRect(), row.getBoundingClientRect()];
-  if (r.top < p.top) scrollPart(part, partTop(part) - (p.top - r.top));
-  else if (r.bottom > p.bottom) scrollPart(part, partTop(part) + Math.min(r.bottom - p.bottom, r.top - p.top));
+  const lanes = row.closest<HTMLElement>(".time-lanes")!;
+  const [room, r] = [(part ?? lanes).getBoundingClientRect(), row.getBoundingClientRect()];
+  const { top, bottom } = part ? room : clipRoom(lanes);
+  const by = r.top < top ? r.top - top : r.bottom > bottom ? Math.min(r.bottom - bottom, r.top - top) : 0;
+  if (!by) return;
+  if (part) scrollPart(part, partTop(part) + by);
+  else lanes.scrollTop += by;
+}
+
+/** How far down each view of a scene was when it was left, Motion's list and the two parts of Edit, for as long as Duet is open (#399). */
+const leftAt = new Map<string, Record<string, number>>();
+
+/** Keep how far down the timeline is now, for when this view of the scene comes back. */
+export function keepPlace(scene: string, lanes: HTMLElement) {
+  const parts = [...lanes.querySelectorAll<HTMLElement>(".time-part")];
+  const now = parts.length ? Object.fromEntries(parts.map((p) => [p.dataset.part!, partTop(p)])) : { layers: lanes.scrollTop };
+  leftAt.set(scene, { ...leftAt.get(scene), ...now });
+}
+
+/** Go back to how far down this view of the scene was when it was left, or to its top. */
+export function backToPlace(scene: string, lanes: HTMLElement) {
+  const was = leftAt.get(scene) ?? {};
+  const parts = [...lanes.querySelectorAll<HTMLElement>(".time-part")];
+  lanes.scrollTop = parts.length ? 0 : (was.layers ?? 0);
+  for (const p of parts) scrollPart(p, was[p.dataset.part!] ?? 0);
 }
 
 /** Where a thing on the timeline shows, without what its part cuts off. Null when nothing of it shows. */

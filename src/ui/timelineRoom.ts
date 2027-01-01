@@ -122,3 +122,18 @@ export function aimAt(was: Aim | null, x: number, scrolled: number, pps: number,
   const from = was && !seen ? scrollFor(was, pps, names) : scrolled;
   return { x, t: (x + from - names) / pps, seen: null };
 }
+
+/** A place on the screen, in pixels. */
+export type Box = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * Which clip stays in sight when the timeline goes between Edit and Motion (#399): one that is picked and on screen, else the
+ * one nearest the middle of what is on screen, so a picked clip that was scrolled away from never pulls the timeline back to it.
+ * Null when no clip is on screen. `view` is the room the clips show in, beside the names and under the ruler.
+ */
+export function clipToFollow(bars: (Box & { id: string })[], picked: string[], view: Box): string | null {
+  const [x, y] = [(view.left + view.right) / 2, (view.top + view.bottom) / 2];
+  const away = (b: Box) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
+  const seen = bars.filter((b) => b.right > view.left && b.left < view.right && b.bottom > view.top && b.top < view.bottom).sort((a, b) => away(a) - away(b));
+  return (seen.find((b) => picked.includes(b.id)) ?? seen[0])?.id ?? null;
+}

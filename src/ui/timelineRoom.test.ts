@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { El, Track } from "../document/types";
 import type { TrackRow } from "../document/tracks";
-import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep, aimAt, scrollFor } from "./timelineRoom";
+import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep, aimAt, clipToFollow, scrollFor } from "./timelineRoom";
 import type { DragRowSnap } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
@@ -168,5 +168,28 @@ describe("zooming the timeline", () => {
     expect(aimAt(first, 500, 50, 10, 150).t).toBe(40);
     expect(aimAt(first, 400, 90, 10, 150).t).toBe(34);
     expect(aimAt(first, 400, 50, 10, 270).t).toBe(18);
+  });
+});
+
+describe("clipToFollow: staying in your place between Edit and Motion (#399)", () => {
+  // the room is 1000 by 400 beside names of 150, so its middle is at 650, 220
+  const view = { left: 150, right: 1150, top: 20, bottom: 420 };
+  const bar = (id: string, left: number, right: number, top: number) => ({ id, left, right, top, bottom: top + 60 });
+  const bars = [bar("top", 200, 300, 30), bar("middle", 500, 700, 180), bar("low", 900, 1000, 350), bar("below", 500, 700, 900), bar("later", 1400, 1600, 180), bar("under-names", 0, 140, 180)];
+
+  it("a picked clip on screen is the one that stays", () => {
+    expect(clipToFollow(bars, ["low"], view)).toBe("low");
+  });
+  it("of more picked clips, the one nearest the middle", () => {
+    expect(clipToFollow(bars, ["top", "low", "below"], view)).toBe("low");
+  });
+  it("a picked clip that is scrolled away never pulls the timeline back: the one nearest the middle stays", () => {
+    for (const id of ["below", "later", "under-names"]) expect(clipToFollow(bars, [id], view)).toBe("middle");
+  });
+  it("with nothing picked, the one nearest the middle", () => {
+    expect(clipToFollow(bars, [], view)).toBe("middle");
+  });
+  it("with no clip on screen, none: the view opens where it was left", () => {
+    expect(clipToFollow(bars.slice(3), ["below"], view)).toBeNull();
   });
 });

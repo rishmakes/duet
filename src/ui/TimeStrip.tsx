@@ -34,14 +34,14 @@ import { NO_HEIGHTS, TIME_MIN_H, TRACK_H, TRACK_NAMED, TRACK_THIN, TRACK_MAX_H, 
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
-import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep, aimAt, scrollFor } from "./timelineRoom";
+import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep, aimAt, clipToFollow, scrollFor } from "./timelineRoom";
 import type { Aim } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC, keyWords } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
 import { freeSoundTrack, isSound, soundOff, trackName, trackRows } from "../document/tracks";
-import { TimePart, partOf, partTop, scrollPart, showRow, shownBox } from "./TimePart";
+import { TimePart, backToPlace, clipRoom, keepPlace, partOf, partTop, scrollPart, showRow, shownBox } from "./TimePart";
 import TrackSize from "./TrackSize";
 import type { TrackRow } from "../document/tracks";
 import { layerSound, switchSound } from "./soundSwitch";
@@ -413,12 +413,14 @@ export default function TimeStrip() {
   const keptPause = (r: { start: number }) => keptPauses.some((s) => Math.abs(s - r.start) < 0.01);
   const toCut = silences.filter((r) => !keptPause(r));
 
-  // the room the timeline has is the panel's own width, measured on the panel so it never depends on what is inside it
-  useEffect(() => {
+  // the room the timeline has is the panel's own width, measured on the panel so it never depends on what is inside it.
+  // Before it is drawn, so going between Edit and Motion never shows the clips in the other one's width first
+  const roomNow = (el: HTMLElement) => Math.max(100, el.clientWidth - NAMES - 16);
+  useLayoutEffect(() => {
     // the lanes' own box, not the panel's: the mouse tools beside them take room too, and Fit must show it all
     const el = lanes.current;
     if (!el) return;
-    const measure = () => setWide(Math.max(100, el.clientWidth - NAMES - 16));
+    const measure = () => setWide(roomNow(el));
     measure();
     const see = new ResizeObserver(measure);
     see.observe(el);
@@ -827,7 +829,8 @@ export default function TimeStrip() {
   useLayoutEffect(() => {
     const box = lanes.current;
     const at = frame?.id ?? "";
-    if (!box || mode !== "motion" || !plays) {
+    // Motion has no tracks, so back in Edit none of them counts as new: that took Edit to its first track each time
+    if (!box || mode !== "motion" || !plays || look !== "cut") {
       seenTracks.current = null;
       return;
     }
@@ -839,6 +842,40 @@ export default function TimeStrip() {
     const fresh = rows.find((r) => !was.keys.has(r.dataset.trackKey!));
     if (fresh) showRow(fresh);
   });
+
+  // Between Edit and Motion you stay in your place: the clip you were at is in sight, and the same moment is in the middle (#399)
+  const arriving = useRef<{ look: typeof look; follow: string | null; t: number } | null>(null);
+  // what was on screen and picked on arriving: still the same on leaving, nothing was done here, and the other view opens just as it was left
+  const arrived = useRef("");
+  const barsOnScreen = (box: HTMLElement) =>
+    [...box.querySelectorAll<HTMLElement>("[data-clip-id]")].flatMap((n) => {
+      const shown = shownBox(n);
+      return shown ? [{ id: n.dataset.clipId!, ...shown }] : [];
+    });
+  const middleOf = (box: HTMLElement) => NAMES + (box.clientWidth - NAMES) / 2;
+  const goTo = (to: typeof look) => {
+    const box = lanes.current;
+    if (to !== look && box && frame) {
+      // what is picked inside a group is on the group's bar
+      const barOf = (id: string): string => (doc.elements[id]?.parentId && doc.elements[id].parentId !== frame.id ? barOf(doc.elements[id].parentId!) : id);
+      const bars = barsOnScreen(box);
+      const untouched = arrived.current === JSON.stringify([bars, selection]);
+      arriving.current = { look: to, follow: untouched ? null : clipToFollow(bars, selection.map(barOf), clipRoom(box)), t: (box.scrollLeft + middleOf(box) - NAMES) / pps };
+      keepPlace(frame.id, box);
+    }
+    setLayout({ timeLook: to });
+  };
+  useLayoutEffect(() => {
+    const [to, box] = [arriving.current, lanes.current];
+    // with the names of the other view the lanes have another width: this runs again once that is measured, still before it is drawn
+    if (!to || to.look !== look || !box || !frame || wide !== roomNow(box)) return;
+    arriving.current = null;
+    backToPlace(frame.id, box);
+    const row = to.follow && box.querySelector(`[data-clip-id="${CSS.escape(to.follow)}"]`)?.closest<HTMLElement>(".time-row");
+    if (row) showRow(row);
+    box.scrollLeft = zoom > 1 ? scrollFor({ x: middleOf(box), t: to.t, seen: null }, pps, NAMES) : 0;
+    arrived.current = JSON.stringify([barsOnScreen(box), selection]);
+  }, [look, wide]);
 
   if (mode !== "motion") return null;
   if (!plays) {
@@ -2098,14 +2135,14 @@ export default function TimeStrip() {
           <button
             className={look === "layers" ? "active" : ""}
             data-name="look-layers"
-            onClick={() => setLayout({ timeLook: "layers" })}
+            onClick={() => goTo("layers")}
           >
             Motion
           </button>
           <button
             className={look === "cut" ? "active" : ""}
             data-name="look-cut"
-            onClick={() => setLayout({ timeLook: "cut" })}
+            onClick={() => goTo("cut")}
           >
             Edit
           </button>
