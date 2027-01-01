@@ -2820,8 +2820,8 @@ export interface ResetSoundArgs {
  * the same trims, speed, volume and fades, on a sound track below; the video clip keeps its picture and its own sound is turned off.
  * The sound goes on the lowest sound track that is free at that time, or on a new one at the bottom.
  */
-const takeSoundOff: CommandDef<{ ids: string[] }> = {
-  label: (a) => (a.ids.length > 1 ? "Take the sound off clips" : "Take the sound off a clip"),
+const extractAudio: CommandDef<{ ids: string[] }> = {
+  label: (a) => (a.ids.length > 1 ? "Extract audio from clips" : "Extract audio"),
   run: (doc, a) => {
     const clips = (a.ids ?? []).map((id) => doc.elements[id]).filter((el) => el?.type === "video" && el.src && !soundOff(el) && el.parentId && scene(doc, el.parentId));
     if (!clips.length) return doc;
@@ -3993,7 +3993,7 @@ export const commands = {
   set_keys: setKeys,
   set_volume_line: setVolumeLine,
   reset_sound: resetSound,
-  take_sound_off: takeSoundOff,
+  extract_audio: extractAudio,
   key_now: keyNow,
   set_curve: setCurve,
   remove_key: removeKey,

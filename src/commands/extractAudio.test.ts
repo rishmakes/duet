@@ -15,11 +15,11 @@ function edit() {
 
 const sounds = (doc: ReturnType<typeof edit>) => Object.values(doc.elements).filter((el) => el.type === "sound");
 
-describe("take the sound off a clip (#430)", () => {
+describe("extract audio from a clip (#430)", () => {
   it("makes a sound clip from the same file and moment on its own track, and the video goes quiet", () => {
     let start = edit();
     start = runCommand(start, "set_props", { ids: ["a"], props: { clipFrom: 2, volume: 0.8, fadeIn: 0.5 } });
-    const next = runCommand(start, "take_sound_off", { ids: ["a"] });
+    const next = runCommand(start, "extract_audio", { ids: ["a"] });
     const [s] = sounds(next);
     expect(s).toMatchObject({ src: "/m/a.mp4", name: "a sound", start: 0, end: 4, clipFrom: 2, volume: 0.8, fadeIn: 0.5, parentId: "f" });
     // the clip is turned off and keeps its volume, so turning it on again is as it was
@@ -32,15 +32,15 @@ describe("take the sound off a clip (#430)", () => {
   });
 
   it("puts the sounds of clips one after another on one sound track", () => {
-    const next = runCommand(runCommand(edit(), "take_sound_off", { ids: ["a"] }), "take_sound_off", { ids: ["b"] });
+    const next = runCommand(runCommand(edit(), "extract_audio", { ids: ["a"] }), "extract_audio", { ids: ["b"] });
     expect(new Set(sounds(next).map((el) => el.track)).size).toBe(1);
     expect(sounds(next).map((el) => el.name).sort()).toEqual(["a sound", "b sound"]);
   });
 
   it("does nothing to a clip already quiet", () => {
     const quiet = runCommand(edit(), "set_props", { ids: ["a"], props: { volume: 0 } });
-    expect(runCommand(quiet, "take_sound_off", { ids: ["a"] })).toBe(quiet);
+    expect(runCommand(quiet, "extract_audio", { ids: ["a"] })).toBe(quiet);
     const off = runCommand(edit(), "set_props", { ids: ["a"], props: { muted: true } });
-    expect(runCommand(off, "take_sound_off", { ids: ["a"] })).toBe(off);
+    expect(runCommand(off, "extract_audio", { ids: ["a"] })).toBe(off);
   });
 });
