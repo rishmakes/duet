@@ -18,6 +18,7 @@ import { menuList } from "../ui/menuList";
 import type { MenuEntry } from "../ui/menuList";
 import { fileTimeAt, fpsOf, spanOf } from "../document/time";
 import { trackRows } from "../document/tracks";
+import { partOf, partTop, scrollPart, showRow, shownBox } from "../ui/TimePart";
 import { CUT_MOVE_NAMES, shownSpanOf } from "../document/moves";
 import { defaultChoice, exportScene } from "../video/scene";
 import { addClip, getCut, emptyCut, setCut, sizeOf } from "../video/cut";
@@ -1101,20 +1102,23 @@ async function dragClip(a: Args): Promise<ToolResult> {
   const sp = spanOf(el, frame);
   // a clip out of sight is scrolled there first, the way a hand would, clear of the ruler that stays on top
   bar.scrollIntoView({ block: "center", inline: "center" });
+  const inPart = partOf(bar);
+  showRow(bar.closest<HTMLElement>("[data-row]")!);
   await settle();
   const r = bar.getBoundingClientRect();
   const pps = r.width / Math.max(0.001, sp.end - sp.start);
   const part = a.part === "start" || a.part === "end" ? a.part : "middle";
   const x0 = part === "start" ? r.left + 2 : part === "end" ? r.right - 2 : r.left + r.width / 2;
-  // held near its top: the volume line runs through its middle and would take the drag
-  const y0 = r.top + Math.min(10, r.height / 4);
+  // held near its top, or where its volume line is not: the line would take the drag
+  const onLine = (y: number) => !!document.elementFromPoint(x0, y)?.closest("svg");
+  const y0 = [r.top + Math.min(10, r.height / 4), r.top + r.height * 0.7, r.bottom - 4].find((y) => !onLine(y)) ?? r.bottom - 4;
   const park = Math.max(0, Math.floor(Number(a.park) || 0));
   const trace = !!a.trace;
   let y1 = y0;
   let seamY: number | null = null;
   if (a.track === "below" || a.track === "above") {
     // past the last (or first) track, the way a hand overshoots: 60px beyond its edge
-    const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-row]")).map((r) => r.getBoundingClientRect());
+    const rows = Array.from((inPart ?? document).querySelectorAll<HTMLElement>("[data-row]")).map((r) => r.getBoundingClientRect());
     if (!rows.length) return fail("There are no tracks.");
     y1 = a.track === "below" ? Math.max(...rows.map((r) => r.bottom)) + 60 : Math.min(...rows.map((r) => r.top)) - 60;
   } else if (a.track) {
@@ -1171,13 +1175,13 @@ async function dragClip(a: Args): Promise<ToolResult> {
     doubles = twice.size ? ` Drawn twice on the way: ${[...twice].map((id) => doc.elements[id]?.name).join(", ")}.` : " No clip was drawn twice on the way.";
   }
   for (let i = 1; i <= steps; i++) {
-    if (i === steps / 2 && lanes && Number(a.scroll)) {
-      const was = lanes.scrollTop;
-      lanes.scrollTop += Number(a.scroll);
+    if (i === steps / 2 && inPart && Number(a.scroll)) {
+      const was = partTop(inPart);
+      scrollPart(inPart, was + Number(a.scroll));
       await new Promise((done) => setTimeout(done, 50));
       // the track aimed for is somewhere else on screen now
-      if (a.track) y1 -= lanes.scrollTop - was;
-      rolled = ` Halfway the timeline scrolled ${Math.round(lanes.scrollTop - was)} px down.`;
+      if (a.track) y1 -= partTop(inPart) - was;
+      rolled = ` Halfway its part of the timeline scrolled ${Math.round(partTop(inPart) - was)} px down.`;
     }
     const x = x0 + (by * pps * i) / steps;
     const y = y0 + ((y1 - y0) * i) / steps;
@@ -1233,15 +1237,16 @@ async function dragBox(a: Args): Promise<ToolResult> {
     const lr = lane.getBoundingClientRect();
     const x = lr.left + (Math.max(0, Number(at) || 0) * lr.width) / frame.duration!;
     if (String(track) === "below") {
-      const fill = document.querySelector(".time-row.time-fill")?.getBoundingClientRect();
-      return fill ? { x, y: fill.top + fill.height / 2 } : null;
+      const fill = document.querySelector(".time-inner > .time-row.time-fill")?.getBoundingClientRect();
+      return fill && fill.height > 8 ? { x, y: fill.top + fill.height / 2 } : null;
     }
-    const r = rows.find((row) => row.querySelector(".time-name")?.textContent?.trim().startsWith(String(track)))?.getBoundingClientRect();
-    return r ? { x, y: r.top + r.height / 2 } : null;
+    const row = rows.find((row) => row.querySelector(".time-name")?.textContent?.trim().startsWith(String(track)));
+    const r = row && shownBox(row);
+    return r ? { x, y: (r.top + r.bottom) / 2 } : null;
   };
   const p0 = point(a.from);
   const p1 = point(a.to);
-  if (!p0 || !p1) return fail(`No such track. Use a track's name as the timeline shows it, or "below".`);
+  if (!p0 || !p1) return fail(`No such track in sight. Use a track's name as the timeline shows it, or "below", and scroll to it first.`);
   const spot = document.elementFromPoint(p0.x, p0.y);
   if (!(spot instanceof HTMLElement) || !spot.closest(".time-lanes")) return fail("The start of the box is not in sight on the timeline. Make the timeline taller or scroll it.");
   if (spot.closest("[data-clip-id]")) return fail("There is a clip where the box would start. A box starts on empty room.");
@@ -1353,7 +1358,8 @@ async function timelineDropSpot(trackName: string, atRaw: number, top?: boolean)
   const frame = s.clock.scene ? currentDoc(s).elements[s.clock.scene] : null;
   if (!frame?.duration) return fail("No video is open on the timeline.");
   const at = Math.max(0, Number(atRaw) || 0);
-  // that second is scrolled into sight first, the way a hand would
+  // that track and second are scrolled into sight first, the way a hand would
+  showRow(row);
   const lanes = row.closest<HTMLElement>(".time-lanes");
   if (lanes) {
     const lw = lane.getBoundingClientRect().width;
@@ -1387,7 +1393,7 @@ async function dropFootage(a: Args): Promise<ToolResult> {
   spot.dispatchEvent(new DragEvent("dragenter", init));
   spot.dispatchEvent(new DragEvent("dragover", init));
   await settle();
-  const said = row.querySelector(".time-ghost span")?.textContent?.trim();
+  const said = (row.querySelector(".time-ghost span") ?? document.querySelector(".time-drag-hint"))?.textContent?.trim();
   spot.dispatchEvent(new DragEvent("drop", init));
   source.dispatchEvent(new DragEvent("dragend", init));
   // the footage is read from the disk before it lands

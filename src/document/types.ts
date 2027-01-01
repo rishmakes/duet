@@ -174,9 +174,11 @@ export interface Marker {
   color: string;
 }
 
-/** A row on a frame's timeline in Edit. It holds clips, sounds, text and shapes alike. A higher one is in front. */
+/** A row on a frame's timeline in Edit: for all that is seen, a higher one in front, or for sound. The sound tracks are under the others. */
 export interface Track {
   id: string;
+  /** It is for sound, and holds nothing else. Left out, it holds anything that is seen: clips, pictures, text and shapes. */
+  sound?: true;
   /** Only a name the designer typed, or Captions. Without one it is called by its place, see `trackName`. */
   name?: string;
   /** The designer typed the name, so it stays also when it reads like one Duet used to give. */

@@ -9,12 +9,11 @@ export type Under = Pick<Element, "classList" | "closest">;
 
 /**
  * What a press in the timeline landed on. "lane" is empty room inside a track or the ruler, which answers
- * the press itself. "outside" is empty room anywhere else: the space itself, below the tracks, or beside
- * + New track. null is something that is not room, such as a clip, a name or a button.
+ * the press itself. "outside" is empty room anywhere else: the space itself, or below the tracks. null is something that is not room, such as a clip, a name or a button.
  */
 export function roomUnder(t: Under, isSpace: boolean): "lane" | "outside" | null {
   if (t.classList.contains("time-lane")) return t.closest(".ruler") ? null : "lane";
-  const outside = isSpace || t.classList.contains("time-inner") || t.classList.contains("time-row") || (t.classList.contains("time-name") && !!t.closest(".track-add-row"));
+  const outside = isSpace || ["time-inner", "time-row", "time-part-in"].some((c) => t.classList.contains(c));
   return outside && !t.closest(".ruler") ? "outside" : null;
 }
 
@@ -29,19 +28,16 @@ const CATCH_MOST = 8;
  * Where a clip held on row `held` is once the hand has gone `d` pixels down (minus is up): how far down it shows, and the
  * row it lands on when let go. It goes along with the hand, and only near a track it lines up with it, a light catch; halfway
  * to the next track it is the next one's. `own` are the rows of all that is held, which go together: none past the top or
- * bottom track. `fits` says whether all of it has room that many rows down: a track where it cannot be is passed over, so it
- * lands above or below, whichever it is nearer to. The spans are those from the start of the drag (#499).
+ * bottom track. The spans are those from the start of the drag (#499), of the tracks it may land on: sound stays among sound (#399).
  */
-export function heldAt(spans: RowSpan[], own: number[], held: number, d: number, fits: (rows: number) => boolean = () => true): { row: number; by: number } {
+export function heldAt(spans: RowSpan[], own: number[], held: number, d: number): { row: number; by: number } {
   const middle = new Map(spans.map((s) => [s.row, (s.top + s.bottom) / 2]));
   const from = middle.get(held);
   if (from === undefined) return { row: held, by: 0 };
-  const all = [...middle]
+  const rests = [...middle]
     .filter(([row]) => middle.has(Math.min(...own) + row - held) && middle.has(Math.max(...own) + row - held))
     .map(([row, y]) => ({ row, by: y - from }))
     .sort((a, b) => a.by - b.by);
-  const free = all.filter((r) => fits(r.row - held));
-  const rests = free.length ? free : all;
   const below = rests.findIndex((r) => r.by > d);
   if (below === 0) return rests[0];
   if (below < 0) return rests[rests.length - 1];
@@ -59,7 +55,7 @@ export type DragRowSnap = { key: string; height: number; name: string; saved: Tr
  * The rows to show during a clip drag: the ones there were when it started, each with what is on its track now (#499).
  * A track Duet makes or takes away on the way changes no row until the drop. What is held (`held`, with the row each came from)
  * stays drawn in its own row all the way, one piece in one size, and is only shown elsewhere; `target` marks the rows it
- * lands on. A thing on a new track counts for the row it was dropped on: the one under it, or for a sound the one above.
+ * lands on. A thing on a new track counts for the row it was dropped on, the one under it.
  */
 export function freezeDragRows(snap: DragRowSnap[], live: TrackRow[], held: Map<string, number>): { key: string; name: string; height: number; items: El[]; saved: Track | null; target: boolean }[] {
   const slot = new Map(snap.map((s, i) => [s.key, i]));
@@ -71,7 +67,7 @@ export function freezeDragRows(snap: DragRowSnap[], live: TrackRow[], held: Map<
       const known = (rows: TrackRow[]) => rows.map((r) => slot.get(r.track?.id ?? "")).find((i) => i !== undefined);
       const under = () => known(live.slice(at + 1));
       const above = () => known(live.slice(0, at).reverse());
-      const to = own ?? (el.type === "sound" ? (above() ?? under()) : (under() ?? above()));
+      const to = own ?? under() ?? above();
       if (to === undefined) continue;
       if (held.has(el.id)) targets.add(to);
       items[held.get(el.id) ?? to].push(el);

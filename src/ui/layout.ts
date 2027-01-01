@@ -13,12 +13,6 @@ export type TimeTool = "select" | "blade" | "stretch";
 /** What the right panel shows. Chat is a tab only in Video. */
 export type RightTab = "properties" | "color" | "chat";
 
-export interface TrackHeights {
-  titles: number;
-  clips: number;
-  sound: number;
-}
-
 export interface Dock {
   leftW: number;
   rightW: number;
@@ -100,10 +94,10 @@ export interface Dock {
   videoTab: RightTab;
   /** In Photo, whether the right panel shows Properties or Colour. */
   photoTab: RightTab;
-  /** How tall each kind of row in Edit starts. */
-  trackH: TrackHeights;
-  /** How tall a track in Edit is, by its id, once the designer has changed it. */
+  /** How tall a track in Edit is, by its id, once the designer has pulled its edge. Until then, TRACK_H. */
   rowH?: Record<string, number>;
+  /** How tall the sound part of Edit's timeline is, once the designer has pulled the line above it. Until then both parts get the room they need. */
+  soundH?: number;
   /** The shelves in Captions and Assets folded shut, by name. */
   shelvesShut: string[];
 }
@@ -114,11 +108,8 @@ export const MAX_W = 460;
 export const TRACK_MIN_H = 18;
 export const TRACK_MAX_H = 240;
 export const NO_HEIGHTS: Record<string, number> = {};
-export const DEFAULT_TRACK_H: TrackHeights = {
-  titles: 28,
-  clips: 80,
-  sound: 48,
-};
+/** How tall a track in Edit starts: one height for all that is seen, a shorter one for sound, whatever is on it (#399). */
+export const TRACK_H = { picture: 64, sound: 48 };
 export const defaults = (): Dock => ({
   leftW: 232,
   rightW: 248,
@@ -164,7 +155,6 @@ export const defaults = (): Dock => ({
   recipeW: 560,
   videoTab: "properties",
   photoTab: "color",
-  trackH: { ...DEFAULT_TRACK_H },
   shelvesShut: [],
 });
 export const CHAT_MIN = { w: 280, h: 140 };
@@ -181,12 +171,6 @@ export function parseLayout(raw: unknown): Dock {
     const space: Space = r.space === "kitchen" ? "kitchen" : "edit";
     const videoTab: RightTab = r.videoTab === "color" ? "color" : "properties";
     const photoTab: RightTab = r.photoTab === "properties" ? "properties" : "color";
-    const rawTrackH = (r as Record<string, unknown>).trackH as Partial<TrackHeights> | undefined;
-    const trackH: TrackHeights = {
-      titles: typeof rawTrackH?.titles === "number" ? Math.max(18, Math.min(160, Math.round(rawTrackH.titles))) : DEFAULT_TRACK_H.titles,
-      clips: typeof rawTrackH?.clips === "number" ? Math.max(36, Math.min(240, Math.round(rawTrackH.clips))) : DEFAULT_TRACK_H.clips,
-      sound: typeof rawTrackH?.sound === "number" ? Math.max(24, Math.min(200, Math.round(rawTrackH.sound))) : DEFAULT_TRACK_H.sound,
-    };
     const rowH: Record<string, number> = {};
     const rawRowH = (r as Record<string, unknown>).rowH;
     if (rawRowH && typeof rawRowH === "object")
@@ -199,7 +183,7 @@ export function parseLayout(raw: unknown): Dock {
     const panelChatH = typeof r.panelChatH === "number" && Number.isFinite(r.panelChatH) ? Math.max(PANEL_CHAT_MIN, Math.round(r.panelChatH)) : 360;
     const recipeOn = typeof r.recipeOn === "string" ? r.recipeOn : null;
     const shelvesShut = Array.isArray(r.shelvesShut) ? r.shelvesShut.filter((n): n is string => typeof n === "string") : [];
-    return { ...defaults(), ...r, recipeFull: false, chatFull: false, canvasMax: false, panelMax: null, projectsOpen, chatDocked, chatInPanel, panelChatH, recipeOn, shelvesShut, prototyping: false, mode, space, timeLook, timeTool: "select", maskPaint: null, keyReveal: null, timeMax: false, videoTab, photoTab, trackH, rowH };
+    return { ...defaults(), ...r, recipeFull: false, chatFull: false, canvasMax: false, panelMax: null, projectsOpen, chatDocked, chatInPanel, panelChatH, recipeOn, shelvesShut, prototyping: false, mode, space, timeLook, timeTool: "select", maskPaint: null, keyReveal: null, timeMax: false, videoTab, photoTab, rowH };
   }
   return defaults();
 }

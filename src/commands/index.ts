@@ -19,7 +19,7 @@ import type { GradeChange } from "../document/grade";
 import { EFFECT_DEFS, canHaveEffects, defaultEffectValues, newEffectId } from "../document/effects";
 import type { Effect, EffectKind } from "../document/effects";
 import { TOUCH } from "../document/oneList";
-import { keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, hasRoom, stepped, trackRows } from "../document/tracks";
+import { freeSoundTrack, goesOn, hasRoom, isSound, keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, stepped } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
 import { boardsOf, openBoard } from "../document/boards";
@@ -1045,8 +1045,8 @@ const pasteElements: CommandDef<PasteArgs> = {
         const inPicture = a.track && el.parentId && playsFile(el);
         copy.x = (inPicture ? el.x : o.x - parentWorld.x) + (a.dx ?? 0);
         copy.y = (inPicture ? el.y : o.y - parentWorld.y) + (a.dy ?? 0);
-        // a clip copied from another scene names a track that is not here; it goes on the one asked for
-        if (track) copy.track = track.id;
+        // a clip copied from another scene names a track that is not here; it goes on the one asked for, when that is of its kind
+        if (track && goesOn(copy, track)) copy.track = track.id;
         // on its own track again only when there is room; else it finds one by where it is among the layers
         else if (a.parentId && copy.track) roomless.push(copy);
         const at = a.above ? list.indexOf(oldId) : -1;
@@ -1074,7 +1074,11 @@ const pasteElements: CommandDef<PasteArgs> = {
         if (frame.followsFootage && last > frame.duration) frame.duration = round(last);
       }
     }
-    for (const copy of roomless) if (!frame || !hasRoom(next, frame, copy)) delete copy.track;
+    for (const copy of roomless) {
+      if (frame && hasRoom(next, frame, copy)) continue;
+      delete copy.track;
+      if (frame && frame.duration > 0 && isSound(copy)) copy.track = soundTrackFor(next, frame.id, copy.start, copy.end);
+    }
     return next;
   },
 };
@@ -1098,22 +1102,26 @@ const scene = (doc: Doc, id: string) => {
 export interface AddTrackArgs {
   /** The frame that plays. */
   id: string;
-  /** Its place among the tracks, top first. Left out puts it on top. */
+  /** Its place among the tracks, top first, kept inside its own part. Left out puts it on top, or for sound at the bottom. */
   index?: number;
+  /** A track for sound, under the others. */
+  sound?: boolean;
   name?: string;
   trackId?: string;
 }
 
-/** A new, empty track. Anything can go on it. */
+/** A new, empty track: for all that is seen, or for sound. */
 const addTrack: CommandDef<AddTrackArgs> = {
-  label: () => "New track",
+  label: (a) => (a.sound ? "New sound track" : "New track"),
   run: (doc, a) => {
     if (!scene(doc, a.id)) return doc;
     const next = clone(doc);
     const f = next.elements[a.id];
     const all = ownTracks(next, a.id);
-    const at = Math.max(0, Math.min(all.length, Math.floor(a.index ?? 0)));
-    const track: Track = { id: a.trackId ?? newTrackId() };
+    const seen = all.filter((t) => !t.sound).length;
+    const [first, last] = a.sound ? [seen, all.length] : [0, seen];
+    const at = Math.max(first, Math.min(last, Math.floor(a.index ?? (a.sound ? last : first))));
+    const track: Track = { id: a.trackId ?? newTrackId(), ...(a.sound ? { sound: true } : {}) };
     if (a.name?.trim()) nameTrack(track, a.name.trim());
     f.tracks = [...all.slice(0, at), track, ...all.slice(at)];
     return next;
@@ -1206,7 +1214,7 @@ export interface SetTrackArgs {
   track: TrackRef | TrackRef[];
 }
 
-/** Move clips, sounds, text or shapes onto other tracks. They keep their time. */
+/** Move clips, sounds, text or shapes onto other tracks. They keep their time. One that is not of a track's kind stays where it is. */
 const setTrack: CommandDef<SetTrackArgs> = {
   label: (a) => (a.ids.length > 1 ? `Move ${a.ids.length} clips to another track` : "Move to another track"),
   run: (doc, a) => {
@@ -1221,7 +1229,7 @@ const setTrack: CommandDef<SetTrackArgs> = {
     for (const [i, id] of a.ids.entries()) {
       const el = next.elements[id];
       const track = tracks[(Array.isArray(a.track) ? a.track[i] : a.track)?.index];
-      if (!el || el.parentId !== frameId || !track || el.track === track.id) continue;
+      if (!el || el.parentId !== frameId || !goesOn(el, track) || el.track === track.id) continue;
       el.track = track.id;
       moved.push(id);
     }
@@ -1253,7 +1261,7 @@ export interface PlaceMediaArgs {
   items: PlaceItem[];
   /** Where the first one starts. */
   at: number;
-  /** Edit: the track dropped on. Left out: a new track on top. */
+  /** Edit: the track dropped on. What is not of its kind goes where it would with none: a picture or clip on a new track on top, a sound on a free sound track. */
   track?: TrackRef;
   /** Edit, at the top edge of a track: a new track just above the one dropped on, so nothing is covered. */
   aside?: boolean;
@@ -1265,17 +1273,13 @@ export interface PlaceMediaArgs {
   layers?: boolean;
 }
 
-/**
- * In Edit, the track something new goes on: the one picked, or a new track, on top or just above the one picked when
- * it goes aside. Saves the rows as tracks first. Changes the copy it is given.
- */
-function trackFor(next: Doc, sceneId: string, ref?: TrackRef, aside?: boolean): string {
-  const tracks = ownTracks(next, sceneId);
-  const target = ref ? tracks[ref.index] : undefined;
-  if (target && !aside) return target.id;
-  const made = { id: newTrackId() };
-  const index = target ? tracks.indexOf(target) : 0;
-  next.elements[sceneId].tracks = [...tracks.slice(0, index), made, ...tracks.slice(index)];
+/** The track a sound goes on when none was picked for it: the lowest sound track free at that time, or a new one at the bottom. Changes the copy it is given. */
+function soundTrackFor(next: Doc, sceneId: string, start: number, end: number): string {
+  const tracks = keepTracks(next, sceneId);
+  const free = freeSoundTrack(next, next.elements[sceneId], start, end);
+  if (free) return free.id;
+  const made: Track = { id: newTrackId(), sound: true };
+  next.elements[sceneId].tracks = [...tracks, made];
   return made.id;
 }
 
@@ -1290,8 +1294,9 @@ function shiftTime(el: El, by: number) {
 /**
  * Clips, sounds and pictures put in a scene in one step, one after another from a moment.
  * In Edit, pictures and clips go on the track dropped on, at the moment dropped, and cover what is under them;
- * with push, a drop in the middle of a clip cuts it there and what comes later on that track moves along. Sounds go on a sound track
- * of their own. In Motion each one is a layer, above the picked layer or on top. An empty scene takes the
+ * with push, a drop in the middle of a clip cuts it there and what comes later on that track moves along. Sound does the same on a
+ * sound track; dropped anywhere else it lands on one that is free, and a clip or picture dropped on sound gets a track on top, so
+ * neither ever cuts the other. In Motion each one is a layer, above the picked layer or on top. An empty scene takes the
  * length of what comes in; otherwise a scene in Edit grows to hold the pictures and clips, a scene in Motion keeps its length, and sounds stop at its end.
  */
 const placeMedia: CommandDef<PlaceMediaArgs> = {
@@ -1307,27 +1312,26 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
     let next = clone(doc);
     let at = round(Math.max(0, a.at || 0));
 
-    // Edit: the track the pictures and clips go on
-    const trackId = !motion && pictures.length ? trackFor(next, a.id, a.track, a.aside) : null;
-
-    // the sound track: the lowest one that holds only sound, or a new one at the bottom
-    let soundTrack: string | null = null;
-    if (!motion && sounds.length) {
-      const rows = trackRows(next, next.elements[a.id]);
-      const tracks = ownTracks(next, a.id);
-      const dropped = a.track && !pictures.length ? tracks[a.track.index] : undefined;
-      const own = [...rows].reverse().find((r) => r.items.length && r.items.every((el) => el.type === "sound"));
-      soundTrack = dropped?.id ?? (own ? tracks[own.index]?.id : undefined) ?? null;
-      if (!soundTrack) {
-        const made = { id: newTrackId() };
-        next.elements[a.id].tracks = [...tracks, made];
-        soundTrack = made.id;
-      }
+    // Edit: the track dropped on, for what is of its kind; with aside, a new one just above it
+    const tracks = motion ? [] : ownTracks(next, a.id);
+    const over = a.track ? tracks[a.track.index] : undefined;
+    const dropped = a.aside && over ? { id: newTrackId(), ...(over.sound ? { sound: true as const } : {}) } : over;
+    const mine = (type: PlaceItem["type"]) => (dropped && goesOn({ type }, dropped) ? dropped : undefined);
+    if (dropped && dropped !== over && items.some((it) => mine(it.type))) tracks.splice(tracks.indexOf(over!), 0, dropped);
+    // the track the pictures and clips go on
+    let trackId = mine("video")?.id ?? null;
+    if (!motion && pictures.length && !trackId) {
+      trackId = newTrackId();
+      tracks.unshift({ id: trackId });
     }
+    let soundTrack = mine("sound")?.id ?? null;
+    if (!motion && sounds.length && !soundTrack) soundTrack = soundTrackFor(next, a.id, at, at + sounds.reduce((sum, it) => sum + it.seconds, 0));
 
     // where the new layers go in the stack, back to front
     const f = next.elements[a.id];
-    let slot = a.above && f.childIds.includes(a.above) ? f.childIds.indexOf(a.above) + 1 : f.childIds.length;
+    const above = a.above && f.childIds.includes(a.above) ? next.elements[a.above] : null;
+    // a picture or clip is never under everything because a sound was picked
+    let slot = above && !isSound(above) ? f.childIds.indexOf(above.id) + 1 : f.childIds.length;
     const made: string[] = [];
     const put = (it: PlaceItem, start: number, end: number, track: string | null) => {
       const s = next.elements[a.id];
@@ -1346,8 +1350,8 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
         props: { src: it.src, name: it.name.replace(/\.[^.]+$/, ""), start, end, ...(track ? { track } : {}), ...(it.clipFrom && it.clipFrom > 0 && it.type !== "image" ? { clipFrom: it.clipFrom } : {}) },
       });
       const list = next.elements[a.id].childIds.filter((c) => c !== it.id);
-      // a sound goes under everything, unless a layer is picked to put it above
-      if (it.type === "sound" && !a.above) list.unshift(it.id);
+      // a sound goes under everything, unless a sound is picked to put it above
+      if (it.type === "sound") list.splice(above && isSound(above) ? list.indexOf(above.id) + 1 : 0, 0, it.id);
       else list.splice(Math.min(slot, list.length), 0, it.id);
       next.elements[a.id].childIds = list;
       slot++;
@@ -1361,7 +1365,7 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
       t = end;
     }
     // on a track that was already there, they cover what is under them, or push it along
-    if (trackId && !a.aside && a.track) next = makeRoom.run(next, { ids: pictures.map((it) => it.id), push: a.push });
+    if (pictures.length && !a.aside && mine("video")) next = makeRoom.run(next, { ids: pictures.map((it) => it.id), push: a.push });
     const longest = Math.max(t, ...next.elements[a.id].childIds.map((id) => next.elements[id]).filter((el) => el.type !== "sound" && !made.includes(el.id) && el.end > el.start).map((el) => el.end));
     if (empty) next.elements[a.id].duration = round(Math.max(1, pictures.length ? t : at + sounds.reduce((sum, it) => sum + it.seconds, 0)));
     // a scene that follows its footage grows after the change; one that does not (Motion) keeps its length
@@ -1376,8 +1380,8 @@ const placeMedia: CommandDef<PlaceMediaArgs> = {
       u = end;
     }
     if (grows && u > next.elements[a.id].duration) next.elements[a.id].duration = u;
-    // sound dropped on a track of its own covers the sound under it, or pushes it along, the same way
-    if (!motion && a.track && !a.aside && !pictures.length) next = makeRoom.run(next, { ids: sounds.map((it) => it.id), push: a.push });
+    // sound dropped on a sound track covers the sound under it, or pushes it along, the same way
+    if (sounds.length && !a.aside && mine("sound")) next = makeRoom.run(next, { ids: sounds.map((it) => it.id), push: a.push });
     return next;
   },
 };
@@ -1425,7 +1429,13 @@ const addMade: CommandDef<AddMadeArgs> = {
     const start = edit ? round(Math.max(0, a.start!)) : 0;
     const end = edit ? round(Math.max(start + 0.1, a.end ?? start + 5)) : 0;
     let next = clone(doc);
-    const track = edit ? trackFor(next, a.id, a.track) : null;
+    let track: string | null = null;
+    if (edit) {
+      const tracks = ownTracks(next, a.id);
+      const picked = a.track ? tracks[a.track.index] : undefined;
+      track = picked && !picked.sound ? picked.id : newTrackId();
+      if (track !== picked?.id) tracks.unshift({ id: track });
+    }
     const { width: W, height: H } = f;
     const look =
       a.kind === "solid"
@@ -2804,7 +2814,7 @@ export interface ResetSoundArgs {
 /**
  * A video clip's sound taken off to work on alone (#430): a sound clip from the same file, at the same moment and with
  * the same trims, speed, volume and fades, on a sound track below; the video clip keeps its picture and goes quiet.
- * The sound goes on the lowest track that holds only sound and is free at that time, or on a new one at the bottom.
+ * The sound goes on the lowest sound track that is free at that time, or on a new one at the bottom.
  */
 const takeSoundOff: CommandDef<{ ids: string[] }> = {
   label: (a) => (a.ids.length > 1 ? "Take the sound off clips" : "Take the sound off a clip"),
@@ -2814,16 +2824,8 @@ const takeSoundOff: CommandDef<{ ids: string[] }> = {
     let next = clone(doc);
     for (const c of clips) {
       const sceneId = c.parentId!;
-      const rows = trackRows(next, next.elements[sceneId]);
-      const tracks = keepTracks(next, sceneId);
-      const free = (r: { items: El[] }) => r.items.length > 0 && r.items.every((el) => el.type === "sound") && r.items.every((el) => el.end <= c.start || el.start >= c.end);
-      const row = [...rows].reverse().find(free);
-      let track = row ? tracks[row.index]?.id : undefined;
-      if (!track) {
-        const made = { id: newTrackId() };
-        next.elements[sceneId].tracks = [...tracks, made];
-        track = made.id;
-      }
+      const { start, end } = spanOf(c, next.elements[sceneId]);
+      const track = soundTrackFor(next, sceneId, start, end);
       const volumeKeys = c.keys.volume;
       next = createElement.run(next, {
         type: "sound",
@@ -3062,7 +3064,7 @@ export interface MakeRoomArgs {
  * and nothing is bumped to another track. By default nothing else moves: what they land on is covered, so a
  * clip under them gets shorter, is cut in two, or goes. With push, a clip they land inside is cut there, and
  * what starts later on the track moves along by as much as they now overlap it, with no gap. Sound and picture never cut
- * each other: a sound that lands on a clip, or a clip on a sound, goes to a track beside it (settleTracks), so here nothing makes room.
+ * each other, as they are never on one track.
  */
 const makeRoom: CommandDef<MakeRoomArgs> = {
   label: (a) => (a.push ? "Push clips along" : "Cover what is under"),
@@ -3073,18 +3075,14 @@ const makeRoom: CommandDef<MakeRoomArgs> = {
     const frame0 = scene(doc, sceneId);
     if (!frame0 || !frame0.tracks?.some((t) => t.id === landed[0].track)) return doc;
     const mine = new Set(a.ids);
-    const sound = (el: El) => el.type === "sound";
     let next = doc;
     // the things on the same track as these that did not land
     const groups = new Map<string, El[]>();
     for (const el of landed) {
       if (el.parentId !== sceneId) continue;
-      const key = `${el.track}|${sound(el)}`;
-      groups.set(key, [...(groups.get(key) ?? []), el]);
+      groups.set(el.track!, [...(groups.get(el.track!) ?? []), el]);
     }
-    for (const [key, group] of groups) {
-      const [track] = key.split("|");
-      const isSound = sound(group[0]);
+    for (const [track, group] of groups) {
       const frame = () => next.elements[sceneId];
       const others = () =>
         frame().childIds.filter((id) => {
@@ -3096,13 +3094,6 @@ const makeRoom: CommandDef<MakeRoomArgs> = {
         const sp = spanOf(next.elements[el.id], frame());
         return { start: sp.start, end: el.end > el.start ? el.end : sp.end };
       });
-      // one that lands on the other kind does not stay on this track, so it cuts and moves nothing here
-      const along = a.push && a.after !== undefined;
-      const onOther = others().some((id) => {
-        const sp = spanOf(next.elements[id], frame());
-        return sound(next.elements[id]) !== isSound && spans.some((l) => sp.end > l.start + TOUCH && sp.start < l.end - TOUCH);
-      });
-      if (onOther && !along) continue;
       if (a.push) {
         const from = a.after ?? Math.min(...spans.map((sp) => sp.start));
         // a drop cuts the clip it lands inside; a clip moved along its track pushes what was after it, whole
@@ -3175,8 +3166,8 @@ const rippleDelete: CommandDef<RippleDeleteArgs> = {
     // only things that sit straight in a frame that plays have a place in time to close
     const ids = a.ids.filter((id) => doc.elements[id] && sceneOf(doc, id)?.id === doc.elements[id].parentId);
     if (!ids.length) return doc;
-    // with ownTrack, each track (sounds apart from clips) closes only what was taken from it
-    const laneOf = (el: El) => (a.ownTrack && el.track ? `${el.track}|${el.type === "sound"}` : "");
+    // with ownTrack, each track closes only what was taken from it
+    const laneOf = (el: El) => (a.ownTrack && el.track ? el.track : "");
     const scenes = new Map<string, { start: number; end: number; lane: string }[]>();
     for (const id of ids) {
       const scene = sceneOf(doc, id)!;
@@ -3253,10 +3244,9 @@ const rippleTrim: CommandDef<RippleTrimArgs> = {
     const e = next.elements[a.id];
     if (a.edge === "start" && slipsInside(e)) e.clipFrom = Math.max(0, round(e.clipFrom + by * speed));
     e.end = round(span.end + grow);
-    const sound = el.type === "sound";
     for (const id of next.elements[scene.id].childIds) {
       const o = next.elements[id];
-      if (id === a.id || o.track !== el.track || (o.type === "sound") !== sound) continue;
+      if (id === a.id || o.track !== el.track) continue;
       const sp = spanOf(o, scene);
       if (sp.start < span.end - 0.03) continue;
       // one that ran to the end keeps its length as it moves on
@@ -3273,8 +3263,6 @@ export interface CloseGapArgs {
   sceneId: string;
   /** The track the gap is on. */
   track: string;
-  /** A sound track's gap: sounds may sit on a track with clips, so they close their gaps among sounds. */
-  sound?: boolean;
   /** Any second inside the empty room. */
   at: number;
 }
@@ -3288,11 +3276,7 @@ const closeGap: CommandDef<CloseGapArgs> = {
   run: (doc, a) => {
     const frame = doc.elements[a.sceneId];
     if (!frame || !(frame.duration > 0)) return doc;
-    const sound = !!a.sound;
-    const mine = frame.childIds.filter((id) => {
-      const el = doc.elements[id];
-      return !!el && el.track === a.track && (el.type === "sound") === sound;
-    });
+    const mine = frame.childIds.filter((id) => doc.elements[id]?.track === a.track);
     const spans = mine.map((id) => ({ id, ...spanOf(doc.elements[id], frame) }));
     // the room must be empty: nothing on the track plays at that second
     if (spans.some((sp) => sp.start < a.at - 0.001 && sp.end > a.at + 0.001)) return doc;

@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { defaults, isColorOpen, modeOf, openingView, parseLayout, rightTabOf, spaceOf, viewOf } from "./layout";
+import { TRACK_H, defaults, isColorOpen, modeOf, openingView, parseLayout, rightTabOf, spaceOf, viewOf } from "./layout";
 import { emptyDoc } from "../document/types";
 import { runCommand } from "../commands";
 import { parseDoc, serializeDoc } from "../document/serialize";
@@ -124,21 +124,10 @@ describe("layout migration and per-space panels", () => {
 });
 
 describe("track heights in Edit", () => {
-  it("starts title rows at half today's height (28px), clips at 80px, sound at 48px", () => {
-    const def = defaults();
-    expect(def.trackH).toEqual({ titles: 28, clips: 80, sound: 48 });
-  });
-
-  it("remembers track heights per kind of row and clamps within sensible bounds", () => {
-    const loaded = parseLayout({
-      trackH: { titles: 20, clips: 120, sound: 60 },
-    });
-    expect(loaded.trackH).toEqual({ titles: 20, clips: 120, sound: 60 });
-
-    const clamped = parseLayout({
-      trackH: { titles: 5, clips: 500, sound: 10 },
-    });
-    expect(clamped.trackH).toEqual({ titles: 18, clips: 240, sound: 24 });
+  it("one height for all that is seen and a shorter one for sound, and a track keeps the height it was pulled to", () => {
+    expect(TRACK_H.sound).toBeLessThan(TRACK_H.picture);
+    expect(defaults().rowH).toBeUndefined();
+    expect(parseLayout({ rowH: { a: 120, b: 5, c: 900 } }).rowH).toEqual({ a: 120, b: 18, c: 240 });
   });
 });
 

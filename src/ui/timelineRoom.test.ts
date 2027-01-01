@@ -15,7 +15,7 @@ describe("empty room in the timeline", () => {
     expect(roomUnder(el("time-row time-fill"), false)).toBe("outside");
     expect(roomUnder(el("time-inner"), false)).toBe("outside");
     expect(roomUnder(el("time-lanes"), true)).toBe("outside");
-    expect(roomUnder(el("time-name", [".track-add-row"]), false)).toBe("outside");
+    expect(roomUnder(el("time-part-in"), false)).toBe("outside");
   });
 
   it("inside a track the lane answers for itself", () => {
@@ -86,16 +86,10 @@ describe("heldAt: a clip pulled up or down (#505)", () => {
     expect(one(1, 900)).toEqual({ row: 3, by: 134 });
   });
 
-  it("a track where it cannot be is passed over: it lands above or below, whichever it leans to", () => {
-    // from the bottom track up, with music on the one above it (80 up); the next is 134 up, so halfway is 67
-    const free = (rows: number) => rows !== -1;
-    expect([-60, -66, -68].map((d) => heldAt(spans, [3], 3, d, free).row)).toEqual([3, 3, 1]);
-    // it goes with the hand over it, and is never more than 8 pixels behind
-    for (let d = -130; d <= 0; d += 1) expect(Math.abs(heldAt(spans, [3], 3, d, free).by - d)).toBeLessThanOrEqual(8.01);
-    expect(heldAt(spans, [3], 3, -80, free).by).not.toBeCloseTo(-80, 5);
-    // right in the middle it goes up; with no room anywhere it behaves as if there were, and the drop makes a track
-    expect(heldAt(spans, [1], 1, 0, (rows) => rows !== 0).row).toBe(0);
-    expect(heldAt(spans, [3], 3, -80, () => false).row).toBe(2);
+  it("sound goes up and down among the sound tracks only, so it never lands on a picture track (#399)", () => {
+    const sounds = spans.slice(2);
+    expect(heldAt(sounds, [3], 3, -500)).toEqual({ row: 2, by: -80 });
+    expect(heldAt(sounds, [2], 2, -60)).toEqual({ row: 2, by: 0 });
   });
 
   it("clips held together go as many tracks, only as far as there is room for all (#444)", () => {
@@ -125,7 +119,7 @@ describe("freezeDragRows (#499)", () => {
 
   it("a track made on the way shows no row: what is on it shows where it was dropped", () => {
     expect(shown([row("t0", item("a")), row("new", item("x")), row("t1", item("b")), row("t2")])).toEqual(["a", "x b", ""]);
-    expect(shown([row("t0", item("a")), row("t1", item("b")), row("new", item("m", "sound")), row("t2")])).toEqual(["a", "b m", ""]);
+    expect(shown([row("t0", item("a")), row("t1", item("b")), row("new", item("m", "sound")), row("t2")])).toEqual(["a", "b", "m"]);
     expect(shown([row("t0"), row("t1"), row("t2"), row("new", item("x"))])).toEqual(["", "", "x"]);
   });
 

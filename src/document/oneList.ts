@@ -3,7 +3,8 @@
  * is above. Motion shows the list as it is. Edit shows the same list on tracks, things side by side.
  *
  * The rule: of two layers that play at the same time, the one higher in the list is on the higher track. Layers that
- * never play together may share a track, in any order. Sound, video, text, pictures and shapes all follow it.
+ * never play together may share a track, in any order. What is seen and what is only heard never share a track, so a scene
+ * has one list of each (partsOf in tracks.ts), and each follows the rule by itself.
  *
  * In Motion the list is what the designer set, and the tracks follow (tracksFollow). In Edit the tracks are what the
  * designer set, and the list follows (listFollows). A scene built only in Motion has its tracks worked out whole (fall).
@@ -14,7 +15,6 @@ export interface Layer {
   end: number;
   /** The track it is on, or null when it is new and none was asked for. */
   track: string | null;
-  sound?: boolean;
   /** Layers with the same bond stay on one track: the captions of a video, or clips joined by a transition. */
   bond?: string;
 }
@@ -217,8 +217,8 @@ const freshId = (lanes: Lane[]) => {
 
 /**
  * Edit: the layers in `moved` are on the track the designer put them on, and the list follows. No other layer changes track, ever.
- * Where one still plays over another on its track (a sound put on a clip, as neither cuts the other), it goes to the nearest free track:
- * a sound below, anything seen above, or on a new one there.
+ * Where one still plays over another on its track, it goes to the nearest free track above, or on a new one there: never under what
+ * it was put on, out of sight.
  */
 export function listFollows(before: Stack, stack: Stack, moved: string[]): Stack {
   const going = new Set(moved);
@@ -229,14 +229,12 @@ export function listFollows(before: Stack, stack: Stack, moved: string[]): Stack
     const own = lanes.findIndex((l) => l.id === x.track);
     const free = (lane: Lane) => !placed.some((o) => o.track === lane.id && together(o, x));
     if (!free(lanes[own])) {
-      // the nearest on its side, so a clip is never put under what it was dropped on, out of sight
-      const side = lanes.map((_, r) => r).filter((r) => (x.sound ? r > own : r < own));
-      const to = (x.sound ? side : side.reverse()).find((r) => !lanes[r].closed && (lanes[r].switches ?? "") === (lanes[own].switches ?? "") && free(lanes[r]));
-      if (to !== undefined) x.track = lanes[to].id;
+      const to = lanes.slice(0, own).reverse().find((lane) => !lane.closed && (lane.switches ?? "") === (lanes[own].switches ?? "") && free(lane));
+      if (to) x.track = to.id;
       else {
         const old = lanes[own];
         const made: Lane = { id: freshId(lanes), auto: true, ...(old.switches ? { switches: old.switches, like: old.like ?? old.id } : {}) };
-        lanes = [...lanes.slice(0, x.sound ? own + 1 : own), made, ...lanes.slice(x.sound ? own + 1 : own)];
+        lanes = [...lanes.slice(0, own), made, ...lanes.slice(own)];
         x.track = made.id;
       }
     }

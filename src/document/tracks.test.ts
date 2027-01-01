@@ -31,13 +31,13 @@ describe("tracks", () => {
     const clip = (id: string, type: "video" | "sound", start: number, end: number, track: string) => ({ id, type, start, end, track });
     let doc = runCommand(emptyDoc(), "create_element", { id: "f", type: "frame", x: 0, y: 0, width: 100, height: 100 });
     doc = runCommand(doc, "set_duration", { id: "f", seconds: 30 });
-    const things = [clip("d", "sound", 0, 10, "2"), clip("a", "video", 0, 10, "1"), clip("c", "video", 19, 29, "1"), clip("b", "video", 16, 29, "0")];
+    const things = [clip("d", "sound", 0, 10, "3"), clip("a", "video", 0, 10, "1"), clip("c", "video", 19, 29, "1"), clip("b", "video", 16, 29, "0")];
     for (const t of things) {
       doc = runCommand(doc, "create_element", { id: t.id, type: t.type, x: 0, y: 0, width: 10, height: 10, parentId: "f" });
     }
     for (const t of things) doc.elements[t.id] = { ...doc.elements[t.id], start: t.start, end: t.end, track: t.track };
     doc.elements.f.childIds = ["d", "a", "c", "b"];
-    doc.elements.f.tracks = ["0", "1", "2", "3"].map((id) => ({ id, name: id }));
+    doc.elements.f.tracks = ["0", "1", "2", "3"].map((id) => ({ id, name: id, ...(id === "3" ? { sound: true as const } : {}) }));
     // b goes first, onto a row c has yet to leave (#444)
     const moved = runCommand(doc, "set_track", { ids: ["b", "c", "a", "d"], track: [1, 2, 2, 3].map((index) => ({ index })) });
     expect(["b", "c", "a", "d"].map((id) => moved.elements[id].track)).toEqual(["1", "2", "2", "3"]);
@@ -47,34 +47,34 @@ describe("tracks", () => {
   it("an old file with no saved tracks opens with the tracks Edit showed, and its music at the bottom in Motion too", () => {
     const doc = scene();
     // b is in front of a, so it is on top; c fits beside it
-    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: a", "Track 3: s"]);
+    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: a", "Sound 1: s"]);
     expect(doc.elements.f.childIds).toEqual(["s", "a", "b", "c"]);
     expect(doc.elements.f.builtInMotion).toBeUndefined();
   });
 
   it("a scene built in Motion gets as few tracks as can be, worked out from the layers, until something changes in Edit", () => {
     let doc = inMotion();
-    // the music is under everything; c plays with nothing, so it falls to the lowest track
-    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["b", "a", "c s"]);
+    // the music is under everything, on a track of its own; c plays with nothing, so it falls to the lowest of the others
+    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["b", "c a", "s"]);
     expect(doc.elements.f.builtInMotion).toBe(true);
     // a layer moved in time in Motion falls again
     doc = runCommand(doc, "set_timing", { ids: ["b"], start: 5, end: 7 });
-    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["a", "c b s"]);
+    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["c b a", "s"]);
     // it is saved that way, and looking at it in Edit changes nothing
     doc = runCommand(parseDoc(serializeDoc(doc)), "follow_footage", { id: "f", on: true });
     expect(doc.elements.f.builtInMotion).toBe(true);
-    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["a", "c b s"]);
+    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["c b a", "s"]);
     // the first change in Edit makes the tracks the designer's: from then on nothing falls
     doc = runCommand(doc, "set_timing", { ids: ["a"], start: 12, end: 14 });
     expect(doc.elements.f.builtInMotion).toBeUndefined();
-    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["a", "c b s"]);
+    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["c b a", "s"]);
     doc = runCommand(runCommand(doc, "follow_footage", { id: "f", on: false }), "set_timing", { ids: ["a"], start: 15, end: 17 });
-    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["a", "c b s"]);
+    expect(names(doc).map((n) => n.split(": ")[1])).toEqual(["c b a", "s"]);
   });
 
   it("keeps the rows as they look when the first track is made, with the new one on top", () => {
     const doc = runCommand(scene(), "add_track", { id: "f", trackId: "t-new" });
-    expect(names(doc)).toEqual(["Track 1: ", "Track 2: c b", "Track 3: a", "Track 4: s"]);
+    expect(names(doc)).toEqual(["Track 1: ", "Track 2: c b", "Track 3: a", "Sound 1: s"]);
     expect(doc.elements.f.tracks![0].id).toBe("t-new");
     expect(doc.elements.a.track).toBe(doc.elements.f.tracks![2].id);
   });
@@ -82,7 +82,7 @@ describe("tracks", () => {
   it("a clip stays on its track when it no longer covers another", () => {
     let doc = runCommand(scene(), "add_track", { id: "f" });
     doc = runCommand(doc, "set_timing", { ids: ["a"], start: 12, end: 16 });
-    expect(names(doc)).toEqual(["Track 1: ", "Track 2: c b", "Track 3: a", "Track 4: s"]);
+    expect(names(doc)).toEqual(["Track 1: ", "Track 2: c b", "Track 3: a", "Sound 1: s"]);
   });
 
   it("never hides a clip: one moved over another on its track shows on a row above", () => {
@@ -97,29 +97,63 @@ describe("tracks", () => {
     expect(rows.findIndex((r) => r.items.some((el) => el.id === "c"))).toBeLessThan(rows.findIndex((r) => r.name === "Track 2"));
   });
 
-  it("any track holds clips and sounds alike, side by side, and a higher track is in front", () => {
+  it("sound has its own tracks under the others: neither goes on the other's, and a higher track is in front", () => {
     let doc = runCommand(scene(), "add_track", { id: "f" });
+    // the sound is not for the top track, so only the clip goes there
     doc = runCommand(doc, "set_track", { ids: ["a", "s"], track: { index: 0 } });
-    expect(names(doc).map((n) => n.replace("a s", "s a"))).toEqual(["Track 1: a", "Track 2: c b", "Track 3: s", "Track 4: "]);
-    // they play at the same time, so the sound went to the first free track under the clip; later on it fits beside it
-    const later = runCommand(runCommand(doc, "set_timing", { ids: ["s"], start: 10, end: 15 }), "set_track", { ids: ["s"], track: { index: 0 } });
-    expect(names(later)[0]).toBe("Track 1: s a");
+    expect(names(doc)).toEqual(["Track 1: a", "Track 2: c b", "Track 3: ", "Sound 1: s"]);
     // a is now in front of b and c, which stay as they were
     const order = doc.elements.f.childIds;
     expect(order.indexOf("a")).toBeGreaterThan(order.indexOf("b"));
     expect(order.indexOf("a")).toBeGreaterThan(order.indexOf("c"));
     expect(order.indexOf("b")).toBeLessThan(order.indexOf("c"));
     expect(runCommand(doc, "set_track", { ids: ["a"], track: { index: 0 } })).toBe(doc);
+    expect(runCommand(doc, "set_track", { ids: ["a"], track: { index: 3 } })).toBe(doc);
+  });
+
+  it("as many sound tracks as you like, counted on their own, so a new track on top never renumbers the music", () => {
+    let doc = runCommand(scene(), "add_track", { id: "f", sound: true });
+    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: a", "Sound 1: s", "Sound 2: "]);
+    // asked for in the other part, it stays in its own
+    doc = runCommand(runCommand(doc, "add_track", { id: "f", sound: true, index: 0, name: "Risers" }), "add_track", { id: "f", index: 9 });
+    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: a", "Track 3: ", "Risers: ", "Sound 2: s", "Sound 3: "]);
+    // an empty one stays a sound track when the file is opened again
+    expect(names(parseDoc(serializeDoc(doc)))).toEqual(names(doc));
+    doc = runCommand(doc, "rename_track", { id: "f", track: { index: 3 }, name: "Sound 9" });
+    expect(names(doc)[3]).toBe("Sound 1: ");
+  });
+
+  it("a sound is under all that is seen in Motion's list too, wherever it is asked to go", () => {
+    const doc = runCommand(scene(), "arrange_elements", { ids: ["s"], to: "top" });
+    expect(doc.elements.f.childIds).toEqual(["s", "a", "b", "c"]);
+    expect(names(doc)).toEqual(names(scene()));
+  });
+
+  it("a file from before sound had its own place opens with it at the bottom, and a track that held both becomes two that are heard the same", () => {
+    const old = structuredClone(scene());
+    const f = old.elements.f;
+    // music on top, then a quiet track with a clip and a sound, one after the other
+    f.tracks = [{ id: "m" }, { id: "x", name: "Mix", volume: 0.5 }, { id: "y", silent: true }, { id: "z" }];
+    Object.assign(old.elements.s, { track: "m" });
+    Object.assign(old.elements.c, { track: "x" });
+    Object.assign(old.elements.b, { track: "x" });
+    Object.assign(old.elements.a, { track: "y" });
+    old.elements.n = { ...structuredClone(old.elements.s), id: "n", track: "x", start: 12, end: 15 };
+    f.childIds = ["a", "b", "n", "c", "s"];
+    const opened = parseDoc(serializeDoc(old));
+    expect(names(opened)).toEqual(["Mix: c b", "Track 2: a", "Track 3: ", "Sound 1: s", "Mix: n"]);
+    expect(opened.elements.f.childIds.filter((id) => !["s", "n"].includes(id))).toEqual(["a", "b", "c"]);
+    expect(["a", "b", "c", "s", "n"].map((id) => loudness(opened, opened.elements[id]))).toEqual([0, 0.5, 0.5, 1, 0.5]);
+    expect(parseDoc(serializeDoc(opened)).elements).toEqual(opened.elements);
   });
 
   it("moving a thing down a track puts it behind what is above, and nothing else moves", () => {
     let doc = scene();
     doc = runCommand(doc, "create_element", { type: "text", id: "t", parentId: "f", x: 0, y: 0, width: 10, height: 10, props: { start: 0, end: 3 } });
-    doc = runCommand(doc, "add_track", { id: "f", index: 4 });
-    expect(names(doc)).toEqual(["Track 1: t", "Track 2: c b", "Track 3: a", "Track 4: s", "Track 5: "]);
-    const before = doc.elements.f.childIds.filter((id) => id !== "t");
-    doc = runCommand(doc, "set_track", { ids: ["t"], track: { index: 4 } });
-    expect(doc.elements.f.childIds).toEqual(["t", ...before]);
+    doc = runCommand(doc, "add_track", { id: "f", index: 3 });
+    expect(names(doc)).toEqual(["Track 1: t", "Track 2: c b", "Track 3: a", "Track 4: ", "Sound 1: s"]);
+    doc = runCommand(doc, "set_track", { ids: ["t"], track: { index: 3 } });
+    expect(doc.elements.f.childIds).toEqual(["s", "t", "a", "b", "c"]);
   });
 
   it("a new thing goes on the lowest track it fits on, or a new track on top", () => {
@@ -180,24 +214,24 @@ describe("tracks", () => {
     doc = runCommand(doc, "rename_track", { id: "f", track: { index: 0 }, name: "60s idea" });
     expect(names(doc)[0]).toBe("60s idea: ");
     doc = runCommand(doc, "delete_track", { id: "f", track: { index: 0 } });
-    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: a", "Track 3: s"]);
+    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: a", "Sound 1: s"]);
   });
 
   it("tracks are called by their place from the top, so the numbers are always in order", () => {
     let doc = runCommand(scene(), "add_track", { id: "f", index: 1 });
-    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: ", "Track 3: a", "Track 4: s"]);
+    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: ", "Track 3: a", "Sound 1: s"]);
     doc = runCommand(doc, "delete_track", { id: "f", track: { index: 0 } });
-    expect(names(doc)).toEqual(["Track 1: ", "Track 2: a", "Track 3: s"]);
+    expect(names(doc)).toEqual(["Track 1: ", "Track 2: a", "Sound 1: s"]);
   });
 
   it("a name you typed stays, also one Duet used to give, and it changes no other track's", () => {
     let doc = runCommand(scene(), "rename_track", { id: "f", track: { index: 1 }, name: "Sound 1" });
-    expect(names(doc)).toEqual(["Track 1: c b", "Sound 1: a", "Track 3: s"]);
+    expect(names(doc)).toEqual(["Track 1: c b", "Sound 1: a", "Sound 1: s"]);
     doc = parseDoc(serializeDoc(doc));
-    expect(names(doc)).toEqual(["Track 1: c b", "Sound 1: a", "Track 3: s"]);
+    expect(names(doc)).toEqual(["Track 1: c b", "Sound 1: a", "Sound 1: s"]);
     // Track and a number is how Duet counts, so typing it gives the name back to Duet
     doc = runCommand(doc, "rename_track", { id: "f", track: { index: 1 }, name: "Track 9" });
-    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: a", "Track 3: s"]);
+    expect(names(doc)).toEqual(["Track 1: c b", "Track 2: a", "Sound 1: s"]);
     expect(runCommand(doc, "rename_track", { id: "f", track: { index: 1 }, name: "Track 9" })).toBe(doc);
     expect(parseDoc(serializeDoc(doc)).elements.f.tracks).toEqual(doc.elements.f.tracks);
   });
@@ -216,7 +250,7 @@ describe("tracks", () => {
     expect(doc.elements.b).toBeUndefined();
     expect(doc.elements.c).toBeUndefined();
     expect(doc.elements.f.childIds).toEqual(["s", "a"]);
-    expect(names(doc)).toEqual(["Track 1: a", "Track 2: s"]);
+    expect(names(doc)).toEqual(["Track 1: a", "Sound 1: s"]);
   });
 
   it("pastes clips onto a picked track, the first one starting at the playhead", () => {
@@ -258,7 +292,7 @@ describe("tracks", () => {
     Object.assign(old.elements.c, { track: "c1" });
     Object.assign(old.elements.w1, { track: "t1" });
     const opened = parseDoc(serializeDoc(old));
-    expect(names(opened)).toEqual(["Track 1: w1", "Track 2: w3", "Track 3: c b", "My clips: a", "Track 5: s"]);
+    expect(names(opened)).toEqual(["Track 1: w1", "Track 2: w3", "Track 3: c b", "My clips: a", "Sound 1: s"]);
     expect(opened.elements.f.tracks!.some((t) => "kind" in t)).toBe(false);
     expect(loudness(opened, opened.elements.s)).toBe(0);
     expect(opened.elements.f.childIds).toEqual(old.elements.f.childIds);

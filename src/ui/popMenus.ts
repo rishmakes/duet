@@ -285,8 +285,9 @@ export function gapMenu(closeGap: () => void): MenuEntry[] {
 
 /** A track's name in Edit. `clips` is how many go with it if it is deleted, so the menu says so first (#399). */
 export function trackMenu(sceneId: string, index: number, clips: number, rename: () => void): MenuEntry[] {
+  const sound = !!currentDoc().elements[sceneId]?.tracks?.[index]?.sound;
   const add = (by: 0 | 1) => () => {
-    dispatch("add_track", { id: sceneId, index: index + by });
+    dispatch("add_track", { id: sceneId, index: index + by, sound });
     pickTrack({ frameId: sceneId, index: index + by });
     select([sceneId]);
   };

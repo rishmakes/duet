@@ -16,7 +16,7 @@ type Thing = [id: string, type: "video" | "sound" | "text", track: string, start
 function scene(tracks: string[], things: Thing[]): Doc {
   let doc = runCommand(emptyDoc(), "create_element", { type: "frame", id: "f", x: 0, y: 0, width: 100, height: 100 });
   doc = structuredClone(runCommand(doc, "set_duration", { id: "f", seconds: 60 }));
-  doc.elements.f.tracks = tracks.map((id) => ({ id, name: id }));
+  doc.elements.f.tracks = tracks.map((id) => ({ id, name: id, ...(id.startsWith("S") ? { sound: true as const } : {}) }));
   // back to front: the lowest track first
   for (const [id, type, track, start, end] of [...things].sort((a, b) => tracks.indexOf(b[2]) - tracks.indexOf(a[2]))) doc = runCommand(doc, "create_element", { type, id, parentId: "f", x: 0, y: 0, width: 10, height: 10, props: { start, end, track, ...(type === "text" ? {} : { src: `/${id}.mp4` }) } });
   return doc;
@@ -66,26 +66,19 @@ describe("a clip stays on the track it was put on", () => {
     let seed = 7;
     const pick = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
     for (let round = 0; round < 20; round++) {
-      let doc = scene(["1", "2", "3", "4", "5"], Array.from({ length: 10 }, (_, i): Thing => [`c${i}`, i === 9 ? "sound" : i % 4 === 3 ? "text" : "video", String((i % 5) + 1), i * 5, i * 5 + 4]));
+      const ids = ["1", "2", "3", "S1", "S2"];
+      let doc = scene(ids, Array.from({ length: 10 }, (_, i): Thing => [`c${i}`, i % 5 > 2 ? "sound" : i % 4 === 3 ? "text" : "video", ids[i % 5], i * 5, i * 5 + 4]));
       for (let step = 0; step < 20; step++) {
         const all = kids(doc);
         const el = all[pick(all.length)];
         const before = new Map(all.map((k) => [k.id, k.track]));
         const to = pick(5);
-        const last = doc;
         doc = drag(doc, el.id, to, pick(550) / 10, pick(3) === 0);
-        // it goes where it is dropped; a sound dropped on a clip, or a clip on a sound, goes beside it, as neither cuts the other
-        const me = doc.elements[el.id];
-        const other = kids(doc).some((k) => k.track === String(to + 1) && (k.type === "sound") !== (me.type === "sound") && Math.min(k.end, me.end) - Math.max(k.start, me.start) > 0.031);
         const others = kids(doc).filter((k) => k.id !== el.id && before.has(k.id));
         for (const k of others) expect(k.track, `${k.id} when ${el.id} was dragged`).toBe(before.get(k.id));
         holds(doc);
-        if (other) {
-          expect(track(doc, el.id)).not.toBe(String(to + 1));
-          doc = last;
-          continue;
-        }
-        expect(track(doc, el.id)).toBe(String(to + 1));
+        // it goes where it is dropped; on a track of the other kind it stays on its own
+        expect(track(doc, el.id)).toBe(ids[to].startsWith("S") === (el.type === "sound") ? ids[to] : before.get(el.id));
         expect(doc.elements.f.tracks!.length).toBe(5);
       }
       const opened = parseDoc(serializeDoc(doc));
@@ -94,24 +87,70 @@ describe("a clip stays on the track it was put on", () => {
   });
 });
 
-describe("sound and picture on one track", () => {
-  const mixed = () => scene(["1", "2"], [["s1", "sound", "1", 0, 4], ["v", "video", "1", 4, 10], ["s2", "sound", "1", 12, 15], ["x", "sound", "2", 30, 35]]);
+describe("sound and picture never cut each other (#399)", () => {
+  const both = () => scene(["1", "S1", "S2"], [["v", "video", "1", 4, 10], ["w", "video", "1", 10, 20], ["m", "sound", "S2", 0, 20], ["x", "sound", "S1", 30, 35]]);
+  const item = (id: string, type: "video" | "sound", seconds: number) => ({ id, type, src: `/${id}`, name: id, seconds, width: 100, height: 100 });
+  const spans = (doc: Doc, ...ids: string[]) => ids.map((id) => [doc.elements[id].start, doc.elements[id].end, track(doc, id)]);
+  const same = (doc: Doc, out: Doc, ...ids: string[]) => expect(spans(out, ...ids)).toEqual(spans(doc, ...ids));
 
-  it("a sound dropped on a clip goes to the track under it, and cuts nothing on the way", () => {
-    const doc = drag(mixed(), "x", 0, 3);
-    expect(track(doc, "x")).toBe("2");
-    expect(["s1", "v", "s2"].map((id) => [doc.elements[id].start, doc.elements[id].end, track(doc, id)])).toEqual([[0, 4, "1"], [4, 10, "1"], [12, 15, "1"]]);
-    holds(doc);
+  it("music dropped over footage lands on a sound track that is free, and cuts nothing", () => {
+    const doc = both();
+    const out = runCommand(doc, "place_media", { id: "f", items: [item("n", "sound", 6)], at: 5, track: { index: 0 } });
+    expect(spans(out, "n")).toEqual([[5, 11, "S1"]]);
+    same(doc, out, "v", "w", "m", "x");
+    // with none free, on a new one at the bottom, also while pushing
+    const more = runCommand(out, "place_media", { id: "f", items: [item("o", "sound", 6)], at: 5, track: { index: 0 }, push: true });
+    expect(row(more, more.elements.o)).toBe(3);
+    expect(more.elements.f.tracks![3].sound).toBe(true);
+    same(out, more, "v", "w", "m", "x", "n");
+    holds(more);
   });
 
-  it("pushing moves all that is later on the track along, sound and picture alike", () => {
-    const doc = drag(mixed(), "x", 0, 11, true);
-    expect([track(doc, "x"), track(doc, "s2")]).toEqual(["1", "1"]);
-    expect(doc.elements.s2.start).toBe(16);
-    let along = scene(["1"], [["a", "video", "1", 0, 4], ["s", "sound", "1", 4, 6], ["b", "video", "1", 6, 9]]);
-    along = runTogether(along, (now, run) => run(run(now, "set_timing", { ids: ["a"], start: 1, end: 5 }), "make_room", { ids: ["a"], push: true, after: 4 }));
-    expect(["a", "s", "b"].map((id) => [along.elements[id].start, track(along, id)])).toEqual([[1, "1"], [5, "1"], [7, "1"]]);
-    holds(along);
+  it("dropped on a sound track it covers the sound there, or pushes it along, and no clip moves", () => {
+    const doc = both();
+    const out = runCommand(doc, "place_media", { id: "f", items: [item("n", "sound", 6)], at: 5, track: { index: 2 } });
+    expect(spans(out, "m", "n")).toEqual([[0, 5, "S2"], [5, 11, "S2"]]);
+    same(doc, out, "v", "w", "x");
+    const pushed = runCommand(doc, "place_media", { id: "f", items: [item("n", "sound", 6)], at: 30, track: { index: 1 }, push: true });
+    expect(spans(pushed, "n", "x")).toEqual([[30, 36, "S1"], [36, 41, "S1"]]);
+    same(doc, pushed, "v", "w", "m");
+    holds(pushed);
+  });
+
+  it("a clip dropped on sound gets a track on top, and cuts nothing", () => {
+    const doc = both();
+    const out = runCommand(doc, "place_media", { id: "f", items: [item("n", "video", 6)], at: 5, track: { index: 2 } });
+    expect(row(out, out.elements.n)).toBe(0);
+    expect(out.elements.f.tracks!.length).toBe(4);
+    same(doc, out, "v", "w", "m", "x");
+    holds(out);
+  });
+
+  it("dropped at a sound track's top edge, a sound gets a new sound track just above it", () => {
+    const out = runCommand(both(), "place_media", { id: "f", items: [item("n", "sound", 6)], at: 5, track: { index: 2 }, aside: true });
+    expect(out.elements.f.tracks!.map((t) => [t.id === out.elements.n.track, !!t.sound])).toEqual([[false, false], [false, true], [true, true], [false, true]]);
+    holds(out);
+  });
+
+  it("on top, all kinds cut each other: a text dropped on a clip replaces it there", () => {
+    const doc = drag(scene(["1", "2"], [["t", "text", "1", 0, 2], ["v", "video", "2", 0, 10]]), "t", 1, 8);
+    expect(spans(doc, "v", "t")).toEqual([[0, 8, "2"], [8, 10, "2"]]);
+  });
+
+  it("pushing moves only what is on that track along", () => {
+    const doc = both();
+    const out = runTogether(doc, (now, run) => run(run(now, "set_timing", { ids: ["v"], start: 6, end: 12 }), "make_room", { ids: ["v"], push: true, after: 10 }));
+    expect(spans(out, "w")).toEqual([[12, 22, "1"]]);
+    same(doc, out, "m", "x");
+  });
+
+  it("a sound pasted with a clip's track picked goes on a sound track", () => {
+    const doc = both();
+    const payload = { rootIds: ["x"], elements: { x: doc.elements.x }, origins: { x: { x: 0, y: 0 } } };
+    const out = runCommand(doc, "paste_elements", { payload, parentId: "f", idMap: { x: "x2" }, track: { index: 0 }, at: 31 } as never);
+    expect(spans(out, "x2")).toEqual([[31, 36, "S2"]]);
+    same(doc, out, "v", "w", "m", "x");
+    holds(out);
   });
 });
 

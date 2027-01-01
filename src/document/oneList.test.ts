@@ -9,7 +9,7 @@ function stackOf(tracks: string[], list?: string, more: Record<number, Partial<L
       .filter((s) => s.trim())
       .map((s): Layer => {
         const [id, start, end] = s.trim().split(" ");
-        return { id, start: +start, end: +end, track: `t${i}`, ...(id.startsWith("M") ? { sound: true } : {}) };
+        return { id, start: +start, end: +end, track: `t${i}` };
       }),
   );
   const order = list?.split(" ") ?? layers.map((l) => l.id);
@@ -146,14 +146,9 @@ describe("one list for Edit and Motion (#399)", () => {
       expect(edit(added)).toEqual(["v n", "M"]);
     });
 
-    it("sound dropped on a clip goes to the nearest free track, below when it can, and a clip dropped on sound above", () => {
-      const s = stackOf(["v 0 3", "M 0 3", ""], "v M");
-      expect(edit(put(s, "M", "t0"))).toEqual(["v", "M", ""]);
-      expect(edit(put(stackOf(["", "M 0 3", "v 0 3"], "M v"), "v", "t1"))).toEqual(["v", "M", ""]);
-      expect(edit(put(stackOf(["v 0 3", "w 0 3", "M 0 3"], "v w M"), "M", "t0"))).toEqual(["v", "w", "M"]);
-      // with room on both sides
-      expect(edit(put(stackOf(["", "v 0 3", "", "M 0 3"], "v M"), "M", "t1"))).toEqual(["", "v", "M", ""]);
-      expect(edit(put(stackOf(["v 0 3", "", "M 0 3", ""], "v M"), "v", "t2"))).toEqual(["", "v", "M", ""]);
+    it("put where another plays, it goes to the nearest free track above, never under it out of sight", () => {
+      expect(edit(put(stackOf(["", "a 0 3", "b 0 3", ""], "a b"), "b", "t1"))).toEqual(["b", "a", "", ""]);
+      expect(edit(put(stackOf(["v 0 3", "w 0 3", "x 0 3"], "v w x"), "x", "t1"))).toEqual(["v", "x", "w", ""]);
     });
 
     it("a track Duet made goes when it is empty, one the designer made stays", () => {
@@ -198,7 +193,7 @@ describe("one list for Edit and Motion (#399)", () => {
     const next = dice(7);
     for (let k = 0; k < 150; k++) {
       const n = 5 + next(4);
-      let s: Stack = { list: Array.from({ length: n }, (_, i) => ({ id: `e${i}`, start: i * 4, end: i * 4 + 4, track: "t0", sound: next(5) === 0 })), lanes: [{ id: "t0" }] };
+      let s: Stack = { list: Array.from({ length: n }, (_, i) => ({ id: `e${i}`, start: i * 4, end: i * 4 + 4, track: "t0" })), lanes: [{ id: "t0" }] };
       for (let m = 0; m < 25; m++) {
         const x = s.list[next(n)];
         const start = next(n * 4);
@@ -213,7 +208,7 @@ describe("one list for Edit and Motion (#399)", () => {
     for (let k = 0; k < 300; k++) {
       const list: Layer[] = [0, 1, 2, 3].map((i) => ({ id: `c${i}`, start: i * 3, end: i * 3 + 3, track: "caps", bond: "captions" }));
       for (let i = 0; i < 4; i++) list.push({ id: `v${i}`, start: i * 3, end: i * 3 + 3, track: "clips", ...(i < 2 ? { bond: "cut" } : {}) });
-      list.push({ id: "M", start: 0, end: 12, track: "music", sound: true }, { id: "X", start: 0, end: 12, track: "x" }, { id: "Y", start: 2, end: 7, track: "y" });
+      list.push({ id: "M", start: 0, end: 12, track: "music" }, { id: "X", start: 0, end: 12, track: "x" }, { id: "Y", start: 2, end: 7, track: "y" });
       let s: Stack = { list, lanes: [{ id: "caps", closed: true }, { id: "clips" }, { id: "music", switches: "silent" }, { id: "x" }, { id: "y" }] };
       for (let m = 0; m < 15; m++) {
         const id = ["X", "Y", "M", "v2", "v3"][next(5)];

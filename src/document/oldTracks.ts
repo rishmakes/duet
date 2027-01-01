@@ -1,16 +1,22 @@
+import { CAPTIONS_TRACK } from "./captions";
 import { agrees, listFollows, together } from "./oneList";
-import { layerOf, newTrackId, stackOf, trackKind, type TrackKind, type TrackRow } from "./tracks";
+import { isSound, layerOf, newTrackId, partsOf, takeTracks, withParts, type TrackRow } from "./tracks";
 import type { Doc, El, Track } from "./types";
 
 /**
- * Files from before the one list (31 Dec 2026), made ready once, when they are opened. Every track stays as Edit showed it and the
- * picture stays as it was; from then on the one list decides (settleTracks), and nothing else in Duet knows how it used to be.
+ * Files from before the one list (31 Dec 2026), and from before sound had its own place (1 Jan 2027), made ready once, when they are
+ * opened. The picture stays as it was and nothing sounds different; from then on settleTracks decides, and nothing else in Duet
+ * knows how it used to be.
  */
 
 const overlap = (a: El, b: El, frame: El) => together(layerOf(a, frame), layerOf(b, frame));
 
 /** Whether a thing is seen. A sound is only heard, so in an old file it says nothing about what is in front. */
-const seen = (el: El) => el.type !== "sound";
+const seen = (el: El) => !isSound(el);
+
+/** What a thing was on the timeline then: a video clip, a sound, or a title (text and shapes). */
+type TrackKind = "clips" | "sound" | "titles";
+const trackKind = (el: El): TrackKind => (el.type === "video" ? "clips" : isSound(el) ? "sound" : "titles");
 
 /** A track as files from before 31 Oct 2026 saved it: each held one kind of thing. */
 type KindTrack = Track & { kind?: TrackKind };
@@ -157,6 +163,33 @@ function asPictured(from: Row[], items: El[], frame: El, up: boolean): Row[] {
 }
 
 /**
+ * Sound in its own place, under all that is seen (#399). A track that held both becomes two, one for each, with the same switches, so
+ * nothing is heard or hidden that was not. An empty track goes with the one above it. Changes the document it is given.
+ */
+function soundApart(doc: Doc, frame: El) {
+  const things = frame.childIds.map((id) => doc.elements[id]).filter((el) => !!el);
+  const parts: [Track[], Track[]] = [[], []];
+  let last = false;
+  for (const { sound, ...track } of frame.tracks ?? []) {
+    const heard = things.filter((el) => el.track === track.id && isSound(el));
+    const both = heard.length > 0 && things.some((el) => el.track === track.id && seen(el));
+    if (both) {
+      parts[0].push(track);
+      const { name, typed, ...switches } = track;
+      const own: Track = { ...switches, ...(name && name !== CAPTIONS_TRACK ? { name, ...(typed ? { typed } : {}) } : {}), id: newTrackId(), sound: true };
+      parts[1].push(own);
+      for (const el of heard) el.track = own.id;
+      last = false;
+      continue;
+    }
+    last = heard.length > 0 || (!things.some((el) => el.track === track.id) && (!!sound || last));
+    parts[last ? 1 : 0].push(last ? { ...track, sound: true } : track);
+  }
+  frame.tracks = parts.flat();
+  frame.childIds = [...things.filter(isSound), ...things.filter(seen)].map((el) => el.id);
+}
+
+/**
  * A scene from a file, made ready: every thing has its track, and the list and the tracks say the same. A file where the picture and
  * the tracks disagree gets its tracks from the picture. A sound that Motion listed away from its track goes beside it.
  * Changes the document it is given.
@@ -165,12 +198,10 @@ export function openTracks(doc: Doc, frameId: string) {
   const frame = doc.elements[frameId];
   const things = frame.childIds.map((id) => doc.elements[id]).filter((el) => !!el);
   if (!things.length) return;
-  const pictures = (f: El) => {
-    const stack = stackOf(doc, f);
-    return agrees({ ...stack, list: stack.list.filter((l) => !l.sound) });
-  };
+  // as the file has them: which tracks are for sound is looked at after
+  const plain = { ...frame, tracks: frame.tracks?.map(({ sound: _, ...t }) => t) };
   const placed = hasTracks(frame) && things.every((el) => frame.tracks!.some((t) => t.id === el.track));
-  if (!placed || !pictures(frame)) {
+  if (!placed || !agrees(partsOf(doc, plain)[0])) {
     const tracks: Track[] = [];
     for (const row of rowsAsDrawn(doc, frame)) {
       const { kind: _, ...track }: KindTrack = row.track ?? { id: newTrackId() };
@@ -179,9 +210,8 @@ export function openTracks(doc: Doc, frameId: string) {
     }
     frame.tracks = tracks;
   }
-  const stack = stackOf(doc, frame);
-  if (agrees(stack)) return;
-  const sounds = stack.list.filter((l) => l.sound).map((l) => l.id);
-  const { list } = listFollows({ ...stack, list: [] }, stack, sounds);
-  frame.childIds = list.map((l) => l.id).reverse();
+  soundApart(doc, frame);
+  const [picture, sound] = partsOf(doc, frame);
+  if (agrees(sound)) return;
+  takeTracks(doc, frameId, withParts(doc, frame, [picture, listFollows({ ...sound, list: [] }, sound, sound.list.map((l) => l.id))], !!frame.builtInMotion));
 }

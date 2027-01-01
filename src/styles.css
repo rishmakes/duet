@@ -3999,21 +3999,72 @@ option {
   background: var(--time-sound-soft);
 }
 
-/* Edit: a video shows its frames and a sound its loudness, so these rows are taller */
+/* Edit: pictures on top and sound under them, in the height there is, each going up and down by itself (#399). Sideways they go together, with the ruler */
+.time.cut .time-lanes {
+  overflow-y: hidden;
+}
+.time.cut .time-inner {
+  height: 100%;
+}
+.time.cut .time-row.ruler {
+  flex: none;
+}
+.time-part {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  /* cut off without a scroll box: inside one, the names would not stay on the left */
+  overflow-y: clip;
+  display: flex;
+  flex-direction: column;
+}
+.time-part-in {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+.time-part .time-row.time-fill {
+  min-height: 0;
+}
+.time-part-bar {
+  display: none;
+  position: absolute;
+  top: var(--bar-top);
+  left: calc(var(--sl, 0px) + var(--wide) - 10px);
+  width: 6px;
+  height: max(16px, var(--bar-h));
+  border-radius: 3px;
+  background: var(--muted);
+  opacity: 0.45;
+  z-index: 8;
+}
+.time-part[data-scrolls]:hover > .time-part-bar {
+  display: block;
+}
+.time-part-bar:hover,
+.time-part-bar:active {
+  opacity: 0.8;
+}
+.time.cut .time-row.time-split {
+  flex: none;
+  height: 26px;
+  background: var(--panel-2);
+  border-block: 1px solid var(--seam);
+  cursor: row-resize;
+  z-index: 5;
+}
+.time-split .time-name {
+  gap: 4px;
+  padding-right: 6px;
+}
 /* every row but the ruler: the ruler stays pinned on top while the tracks scroll under it */
 .time.cut .time-row:not(.ruler) {
   position: relative;
-}
-.time.cut .time-row.footage {
-  height: 48px;
 }
 .time.cut .time-span.video,
 .time.cut .time-span.sound {
   height: 40px;
   overflow: hidden;
-}
-.time.cut .time-row.footage.has-video {
-  height: 80px;
 }
 .time.cut .time-span.video {
   height: 72px;
@@ -8959,11 +9010,9 @@ input.chathome-name.rename {
   font-size: 10px;
   color: var(--accent);
 }
-.time.cut .time-row.track-add-row {
-  height: 40px;
-}
 .track-add {
   font-size: 11px;
+  padding: 1px 7px;
 }
 .ctx-item.danger {
   color: #ff7a6e;
