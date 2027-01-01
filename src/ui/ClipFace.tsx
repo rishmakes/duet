@@ -27,22 +27,28 @@ function ClipFace({ el, from, pps, width, height, on, off }: { el: El; from: num
   const [frames, setFrames] = useState<HTMLImageElement | null>(() => readyFrames.get(el.src)?.img ?? null);
   const [loud, setLoud] = useState<Uint8Array | null>(() => readyLoud.get(el.src) ?? null);
   const video = el.type === "video";
+  // until its pictures are there, or it is known that they cannot be made, a soft light goes along the bar (#399)
+  const [waiting, setWaiting] = useState(() => video && !readyFrames.has(el.src));
 
   useEffect(() => {
     let live = true;
     const kept = readyFrames.get(el.src);
+    setWaiting(video && !kept);
     if (video && kept) {
       setStrip(kept.strip);
       setFrames(kept.img);
     } else if (video) {
       void stripOf(el.src).then((s) => {
-        if (!live || !s) return;
+        if (!live) return;
+        if (!s) return setWaiting(false);
         const img = new Image();
+        img.onerror = () => live && setWaiting(false);
         img.onload = () => {
           readyFrames.set(el.src, { strip: s, img });
           if (!live) return;
           setStrip(s);
           setFrames(img);
+          setWaiting(false);
         };
         img.src = convertFileSrc(s.path);
       });
@@ -98,7 +104,12 @@ function ClipFace({ el, from, pps, width, height, on, off }: { el: El; from: num
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [video, strip, frames, loud, el.clipFrom, el.speed, from, pps, width, height, on, off]);
 
-  return <canvas ref={canvas} className={`clip-face ${video ? "frames" : "wave"}`} style={{ width, height }} aria-hidden />;
+  return (
+    <>
+      <canvas ref={canvas} className={`clip-face ${video ? "frames" : "wave"}`} style={{ width, height }} aria-hidden />
+      {waiting && <i className="clip-wait" data-name="clip-wait" style={{ width, height: height - VIDEO_WAVE }} aria-hidden />}
+    </>
+  );
 }
 
 /** Every edit makes a new copy of each thing, so a bar is drawn again only when what it shows changed. */

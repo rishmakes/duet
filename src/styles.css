@@ -4187,6 +4187,35 @@ option {
   pointer-events: none;
   border-radius: var(--r-sm);
 }
+/* a clip whose small pictures are still being made: a soft light goes along where they will be. It waits a moment before it shows, so nothing flashes when they are ready at once (#399) */
+.clip-wait {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: hidden;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  pointer-events: none;
+  opacity: 0;
+  animation: clip-wait-in 0.2s ease-out 0.2s forwards;
+}
+.clip-wait::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 22%, transparent), transparent);
+  animation: moved-loading 1.6s ease-in-out infinite;
+}
+@keyframes clip-wait-in {
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .clip-wait::after {
+    animation: none;
+    width: 100%;
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+}
 .clip-face.wave {
   color: var(--time-sound);
 }
