@@ -42,7 +42,7 @@ export interface Stack {
 export const TOUCH = 0.03;
 
 /** Whether two layers play at the same time. Ones that only touch do not. */
-export function together(a: Layer, b: Layer): boolean {
+export function together(a: Pick<Layer, "start" | "end">, b: Pick<Layer, "start" | "end">): boolean {
   // something as short as a flash still counts, so it may only touch by half of itself
   const slack = Math.min(TOUCH + 0.0001, (a.end - a.start) / 2, (b.end - b.start) / 2);
   return Math.min(a.end, b.end) - Math.max(a.start, b.start) > slack;

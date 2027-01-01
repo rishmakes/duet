@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { El, Track } from "../document/types";
 import type { TrackRow } from "../document/tracks";
-import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep } from "./timelineRoom";
+import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep } from "./timelineRoom";
 import type { DragRowSnap } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
@@ -86,6 +86,18 @@ describe("heldAt: a clip pulled up or down (#505)", () => {
     expect(one(1, 900)).toEqual({ row: 3, by: 134 });
   });
 
+  it("a track where it cannot be is passed over: it lands above or below, whichever it leans to", () => {
+    // from the bottom track up, with music on the one above it (80 up); the next is 134 up, so halfway is 67
+    const free = (rows: number) => rows !== -1;
+    expect([-60, -66, -68].map((d) => heldAt(spans, [3], 3, d, free).row)).toEqual([3, 3, 1]);
+    // it goes with the hand over it, and is never more than 8 pixels behind
+    for (let d = -130; d <= 0; d += 1) expect(Math.abs(heldAt(spans, [3], 3, d, free).by - d)).toBeLessThanOrEqual(8.01);
+    expect(heldAt(spans, [3], 3, -80, free).by).not.toBeCloseTo(-80, 5);
+    // right in the middle it goes up; with no room anywhere it behaves as if there were, and the drop makes a track
+    expect(heldAt(spans, [1], 1, 0, (rows) => rows !== 0).row).toBe(0);
+    expect(heldAt(spans, [3], 3, -80, () => false).row).toBe(2);
+  });
+
   it("clips held together go as many tracks, only as far as there is room for all (#444)", () => {
     expect(heldAt(spans, [1, 2], 1, -500)).toEqual({ row: 0, by: -54 });
     expect(heldAt(spans, [1, 2], 2, -500)).toEqual({ row: 1, by: -54 });
@@ -99,10 +111,10 @@ describe("freezeDragRows (#499)", () => {
   const track = (id: string): Track => ({ id, name: id });
   const row = (id: string, ...items: El[]): TrackRow => ({ index: 0, name: id, track: track(id), items });
   const snap: DragRowSnap[] = [65, 65, 80].map((height, i) => ({ key: `t${i}`, height, name: `Track ${i + 1}`, saved: track(`t${i}`) }));
-  const shown = (live: TrackRow[]) => freezeDragRows(snap, live).map((r) => r.items.map((el) => el.id).join(" "));
+  const shown = (live: TrackRow[], held = new Map<string, number>()) => freezeDragRows(snap, live, held).map((r) => r.items.map((el) => el.id).join(" "));
 
   it("keeps every row, its height and its name, also when it is empty", () => {
-    const out = freezeDragRows(snap, [row("t0", item("a")), row("t1", item("b"), item("c")), row("t2")]);
+    const out = freezeDragRows(snap, [row("t0", item("a")), row("t1", item("b"), item("c")), row("t2")], new Map());
     expect(out.map(({ key, height, name, saved }) => ({ key, height, name, saved }))).toEqual(snap);
     expect(out.map((r) => r.items.map((el) => el.id))).toEqual([["a"], ["b", "c"], []]);
   });
@@ -116,24 +128,14 @@ describe("freezeDragRows (#499)", () => {
     expect(shown([row("t0", item("a")), row("t1", item("b")), row("new", item("m", "sound")), row("t2")])).toEqual(["a", "b m", ""]);
     expect(shown([row("t0"), row("t1"), row("t2"), row("new", item("x"))])).toEqual(["", "", "x"]);
   });
-});
 
-// in Layers a clip's bar pulled up or down puts its layer on that row, as pulling its name does (#160)
-describe("layerIndexFor", () => {
-  // the frame keeps a (back), b, c (front); the rows show c, b, a
-  const kids = ["a", "b", "c"];
-  const rows = ["c", "b", "a"];
-  it("pulled up onto a row, the layer goes in front of the one there", () => {
-    expect(layerIndexFor(kids, rows, 2, 0)).toBe(3); // a in front of c
-    expect(layerIndexFor(kids, rows, 2, 1)).toBe(2); // a in front of b
-  });
-  it("pulled down onto a row, it goes behind the one there", () => {
-    expect(layerIndexFor(kids, rows, 0, 2)).toBe(0); // c behind a
-    expect(layerIndexFor(kids, rows, 0, 1)).toBe(1); // c behind b
-  });
-  it("on its own row, or a row with no layer, nothing moves", () => {
-    expect(layerIndexFor(kids, rows, 1, 1)).toBeNull();
-    expect(layerIndexFor(kids, [...rows, undefined], 1, 3)).toBeNull();
+  it("what is held stays in its own row, one piece, and the row it lands on is marked", () => {
+    const live = [row("t0", item("x"), item("a")), row("t1", item("b")), row("t2")];
+    const held = new Map([["x", 2]]);
+    expect(shown(live, held)).toEqual(["a", "b", "x"]);
+    expect(freezeDragRows(snap, live, held).map((r) => r.target)).toEqual([true, false, false]);
+    // on a track made on the way: the row it was dropped on
+    expect(freezeDragRows(snap, [row("t0"), row("new", item("x")), row("t1", item("b")), row("t2")], held).map((r) => r.target)).toEqual([false, true, false]);
   });
 });
 

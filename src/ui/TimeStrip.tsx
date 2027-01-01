@@ -33,11 +33,12 @@ import { DEFAULT_TRACK_H, NO_HEIGHTS, TIME_MIN_H, TRACK_MAX_H, TRACK_MIN_H, getL
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
-import { freezeDragRows, keepsGap, layerIndexFor, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep } from "./timelineRoom";
+import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC, keyWords } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
+import { together } from "../document/oneList";
 import { rowLook, trackRows } from "../document/tracks";
 import type { TrackRow } from "../document/tracks";
 import { pickTrack, usePickedTrack } from "./pickedTrack";
@@ -140,27 +141,36 @@ export default function TimeStrip() {
   const rowsRef = useRef<{ key: string; name: string; items: El[]; track?: { index: number } }[]>([]);
   // row count, keys, names and heights frozen while dragging a clip between tracks, so rows never flip or jump mid-drag (#499)
   const [dragSnap, setDragSnap] = useState<DragRowSnap[] | null>(null);
-  // the clips in the hand, each with where its middle is on screen: between two tracks it shows between them (#505)
-  const inHand = useRef<Map<string, number> | null>(null);
-  const showInHand = () => {
-    if (!inHand.current) return;
-    for (const bar of lanes.current?.querySelectorAll<HTMLElement>("[data-clip-id]") ?? []) {
-      const y = inHand.current.get(bar.dataset.clipId!);
-      const row = bar.closest("[data-row]")?.getBoundingClientRect();
-      if (y === undefined || !row) continue;
-      bar.dataset.held = "in-hand";
-      bar.style.transform = `translateY(${y - (row.top + row.bottom) / 2}px)`;
+  // the clips in the hand: they stay in their own row, each one piece in one size, and only show as far up or down as the hand went (#505)
+  const inHand = useRef<Map<string, number>>(new Map());
+  const barsInHand = () => [...(lanes.current?.querySelectorAll<HTMLElement>("[data-clip-id]") ?? [])].filter((b) => inHand.current.has(b.dataset.clipId!));
+  const showInHand = (down: number) => {
+    for (const bar of barsInHand()) {
+      bar.dataset.held = "";
+      bar.style.transform = `translateY(${down}px)`;
     }
   };
-  useLayoutEffect(showInHand);
-  // let go, they slide the last bit onto their track
+  // let go, each is drawn on its track, and slides the last bit onto it
   const letDown = () => {
-    inHand.current = null;
-    for (const bar of lanes.current?.querySelectorAll<HTMLElement>("[data-held='in-hand']") ?? []) {
-      bar.dataset.held = "landing";
+    const middle = (b: HTMLElement) => b.getBoundingClientRect().top + b.getBoundingClientRect().height / 2;
+    const from = new Map(barsInHand().map((b) => [b.dataset.clipId!, middle(b)]));
+    for (const bar of barsInHand()) {
+      delete bar.dataset.held;
       bar.style.transform = "";
-      setTimeout(() => bar.dataset.held === "landing" && delete bar.dataset.held, 150);
     }
+    requestAnimationFrame(() => {
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!still && !inHand.current.size)
+        for (const bar of lanes.current?.querySelectorAll<HTMLElement>("[data-clip-id]") ?? []) {
+          const was = from.get(bar.dataset.clipId!);
+          if (was === undefined || Math.abs(was - middle(bar)) < 1) continue;
+          bar.dataset.held = "";
+          bar.animate([{ transform: `translateY(${was - middle(bar)}px)` }, { transform: "none" }], { duration: 120, easing: "ease-out" }).onfinish = () => {
+            if (!inHand.current.has(bar.dataset.clipId!)) delete bar.dataset.held;
+          };
+        }
+    });
+    inHand.current = new Map();
   };
   const [wide, setWide] = useState(600);
   const [zoom, setZoom] = useState(1);
@@ -852,6 +862,8 @@ export default function TimeStrip() {
     track?: { index: number };
     /** The saved track behind a row in Edit, for its switches. */
     saved?: Track | null;
+    /** While a clip is held: whether it lands here. */
+    target?: boolean;
   }
 
   const trackRow = (): DisplayRow[] => {
@@ -863,13 +875,14 @@ export default function TimeStrip() {
       select([frame.id]);
     };
     if (dragSnap) {
-      return freezeDragRows(dragSnap, live).map((r, index) => ({
+      return freezeDragRows(dragSnap, live, inHand.current).map((r, index) => ({
         key: r.key,
         name: r.name,
         height: r.height,
         items: r.items,
         track: { index },
         saved: r.saved,
+        target: r.target,
         onClick: pickRow(index),
       }));
     }
@@ -1158,9 +1171,9 @@ export default function TimeStrip() {
       name: sr.name,
       saved: frame.tracks?.[ri] ?? null,
     }));
+    const all = [el.id, ...others.map((o) => o.id)];
+    const placed = all.filter((id) => rowOf(id) >= 0);
     let moved = false;
-    // in Layers, a bar pulled onto another row puts its layer there, in front of or behind that one (#160)
-    let reordered = false;
     // an edge dragged with Cmd held, which moves the clips after it too
     let rippled = false;
     let lastMove: PointerEvent | null = null;
@@ -1171,8 +1184,11 @@ export default function TimeStrip() {
     const move = (ev: PointerEvent) => {
       lastMove = ev;
       const by = (ev.clientX - from + (lanes.current?.scrollLeft ?? scrollFrom) - scrollFrom) / pps;
-      if (Math.abs(ev.clientX - from) < 2 && (part !== "all" || Math.abs(ev.clientY - fromY) < 6) && !moved) return;
-      if (!moved && part === "all" && look === "cut") setDragSnap(startSnap);
+      if (Math.abs(ev.clientX - from) < 2 && (part !== "all" || look !== "cut" || Math.abs(ev.clientY - fromY) < 6) && !moved) return;
+      if (!moved && part === "all" && look === "cut") {
+        inHand.current = new Map(placed.map((id) => [id, rowOf(id)]));
+        setDragSnap(startSnap);
+      }
       moved = true;
       const noSnap = snapOff();
       if (part === "all") {
@@ -1201,16 +1217,21 @@ export default function TimeStrip() {
         }
         // none of the clips moving together goes before the start
         start = Math.max(0, start, ...others.map((o) => span.start - o.span.start));
-        const all = [el.id, ...others.map((o) => o.id)];
-        const placed = all.filter((id) => rowOf(id) >= 0);
-        // up and down the clip goes with the hand, and lands on the track it is nearest to (#505)
+        // in Edit it goes up and down with the hand, and lands on the nearest track where it has room (#505). Sound and picture never
+        // share a moment of a track. In Motion a bar only moves in time: a layer goes up or down by its name on the left
         const rolled = (lanes.current?.scrollTop ?? scrollTopFrom) - scrollTopFrom;
-        const { row: over, by: down } = heldAt(startSpans, look === "cut" ? placed.map(rowOf) : [rowOf(el.id)], rowOf(el.id), ev.clientY - fromY + rolled);
-        const middles = new Map(startSpans.map((s) => [s.row, (s.top + s.bottom) / 2]));
-        inHand.current = new Map(placed.map((id) => [id, middles.get(rowOf(id))! + down - rolled]));
+        const push = ev.metaKey || ev.ctrlKey;
+        // pushed along its own track, it moves what is ahead of it, sound and picture alike, so there is always room
+        const fits = (rows: number) =>
+          (push && rows === 0) ||
+          [{ id: el.id, span }, ...others].every((h) => {
+            const by = start - span.start;
+            const kind = doc.elements[h.id].type === "sound";
+            return !startRows[rowOf(h.id) + rows]?.items.some((o) => !all.includes(o.id) && (o.type === "sound") !== kind && together({ start: h.span.start + by, end: h.span.end + by }, spanOf(o, frame)));
+          });
+        const { row: over, by: down } = look === "cut" ? heldAt(startSpans, placed.map(rowOf), rowOf(el.id), ev.clientY - fromY + rolled, fits) : { row: rowOf(el.id), by: 0 };
         // with Cmd held it pushes what is after it, and there is nothing to push before it: on its own track it
         // stops at the clip before it instead of covering it (#452)
-        const push = ev.metaKey || ev.ctrlKey;
         if (push && look === "cut" && over === rowOf(el.id)) start = Math.max(start, floor);
         if (snapTime !== null) {
           const edgeHolding = Math.abs((start - snapTime) * pps) <= 0.5 || Math.abs((start + long - snapTime) * pps) <= 0.5;
@@ -1230,16 +1251,6 @@ export default function TimeStrip() {
           }
           next = run(next, "set_timing", { ids: [el.id], start, end: start + long });
           for (const o of others) next = run(next, "set_timing", { ids: [o.id], start: o.span.start + shift, end: o.span.end + shift });
-          reordered = false;
-          if (look === "layers") {
-            const own = rowOf(el.id);
-            const index = own >= 0 && over !== own ? layerIndexFor(frame.childIds, startRows.map((r) => r.items[0]?.id), own, over) : null;
-            if (index !== null) {
-              const ids = things.filter((t) => all.includes(t.id)).map((t) => t.id).reverse();
-              next = run(next, "reparent_elements", { ids, parentId: frame.id, index });
-              reordered = true;
-            }
-          }
           // it covers what it lands on; with Cmd held, what is later on the track moves along instead
           const landed = next;
           // moved along its own track, it pushes what was after it ahead of it, never landing inside one (#452)
@@ -1250,7 +1261,7 @@ export default function TimeStrip() {
           return next;
         });
         dragPreviewDoc(done);
-        showInHand();
+        showInHand(down);
       } else if (stretch) {
         const raw = (part === "start" ? span.start : span.end) + by;
         let to = raw;
@@ -1383,7 +1394,7 @@ export default function TimeStrip() {
     const up = () => {
       finish();
       if (!moved && cmdClick) return pick(e, el.id);
-      if (moved) dragCommit(stretch ? "Stretch to change speed" : rippled ? "Trim and move the rest along" : reordered ? "Reorder layer" : others.length ? `Move ${others.length + 1} clips in time` : "Change when it shows");
+      if (moved) dragCommit(stretch ? "Stretch to change speed" : rippled ? "Trim and move the rest along" : others.length ? `Move ${others.length + 1} clips in time` : "Change when it shows");
       // a click without a drag picks just this one
       else if (others.length) select([el.id]);
       if (!moved) anchor.current = el.id;
@@ -2276,7 +2287,7 @@ export default function TimeStrip() {
                 data-row={ri}
                 data-kind={rowTrackKind}
                 data-track-key={row.track ? row.key : undefined}
-                className={`time-row ${rowH !== undefined && rowH <= 16 ? "row-compact" : ""} ${row.items.some((el) => selection.includes(el.id)) ? "on" : ""} ${look === "cut" && (row.track || row.items.some(playsFile)) ? "footage" : ""} ${look === "cut" && row.items.some((el) => el.type === "video") ? "has-video" : ""} ${allHidden(row) ? "is-hidden" : ""} ${look === "layers" && soloDims(row.items) ? "solo-dim" : ""} ${trackPicked(row) ? "picked" : ""} ${rowDrop === ri ? "drop-above" : ""} ${rowDrop === displayRows.length && ri === displayRows.length - 1 ? "drop-below" : ""}`}
+                className={`time-row ${rowH !== undefined && rowH <= 16 ? "row-compact" : ""} ${(row.target ?? row.items.some((el) => selection.includes(el.id))) ? "on" : ""} ${look === "cut" && (row.track || row.items.some(playsFile)) ? "footage" : ""} ${look === "cut" && row.items.some((el) => el.type === "video") ? "has-video" : ""} ${allHidden(row) ? "is-hidden" : ""} ${look === "layers" && soloDims(row.items) ? "solo-dim" : ""} ${trackPicked(row) ? "picked" : ""} ${rowDrop === ri ? "drop-above" : ""} ${rowDrop === displayRows.length && ri === displayRows.length - 1 ? "drop-below" : ""}`}
                 style={rowH !== undefined ? { height: rowH } : undefined}
               >
               <span

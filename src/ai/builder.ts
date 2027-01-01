@@ -145,6 +145,7 @@ export const BUILDER_TOOLS: ToolDef[] = [
         noSnap: { ...bool, description: "True to turn snapping off (the magnet) for this drag, so it does not snap to edges." },
         trace: { ...bool, description: "True to sample [data-row] heights and the clip's track after each move and include a JSON summary." },
         park: { ...num, description: "Number of extra pointer moves held at the exact seam between the clip's track and `track`." },
+        roam: { ...num, description: "Seconds to wander over the tracks first, up to 10, fast and in all directions as a hand does before it settles. The answer then says whether any clip was ever drawn twice." },
         edge: { type: "string", enum: ["left", "right"], description: "After the drag, take the pointer to that edge of the timeline and hold it there before letting go, as a hand does to take a clip further than the timeline shows (#380)." },
         hold: { ...num, description: "With edge: seconds to hold there, up to 5. 1 if left out." },
       },
@@ -1138,7 +1139,8 @@ async function dragClip(a: Args): Promise<ToolResult> {
   const readSample = (x: number, y: number): DragSample => {
     const heights = Array.from(document.querySelectorAll<HTMLElement>("[data-row]"), (row) => Math.round(row.getBoundingClientRect().height * 10) / 10);
     const now = document.querySelector<HTMLElement>(`.time-span[data-clip-id="${CSS.escape(el.id)}"]`);
-    const clipRow = now?.closest<HTMLElement>("[data-row]");
+    // the clip stays drawn in its own row while it is held; the row it lands on is the lit one
+    const clipRow = document.querySelector<HTMLElement>("[data-row].on");
     const b = now?.getBoundingClientRect();
     const track = clipRow?.dataset.row !== undefined ? Number(clipRow.dataset.row) : null;
     return { x, y, heights, track, ...(b ? { behind: Math.round((y - y0 + (r.top + r.height / 2) - (b.top + b.height / 2)) * 10) / 10 } : {}) };
@@ -1152,6 +1154,22 @@ async function dragClip(a: Args): Promise<ToolResult> {
   const shown: number[] = [];
   const lanes = document.querySelector<HTMLElement>(".time-lanes");
   let rolled = "";
+  let doubles = "";
+  if (Number(a.roam) > 0) {
+    const room = (lanes ?? bar).getBoundingClientRect();
+    const begun = performance.now();
+    const twice = new Set<string>();
+    for (let ms = 0; ms < Math.min(10, Number(a.roam)) * 1000; ms = performance.now() - begun) {
+      const s = ms / 1000;
+      const x = x0 + Math.sin(s * 5) * room.width * 0.15 + Math.sin(s * 17) * 12;
+      const y = y0 + (Math.sin(s * 7.3) * 0.4 + Math.sin(s * 2.1) * 0.3) * room.height;
+      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent("pointermove", { ...base, buttons: 1, clientX: x, clientY: y }));
+      await new Promise((done) => setTimeout(done, 8));
+      const drawn = Array.from(document.querySelectorAll<HTMLElement>(".time-lanes [data-clip-id]"), (b) => b.dataset.clipId!);
+      drawn.filter((id, i) => drawn.indexOf(id) !== i).forEach((id) => twice.add(id));
+    }
+    doubles = twice.size ? ` Drawn twice on the way: ${[...twice].map((id) => doc.elements[id]?.name).join(", ")}.` : " No clip was drawn twice on the way.";
+  }
   for (let i = 1; i <= steps; i++) {
     if (i === steps / 2 && lanes && Number(a.scroll)) {
       const was = lanes.scrollTop;
@@ -1201,7 +1219,7 @@ async function dragClip(a: Args): Promise<ToolResult> {
   await settle();
   const ms = (l: number[]) => l.map((v) => Math.round(v)).join(",");
   const traceText = trace ? `\nTrace: ${JSON.stringify(summarizeDragTrace(samples, seamY, park))}\nMove work ms: ${ms(work)}\nUntil on screen ms: ${ms(shown)}` : "";
-  return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}.${rolled}${scrolled} During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.${traceText}\nNow:\n${timelineNow()}` };
+  return { text: `Dragged "${a.clip}" by its ${part} ${by} s${a.track ? ` onto ${a.track}` : ""}.${rolled}${doubles}${scrolled} During the drag the timeline said: ${said ? `"${said}"` : "nothing"}.${traceText}\nNow:\n${timelineNow()}` };
 }
 
 async function dragBox(a: Args): Promise<ToolResult> {
