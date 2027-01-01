@@ -112,10 +112,12 @@ export const TRACK_MAX_H = 240;
 export const NO_HEIGHTS: Record<string, number> = {};
 /** How tall a track in Edit starts: one height for all that is seen, a shorter one for sound, whatever is on it (#399). */
 export const TRACK_H = { picture: 64, sound: 48 };
-/** Thinner than this, a track shows its name and its clips as strips of colour, and nothing else. */
+/** Thinner than this, a track shows its clips as strips of colour, without pictures, waves or its volume. */
 export const TRACK_THIN = 34;
+/** The thinnest a track can be and still have room for the names on its clips. */
+export const TRACK_NAMED = 21;
 /** The sizes a click goes through: thin enough to see a whole edit, as they start, and tall. */
-export const TRACK_SIZES = [0.3, 1, 1.9];
+export const TRACK_SIZES = [0.44, 1, 1.9];
 export const clampTrackSize = (size: number) => Math.max(0.28, Math.min(3, size));
 /** The next size up from where the tracks are, and from the tallest back to the thinnest. */
 export const nextTrackSize = (size: number) => TRACK_SIZES.find((s) => s > size * 1.05) ?? TRACK_SIZES[0];

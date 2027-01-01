@@ -101,3 +101,24 @@ export const keepsGap = (target: Pick<Element, "closest"> | null) => !!target?.c
  * scrolls as fast as a quick one, in bigger steps (#380).
  */
 export const edgeStep = (push: number, ms: number) => Math.sign(push) * Math.min(28, 2 + Math.abs(push) * 0.4) * (ms ? Math.min(ms, 150) / (1000 / 60) : 1);
+
+/** What a zoom holds in place: the time `t` that is `x` pixels from the left of the timeline. `seen` is how the timeline stood with it, null until it is on screen. */
+export interface Aim {
+  x: number;
+  t: number;
+  seen: { scrolled: number; pps: number; names: number } | null;
+}
+
+/** How far along the timeline is scrolled when the aim is in its place. */
+export const scrollFor = (aim: Aim, pps: number, names: number) => Math.max(0, aim.t * pps + names - aim.x);
+
+/**
+ * The aim of the next zoom step at `x`. Steps at one spot keep the time they began with, or the rounding of each would make it drift;
+ * moved, scrolled or changed since, like from Edit to Motion, it is what is there now. Steps can come faster than the screen, so then it is measured from where the last one is going.
+ */
+export function aimAt(was: Aim | null, x: number, scrolled: number, pps: number, names: number): Aim {
+  const seen = was?.seen;
+  if (was && was.x === x && (!seen || (seen.scrolled === scrolled && seen.pps === pps && seen.names === names))) return { ...was, seen: null };
+  const from = was && !seen ? scrollFor(was, pps, names) : scrolled;
+  return { x, t: (x + from - names) / pps, seen: null };
+}

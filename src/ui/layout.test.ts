@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { TRACK_H, TRACK_SIZES, defaults, nextTrackSize, sizedTrack, isColorOpen, modeOf, openingView, parseLayout, rightTabOf, spaceOf, viewOf } from "./layout";
+import { TRACK_H, TRACK_NAMED, TRACK_SIZES, defaults, nextTrackSize, sizedTrack, isColorOpen, modeOf, openingView, parseLayout, rightTabOf, spaceOf, viewOf } from "./layout";
 import { emptyDoc } from "../document/types";
 import { runCommand } from "../commands";
 import { parseDoc, serializeDoc } from "../document/serialize";
@@ -127,9 +127,11 @@ describe("track heights in Edit", () => {
   it("all tracks get taller or thinner together, never too thin to grab, and a click goes round the sizes", () => {
     expect([1, 2, 0.3, 0.28].map((size) => sizedTrack(64, size))).toEqual([64, 128, 19, 18]);
     expect(sizedTrack(120, 1.5)).toBeGreaterThan(sizedTrack(64, 1.5));
-    expect(TRACK_SIZES.map(nextTrackSize)).toEqual([1, 1.9, 0.3]);
-    expect([0.6, 1.4, 2.8].map(nextTrackSize)).toEqual([1, 1.9, 0.3]);
+    expect(TRACK_SIZES.map(nextTrackSize)).toEqual([1, 1.9, 0.44]);
+    expect([0.6, 1.4, 2.8].map(nextTrackSize)).toEqual([1, 1.9, 0.44]);
     expect(defaults().trackSize).toBe(1);
+    // the thinnest a click goes still has the names of the clips, on both sides
+    for (const h of [TRACK_H.picture, TRACK_H.sound]) expect(sizedTrack(h, TRACK_SIZES[0])).toBeGreaterThanOrEqual(TRACK_NAMED);
     expect([parseLayout({ trackSize: 99 }).trackSize, parseLayout({ trackSize: "big" }).trackSize]).toEqual([3, 1]);
   });
 

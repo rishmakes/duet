@@ -30,11 +30,12 @@ import type { PlaceWhere } from "../video/media";
 import { ActButton, ActPop, SpeedCard, VolumeCard } from "./TimeActions";
 import { editToolForKey, keyPutsDownEditTool } from "./Toolbar";
 import type { TimeTool } from "./layout";
-import { NO_HEIGHTS, TIME_MIN_H, TRACK_H, TRACK_THIN, TRACK_MAX_H, sizedTrack, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
+import { NO_HEIGHTS, TIME_MIN_H, TRACK_H, TRACK_NAMED, TRACK_THIN, TRACK_MAX_H, sizedTrack, TRACK_MIN_H, getLayout, isColorOpen, setLayout, useLayout } from "./layout";
 import { isMouseWheel, wheelZoomFactor } from "./wheel";
 import { useDismiss } from "./useDismiss";
 import { clipMenu, gapMenu, markerMenu, newMenu, pickedOnRightClick, rightClick, trackMenu, workAreaMenu } from "./popMenus";
-import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep } from "./timelineRoom";
+import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep, aimAt, scrollFor } from "./timelineRoom";
+import type { Aim } from "./timelineRoom";
 import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC, keyWords } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
@@ -714,21 +715,18 @@ export default function TimeStrip() {
 
   // Pinch (or Cmd and scroll) zooms the time under the fingers; two fingers scroll along it.
   // The time under the pointer is kept in place while the length of the lanes changes.
-  const hold = useRef<{ t: number; at: number } | null>(null);
-  const zoomNow = useRef({ zoom, pps });
-  zoomNow.current = { zoom, pps };
+  const aim = useRef<Aim | null>(null);
+  // the listeners below are put on once and live on through Motion and Edit, so what differs between the two is read from here
+  const zoomNow = useRef({ zoom, pps, names: NAMES });
+  zoomNow.current = { zoom, pps, names: NAMES };
   const zoomTo = (clientX: number, factor: number) => {
     const box = lanes.current;
     if (!box) return;
-    const { zoom: z, pps: per } = zoomNow.current;
+    const { zoom: z, pps: per, names } = zoomNow.current;
     const next = Math.max(LEAST_ZOOM, Math.min(MOST_ZOOM, z * factor));
     if (next === z) return;
-    const left = box.getBoundingClientRect().left;
-    // several zoom steps can arrive before the screen catches up, so measure from where the last one is going
-    const was = hold.current;
-    const scroll = was ? Math.max(0, was.t * per + NAMES - was.at) : box.scrollLeft;
-    hold.current = { t: (clientX - left + scroll - NAMES) / per, at: clientX - left };
-    zoomNow.current = { zoom: next, pps: (per * next) / z };
+    aim.current = aimAt(aim.current, clientX - box.getBoundingClientRect().left, box.scrollLeft, per, names);
+    zoomNow.current = { zoom: next, pps: (per * next) / z, names };
     setZoom(next);
   };
   /** Zoom by `factor`, keeping the playhead where it is when it shows, else the middle of the lanes. */
@@ -741,20 +739,21 @@ export default function TimeStrip() {
     if (zoomNow.current.zoom <= 1) box.scrollLeft = 0;
   };
   useLayoutEffect(() => {
-    const h = hold.current;
-    hold.current = null;
-    if (h && lanes.current && zoom > 1) lanes.current.scrollLeft = Math.max(0, h.t * zoomNow.current.pps + NAMES - h.at);
+    const [a, box] = [aim.current, lanes.current];
+    if (!a || a.seen || !box) return;
+    box.scrollLeft = zoom > 1 ? scrollFor(a, pps, NAMES) : 0;
+    a.seen = { scrolled: box.scrollLeft, pps, names: NAMES };
   }, [zoom]);
   useEffect(() => {
     const box = lanes.current;
     if (!box) return;
-    // a pinch on a Mac trackpad arrives as gesture events; while one runs, the wheel's zoom is ignored
-    let pinching: { zoom: number } | null = null;
+    // a pinch on a Mac trackpad arrives as gesture events; the little scrolls the fingers also make meanwhile would pull the timeline away
+    let pinching: { zoom: number; x: number } | null = null;
     const onWheel = (e: WheelEvent) => {
+      if (pinching) return e.preventDefault();
       const mouseZoom = !e.shiftKey && getLayout().wheelZooms && isMouseWheel(e);
       if (e.ctrlKey || e.metaKey || mouseZoom) {
         e.preventDefault();
-        if (pinching) return;
         zoomTo(e.clientX, mouseZoom && !(e.ctrlKey || e.metaKey) ? wheelZoomFactor(e) : Math.exp(-Math.max(-40, Math.min(40, e.deltaY)) * 0.01));
       } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
         e.preventDefault();
@@ -770,13 +769,12 @@ export default function TimeStrip() {
     type Pinch = Event & { scale: number; clientX: number };
     const onStart = (e: Event) => {
       e.preventDefault();
-      pinching = { zoom: zoomNow.current.zoom };
+      pinching = { zoom: zoomNow.current.zoom, x: (e as Pinch).clientX };
     };
     const onChange = (e: Event) => {
       e.preventDefault();
       if (!pinching) return;
-      const g = e as Pinch;
-      zoomTo(g.clientX, (pinching.zoom * g.scale) / zoomNow.current.zoom);
+      zoomTo(pinching.x, (pinching.zoom * (e as Pinch).scale) / zoomNow.current.zoom);
     };
     const onEnd = (e: Event) => {
       e.preventDefault();
@@ -1829,7 +1827,7 @@ export default function TimeStrip() {
     const rH = look === "cut" ? rowH : undefined;
     const spanH = rH !== undefined ? Math.max(8, rH - (playsFile(el) ? 8 : 4)) : undefined;
     const faceH = rH !== undefined ? Math.max(12, rH - 10) : el.type === "video" ? VIDEO_BAR : FOOTAGE_BAR;
-    // a thin track has no room for pictures, waves or a name: its clips are plain strips of colour
+    // a thin track has no room for pictures and waves: its clips are strips of colour, with their name as long as it fits
     const face = look === "cut" && !(rH !== undefined && rH < TRACK_THIN);
     return (
       <div
@@ -1867,7 +1865,7 @@ export default function TimeStrip() {
         {/* a masked clip still shows its pictures and sound on its bar (#381) */}
         {face && maskedClip(doc, el) && <ClipFace el={maskedClip(doc, el)!} from={spanOf(maskedClip(doc, el)!, frame).start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
         {face && playsFile(el) && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}
-        {face && (
+        {look === "cut" && (face || rH! >= TRACK_NAMED) && (
           <span className="time-span-name">
             {nestedScene(doc, el) && <em className="time-nest-mark" title="A scene of its own. Double-click to open it">Scene</em>}
             {el.name}

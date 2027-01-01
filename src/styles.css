@@ -3882,11 +3882,22 @@ option {
   height: 14px;
   pointer-events: none;
 }
+/* the line that ends the ruler, over its whole width, also when there is empty room under it */
+.time-row.ruler::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--line);
+  z-index: 5;
+  pointer-events: none;
+}
 .time-span {
   position: absolute;
   top: 4px;
   height: 16px;
-  border-radius: var(--r-sm);
+  /* nearly square, so where a clip starts and ends reads to the frame */
+  border-radius: 2px;
   background: var(--time-shape-soft);
   border: 1px solid var(--time-shape);
   cursor: grab;
@@ -4153,6 +4164,11 @@ option {
 }
 .time-row.row-compact .time-name {
   font-size: 10px;
+  line-height: 12px;
+}
+.time.cut .row-compact .time-span .time-span-name {
+  inset: 50% 6px auto;
+  transform: translateY(-50%);
   line-height: 12px;
 }
 /* a thin track: its clips are strips of colour, strong enough to read an edit from afar */

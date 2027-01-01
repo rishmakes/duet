@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { El, Track } from "../document/types";
 import type { TrackRow } from "../document/tracks";
-import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep } from "./timelineRoom";
+import { freezeDragRows, keepsGap, letGoInTimeline, onLetGoInTimeline, roomUnder, heldAt, edgeStep, aimAt, scrollFor } from "./timelineRoom";
 import type { DragRowSnap } from "./timelineRoom";
 import { getPickedCut, pickCut } from "./pickedCut";
 
@@ -142,5 +142,31 @@ describe("holding a clip at the timeline's edge (#380)", () => {
     expect(edgeStep(-42, 16)).toBeLessThan(0);
     expect(edgeStep(42, 16)).toBeGreaterThan(edgeStep(5, 16));
     expect(edgeStep(42, 5000)).toBe(edgeStep(42, 150));
+  });
+});
+
+describe("zooming the timeline", () => {
+  // the page rounds a scroll to whole pixels
+  const zoomAlong = (names: number, steps: number[], x = 700) => {
+    let [pps, left, aim] = [8, 300, null as ReturnType<typeof aimAt> | null];
+    const t = (x + left - names) / pps;
+    for (const by of steps) {
+      aim = aimAt(aim, x, left, pps, names);
+      pps *= by;
+      left = Math.round(scrollFor(aim, pps, names));
+      aim.seen = { scrolled: left, pps, names };
+    }
+    return Math.abs(t * pps + names - left - x);
+  };
+  it("keeps the spot under the mouse, in Edit and in Motion with its wider names, over any number of steps", () => {
+    const steps = [...Array(60).fill(1.04), ...Array(40).fill(0.97)];
+    for (const names of [150, 270]) expect(zoomAlong(names, steps)).toBeLessThan(1);
+  });
+  it("aims again once the mouse moved, the timeline was scrolled, or it went from Edit to Motion", () => {
+    const first = { ...aimAt(null, 400, 0, 10, 150), seen: { scrolled: 50, pps: 10, names: 150 } };
+    expect(aimAt(first, 400, 50, 10, 150).t).toBe(25);
+    expect(aimAt(first, 500, 50, 10, 150).t).toBe(40);
+    expect(aimAt(first, 400, 90, 10, 150).t).toBe(34);
+    expect(aimAt(first, 400, 50, 10, 270).t).toBe(18);
   });
 });
