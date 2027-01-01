@@ -3896,8 +3896,7 @@ option {
   position: absolute;
   top: 4px;
   height: 16px;
-  /* nearly square, so where a clip starts and ends reads to the frame */
-  border-radius: 2px;
+  border-radius: var(--r-sm);
   background: var(--time-shape-soft);
   border: 1px solid var(--time-shape);
   cursor: grab;
