@@ -374,8 +374,8 @@ fn unpack_project(file: String) -> Result<String, String> {
         (Ok(w), Ok(f)) => w > f + std::time::Duration::from_secs(3),
         _ => false,
     };
-    // unpacking again is skipped when the working folder already holds what the file holds
-    if !newer && !package::is_same(&dir, Path::new(&file)) {
+    // and so is a working folder that already holds all the file holds, however little newer it is (#369)
+    if !newer && !package::holds_all(&dir, Path::new(&file)) {
         package::unpack(Path::new(&file), &dir)?;
         package::mark_same(&dir, Path::new(&file));
     }

@@ -78,18 +78,12 @@ pub fn mark_same(dir: &Path, file: &Path) {
     }
 }
 
-fn changed_after(a: &Path, b: &Path) -> bool {
-    match (fs::metadata(a).and_then(|m| m.modified()), fs::metadata(b).and_then(|m| m.modified())) {
-        (Ok(x), Ok(y)) => x > y,
-        _ => true,
-    }
-}
-
-/// Whether a working folder still holds exactly what this file holds, so it need not be unpacked again.
-pub fn is_same(dir: &Path, file: &Path) -> bool {
+/// Whether a working folder holds all that this file holds: the file is still the one Duet last packed from it
+/// or unpacked into it. The folder may hold newer work too, saved there but not packed before a crash or a force
+/// close, so it is never unpacked over (#369).
+pub fn holds_all(dir: &Path, file: &Path) -> bool {
     match (fs::read_to_string(dir.join(SAME_AS)), file_mark(file)) {
-        // and the design was not written after the mark, which would mean work the file does not hold yet
-        (Ok(seen), Some(now)) => seen == now && !changed_after(&dir.join("design.json"), &dir.join(SAME_AS)),
+        (Ok(seen), Some(now)) => seen == now,
         _ => false,
     }
 }
@@ -365,23 +359,24 @@ mod tests {
         fs::write(src.join("design.json"), "{}").unwrap();
         pack(&src, &file).unwrap();
         mark_same(&src, &file);
-        assert!(is_same(&src, &file));
+        assert!(holds_all(&src, &file));
         // the mark stays out of the file
         assert!(ZipArchive::new(File::open(&file).unwrap()).unwrap().by_name(SAME_AS).is_err());
-        assert!(!is_same(&work, &file));
+        assert!(!holds_all(&work, &file));
         unpack(&file, &work).unwrap();
         mark_same(&work, &file);
-        assert!(is_same(&work, &file));
-        // a design written after the mark is work the file does not hold
+        assert!(holds_all(&work, &file));
+        // work saved a moment after the file was written, then a force close: the folder is kept, not
+        // unpacked over with the older file (#369)
         std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(work.join("design.json"), "{\"n\":1}").unwrap();
-        assert!(!is_same(&work, &file));
+        assert!(holds_all(&work, &file));
         // a file changed elsewhere no longer matches
         unpack(&file, &work).unwrap();
         mark_same(&work, &file);
         std::thread::sleep(std::time::Duration::from_millis(20));
         pack(&src, &file).unwrap();
-        assert!(!is_same(&work, &file));
+        assert!(!holds_all(&work, &file));
     }
 
     #[test]
