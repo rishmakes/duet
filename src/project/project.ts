@@ -1,6 +1,6 @@
 import { flushPictures, picturesIn, preloadPictures } from "./assets";
 import { adoptFonts, fontFilesIn } from "./fonts";
-import { renderPng } from "./exporter";
+import { renderPng, renderPngTrimmed } from "./exporter";
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message, open, save, showDialogsInWindow } from "../ui/dialog";
 import { getLayout, viewOf } from "../ui/layout";
@@ -20,7 +20,7 @@ import { filePath, joinPath as join, respell } from "./paths";
 import { findMovedFiles } from "./movedFiles";
 import { sceneOf } from "../document/time";
 import { drawWithFootage } from "../video/scene";
-import { coverTime } from "../video/shots";
+import { coverTime, seenIn } from "../video/shots";
 import { keepable, packThread, readThread } from "../memory/thread";
 import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkOpened, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
 import type { HistoryEntry } from "../state/store";
@@ -427,10 +427,15 @@ export function previewRoot(doc: Doc): string | undefined {
   return screens.find((i) => doc.elements[i].type === "instance" || doc.elements[i].childIds.length > 0) ?? screens[0] ?? doc.rootIds[0];
 }
 
-/** A small picture of the first screen with something on it, as PNG data, for the project's card. */
+/**
+ * A small picture of the first screen with something on it, as PNG data, for the project's card and the bar on the left.
+ * The black strips round a clip are cut off, so it fills its box in every place it is shown.
+ */
 export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
   const id = previewRoot(doc);
-  return id ? pictureOf(doc, id, size) : null;
+  if (!id) return null;
+  const scene = sceneOf(doc, id);
+  return pictureOf(doc, id, size, scene && seenIn(doc, scene.id).length ? renderPngTrimmed : renderPng);
 }
 
 /**
@@ -438,15 +443,15 @@ export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
  * its first clip or image is there, its clips read straight from their files as the AI's look does: a video player that has
  * just loaded copies black (#484). Null when a clip cannot be read.
  */
-export async function pictureOf(doc: Doc, id: string, size: number): Promise<string | null> {
+export async function pictureOf(doc: Doc, id: string, size: number, draw = renderPng): Promise<string | null> {
   const el = doc.elements[id];
   if (!el) return null;
   const k = Math.min(1, size / Math.max(el.width, el.height, 1));
   await preloadPictures(doc);
   const scene = sceneOf(doc, id);
-  if (!scene) return renderPng(doc, id, k);
+  if (!scene) return draw(doc, id, k);
   try {
-    return await drawWithFootage(doc, scene.id, coverTime(doc, scene), k, (now) => renderPng(now, id, k));
+    return await drawWithFootage(doc, scene.id, coverTime(doc, scene), k, (now) => draw(now, id, k));
   } catch (e) {
     logError("picture", e);
     return null;
@@ -490,10 +495,9 @@ const pictureKey = (path: string, file?: string) => filePath(file ?? getState().
 /** A small picture of the first screen, kept with the project in the list of projects. */
 async function writePreview(path: string, doc: Doc, file?: string, key = pictureKey(path, file)) {
   try {
-    // the moment it is taken of is part of the mark, so a black one from before a video's first clip is taken again
+    // how a video is pictured is part of the mark (its moment, its black strips cut), so one taken the old way is taken again
     const scene = sceneOf(doc, previewRoot(doc) ?? "");
-    const at = scene ? coverTime(doc, scene) : 0;
-    const mark = at ? `${designMark(doc)}@${at}` : designMark(doc);
+    const mark = scene ? `${designMark(doc)}@${coverTime(doc, scene)}-cut` : designMark(doc);
     // the picture kept already shows this very design: nothing to take again
     if (getRecents().find((r) => r.path === key && r.thumb && r.drawnOf === mark)) return;
     const began = performance.now();

@@ -3,6 +3,7 @@ import { drawElement } from "../canvas/render";
 import { boundsOf, topLevelOnly } from "../document/geometry";
 import type { Doc } from "../document/types";
 import { makePdf } from "./pdf";
+import { insideBlack } from "./trim";
 
 /** Every screen on the page: the frames and copies at the top. */
 export const screensOf = (doc: Doc): string[] => doc.rootIds.filter((i) => doc.elements[i]?.type === "frame" || doc.elements[i]?.type === "instance");
@@ -43,7 +44,23 @@ export function renderPng(doc: Doc, id: string, scale: number): string {
   return drawPicture(doc, id, scale, "image/png").data;
 }
 
+/** The same without plain black edges, for a small picture that fills its box. */
+export function renderPngTrimmed(doc: Doc, id: string, scale: number): string {
+  const { canvas } = drawOn(doc, id, scale, "image/png");
+  const keep = insideBlack(canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+  const cut = document.createElement("canvas");
+  cut.width = keep.width;
+  cut.height = keep.height;
+  cut.getContext("2d")!.drawImage(canvas, -keep.x, -keep.y);
+  return cut.toDataURL("image/png").split(",")[1];
+}
+
 export function drawPicture(doc: Doc, id: string, scale: number, kind: "image/png" | "image/jpeg") {
+  const { canvas, box } = drawOn(doc, id, scale, kind);
+  return { data: canvas.toDataURL(kind, 0.92).split(",")[1], box, pixelWidth: canvas.width, pixelHeight: canvas.height };
+}
+
+function drawOn(doc: Doc, id: string, scale: number, kind: "image/png" | "image/jpeg") {
   const el = doc.elements[id];
   // a turned thing needs a picture big enough to hold all of it
   const box = boundsOf(el, { x: 0, y: 0, width: el.width, height: el.height });
@@ -59,8 +76,7 @@ export function drawPicture(doc: Doc, id: string, scale: number, kind: "image/pn
   }
   ctx.scale(scale, scale);
   drawElement(ctx, doc, { ...el, x: 0 - box.x, y: 0 - box.y }, 0, 0);
-  const data = canvas.toDataURL(kind, 0.92).split(",")[1];
-  return { data, box, pixelWidth: canvas.width, pixelHeight: canvas.height };
+  return { canvas, box };
 }
 
 const fromBase64 = (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));

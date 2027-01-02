@@ -10429,6 +10429,7 @@ input.chathome-name.rename {
   scrollbar-width: none;
 }
 .projects-strip-item {
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;
@@ -10444,15 +10445,15 @@ input.chathome-name.rename {
   font-weight: 500;
   cursor: pointer;
 }
+/* laid on the square itself: in the grid a tall picture stretched its row and showed only its top */
 .projects-strip-item img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 /* an AI at work in it: a thin dark film over the picture, and the rings moving in the middle */
-.projects-strip-item {
-  position: relative;
-}
 .strip-ai {
   position: absolute;
   inset: 0;

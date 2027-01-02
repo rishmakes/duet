@@ -12,7 +12,7 @@ export interface Shot {
 }
 
 /** The clips and images in a scene that can be seen, also in groups and nested scenes, the back one first. What is hidden or only heard is left out. */
-function seenIn(doc: Doc, id: string): El[] {
+export function seenIn(doc: Doc, id: string): El[] {
   return (doc.elements[id]?.childIds ?? []).flatMap((c) => {
     const el = doc.elements[c];
     if (!el || hiddenHere(doc, el) || isSound(el)) return [];

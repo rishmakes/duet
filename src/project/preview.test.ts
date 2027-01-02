@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Doc } from "../document/types";
 import { emptyDoc } from "../document/types";
-import { designMark, getRecents, previewLater, previewPng, previewRoot } from "./project";
+import { designMark, getRecents, pictureOf, previewLater, previewPng, previewRoot } from "./project";
 import { setProject } from "../state/store";
 import { runCommand } from "../commands";
 
@@ -14,7 +14,7 @@ vi.mock("../video/scene", () => ({
   },
 }));
 vi.mock("@tauri-apps/api/core", async (real) => ({ ...(await real<object>()), invoke: async () => null }));
-vi.mock("./exporter", () => ({ renderPng: () => "png" }));
+vi.mock("./exporter", () => ({ renderPng: () => "png", renderPngTrimmed: () => "trimmed" }));
 vi.mock("./assets", () => ({ preloadPictures: async () => {}, flushPictures: async () => {}, picturesIn: () => [] }));
 
 const doc = (els: Record<string, { type: string; childIds: string[] }>, rootIds: string[]) => ({ elements: els, rootIds }) as unknown as Doc;
@@ -47,7 +47,7 @@ describe("the picture of a project", () => {
     const d = video(["v", 0, 10]);
     read.calls = [];
     read.fails = false;
-    expect(await previewPng(d)).toBe("png");
+    expect(await previewPng(d)).toBe("trimmed");
     expect(read.calls).toEqual([{ sceneId: "f", t: 0 }]);
     // a clip that cannot be read gives no picture, so the old one stays
     read.fails = true;
@@ -64,6 +64,14 @@ describe("the picture of a project", () => {
     };
     expect(await at(video(["a", 4, 6], ["b", 1, 3]))).toBe(1);
     expect(await at(video())).toBe(0);
+  });
+
+  // 2 Jan: the black strips round a clip are cut off on the card, but the Export menu shows the whole frame
+  it("is cut to what you see only on the card, and only when there is a clip", async () => {
+    read.fails = false;
+    expect(await previewPng(video(["v", 0, 10]))).toBe("trimmed");
+    expect(await previewPng(video())).toBe("png");
+    expect(await pictureOf(video(["v", 0, 10]), "f", 96)).toBe("png");
   });
 
   // #484: the picture is taken again only when the design changed since the last one
