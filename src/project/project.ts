@@ -20,6 +20,7 @@ import { filePath, joinPath as join, respell } from "./paths";
 import { findMovedFiles } from "./movedFiles";
 import { sceneOf } from "../document/time";
 import { drawWithFootage } from "../video/scene";
+import { coverTime } from "../video/shots";
 import { keepable, packThread, readThread } from "../memory/thread";
 import { NOT_LOADED, setStepLoader, dropParked, getState, isParked, parkedFiles, loadDoc, loadTimeline, onParkedChange, parkLive, parkOpened, parkedState, setEntryVersion, setFileView, setProject, subscribe, unpark } from "../state/store";
 import type { HistoryEntry } from "../state/store";
@@ -433,8 +434,8 @@ export async function previewPng(doc: Doc, size = 360): Promise<string | null> {
 }
 
 /**
- * A small picture of one thing, as PNG data, its longest side at most `size`. A frame that plays is pictured at
- * its first moment, its clips read straight from their files as the AI's look does: a video player that has
+ * A small picture of one thing, as PNG data, its longest side at most `size`. A frame that plays is pictured when
+ * its first clip or image is there, its clips read straight from their files as the AI's look does: a video player that has
  * just loaded copies black (#484). Null when a clip cannot be read.
  */
 export async function pictureOf(doc: Doc, id: string, size: number): Promise<string | null> {
@@ -445,7 +446,7 @@ export async function pictureOf(doc: Doc, id: string, size: number): Promise<str
   const scene = sceneOf(doc, id);
   if (!scene) return renderPng(doc, id, k);
   try {
-    return await drawWithFootage(doc, scene.id, 0, k, (now) => renderPng(now, id, k));
+    return await drawWithFootage(doc, scene.id, coverTime(doc, scene), k, (now) => renderPng(now, id, k));
   } catch (e) {
     logError("picture", e);
     return null;
@@ -489,7 +490,10 @@ const pictureKey = (path: string, file?: string) => filePath(file ?? getState().
 /** A small picture of the first screen, kept with the project in the list of projects. */
 async function writePreview(path: string, doc: Doc, file?: string, key = pictureKey(path, file)) {
   try {
-    const mark = designMark(doc);
+    // the moment it is taken of is part of the mark, so a black one from before a video's first clip is taken again
+    const scene = sceneOf(doc, previewRoot(doc) ?? "");
+    const at = scene ? coverTime(doc, scene) : 0;
+    const mark = at ? `${designMark(doc)}@${at}` : designMark(doc);
     // the picture kept already shows this very design: nothing to take again
     if (getRecents().find((r) => r.path === key && r.thumb && r.drawnOf === mark)) return;
     const began = performance.now();

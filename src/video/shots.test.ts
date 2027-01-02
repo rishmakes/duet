@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands";
 import { emptyDoc } from "../document/types";
 import type { Doc } from "../document/types";
-import { shotsIn, shotsKey } from "./shots";
+import { coverTime, shotsIn, shotsKey } from "./shots";
 
 /** A 10 second scene with clips by [id, start, end], the first at the back. */
 function scene(...clips: [string, number, number][]): Doc {
@@ -41,5 +41,36 @@ describe("the clips seen in a scene, for the pictures on its bar", () => {
     const key = (x: Doc) => shotsKey(shotsIn(x, x.elements.f));
     expect(key(runCommand(d, "set_props", { ids: ["a"], props: { clipFrom: 1 } }))).not.toBe(key(d));
     expect(key(runCommand(d, "set_props", { ids: ["a"], props: { volume: 0.5, muted: true } }))).toBe(key(d));
+  });
+
+  it("leaves out a scene that is only heard", () => {
+    let d = runCommand(scene(["a", 2, 8]), "nest_into_scene", { ids: ["a"], sceneId: "n", rowId: "row" });
+    d = runCommand(d, "extract_audio", { ids: ["row"] });
+    d = runCommand(d, "delete_elements", { ids: ["row"] });
+    expect(seen(d)).toEqual([]);
+  });
+});
+
+describe("the moment a scene is pictured at", () => {
+  const at = (d: Doc) => coverTime(d, d.elements.f);
+
+  it("is the first, or when the first clip or image comes", () => {
+    expect(at(scene())).toBe(0);
+    expect(at(scene(["a", 0, 3], ["b", 3, 5]))).toBe(0);
+    const late = scene(["a", 4, 6]);
+    expect(at(late)).toBe(4);
+    expect(at(runCommand(late, "create_element", { type: "image", id: "i", parentId: "f", x: 0, y: 0, width: 10, height: 10, props: { src: "/m/i.png", start: 2, end: 3 } }))).toBe(2);
+  });
+
+  it("does not count what is hidden, and sees into a nested scene", () => {
+    const d = scene(["a", 1, 2], ["b", 3, 5]);
+    expect(at(runCommand(d, "set_props", { ids: ["a"], props: { hidden: true } }))).toBe(3);
+    expect(at(runCommand(d, "nest_into_scene", { ids: ["a", "b"], sceneId: "n", rowId: "row" }))).toBe(1);
+  });
+
+  it("waits for a clip that fades in from nothing", () => {
+    const d = scene(["a", 1, 5]);
+    const el = { ...d.elements.a, keys: { opacity: [{ t: 1, v: 0, ease: "linear" as const }, { t: 2, v: 1, ease: "linear" as const }] } };
+    expect(at({ ...d, elements: { ...d.elements, a: el } })).toBe(2);
   });
 });

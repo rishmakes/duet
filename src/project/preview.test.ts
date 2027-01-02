@@ -19,6 +19,15 @@ vi.mock("./assets", () => ({ preloadPictures: async () => {}, flushPictures: asy
 
 const doc = (els: Record<string, { type: string; childIds: string[] }>, rootIds: string[]) => ({ elements: els, rootIds }) as unknown as Doc;
 
+/** A 10 second video with a title all through it and clips by [id, start, end]. */
+function video(...clips: [string, number, number][]): Doc {
+  let d = runCommand(emptyDoc(), "create_element", { type: "frame", id: "f", x: 0, y: 0, width: 1080, height: 1920 });
+  d = runCommand(d, "set_duration", { id: "f", seconds: 10 });
+  d = runCommand(d, "create_element", { type: "text", id: "t", parentId: "f", x: 0, y: 0, width: 100, height: 100, props: { text: "Title" } });
+  for (const [id, start, end] of clips) d = runCommand(d, "create_element", { type: "video", id, parentId: "f", x: 0, y: 0, width: 1080, height: 608, props: { src: `/m/${id}.mp4`, start, end } });
+  return d;
+}
+
 describe("the picture of a project", () => {
   it("is taken of the first frame with something on it", () => {
     const d = doc({ a: { type: "frame", childIds: [] }, b: { type: "frame", childIds: [] }, c: { type: "frame", childIds: ["t"] }, t: { type: "text", childIds: [] } }, ["a", "b", "c"]);
@@ -35,13 +44,7 @@ describe("the picture of a project", () => {
 
   // #484: a video player that has just loaded copies black, so a frame that plays is pictured from its files
   it("reads a playing frame's clips from their files, at its first moment", async () => {
-    const d = {
-      rootIds: ["f"],
-      elements: {
-        f: { id: "f", type: "frame", duration: 10, width: 1080, height: 1920, childIds: ["v1"] },
-        v1: { id: "v1", type: "video", src: "assets/a.mp4", parentId: "f", childIds: [] },
-      },
-    } as unknown as Doc;
+    const d = video(["v", 0, 10]);
     read.calls = [];
     read.fails = false;
     expect(await previewPng(d)).toBe("png");
@@ -49,6 +52,18 @@ describe("the picture of a project", () => {
     // a clip that cannot be read gives no picture, so the old one stays
     read.fails = true;
     expect(await previewPng(d)).toBeNull();
+  });
+
+  // 2 Jan: a video that starts on black or with only a title had a black card, though there was footage a second later
+  it("is taken when the first clip comes, if the video starts without one", async () => {
+    read.fails = false;
+    const at = async (d: Doc) => {
+      read.calls = [];
+      await previewPng(d);
+      return read.calls[0].t;
+    };
+    expect(await at(video(["a", 4, 6], ["b", 1, 3]))).toBe(1);
+    expect(await at(video())).toBe(0);
   });
 
   // #484: the picture is taken again only when the design changed since the last one
