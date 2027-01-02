@@ -1882,7 +1882,7 @@ export default function TimeStrip() {
     const sounds = hasSound(doc, el);
     const off = sounds && soundOff(el);
     const rH = look === "cut" ? rowH : undefined;
-    const spanH = rH !== undefined ? Math.max(8, rH - (playsFile(el) || isSound(el) ? 8 : 4)) : undefined;
+    const spanH = rH !== undefined ? Math.max(8, rH - (playsFile(el) || nestedScene(doc, el) ? 8 : 4)) : undefined;
     const faceH = rH !== undefined ? Math.max(12, rH - 10) : el.type === "video" ? VIDEO_BAR : FOOTAGE_BAR;
     // a thin track has no room for pictures and waves: its clips are strips of colour, with their name as long as it fits
     const face = look === "cut" && !(rH !== undefined && rH < TRACK_THIN);
@@ -1919,7 +1919,7 @@ export default function TimeStrip() {
         }}
       >
         {face && playsFile(el) && <ClipFace el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} off={off} />}
-        {face && sounds && nestedScene(doc, el) && <NestFace doc={doc} el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} off={off} />}
+        {face && nestedScene(doc, el) && <NestFace doc={doc} el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} off={off} />}
         {/* a masked clip still shows its pictures and sound on its bar (#381) */}
         {face && maskedClip(doc, el) && <ClipFace el={maskedClip(doc, el)!} from={spanOf(maskedClip(doc, el)!, frame).start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
         {face && sounds && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}
