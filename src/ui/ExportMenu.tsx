@@ -80,7 +80,7 @@ export default function ExportMenu({ pageOpen, onBack }: { pageOpen: boolean; on
 }
 
 /** A small picture of what is made, drawn again when the design changes. */
-function Thumb({ doc, id, more }: { doc: Doc; id?: string; more: number }) {
+function Thumb({ doc, id, more, film }: { doc: Doc; id?: string; more: number; film?: boolean }) {
   const [png, setPng] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -91,7 +91,7 @@ function Thumb({ doc, id, more }: { doc: Doc; id?: string; more: number }) {
     };
   }, [doc, id]);
   return (
-    <span className="x-thumb">
+    <span className={`x-thumb${film ? " film" : ""}`}>
       {png && <img src={`data:image/png;base64,${png}`} alt="" />}
       {more > 0 && <span className="x-plus">+{more}</span>}
     </span>
@@ -107,10 +107,10 @@ function sizeText(el: { width: number; height: number }) {
 }
 
 /** The top of the menu: a picture of what is made, its name and size, and the queue on the Export page with how many files are being made. */
-function Head({ doc, id, more = 0, name, size, busy, close }: { doc: Doc; id?: string; more?: number; name: string; size?: string; busy: number; close: () => void }) {
+function Head({ doc, id, more = 0, name, size, busy, close, film }: { doc: Doc; id?: string; more?: number; film?: boolean; name: string; size?: string; busy: number; close: () => void }) {
   return (
     <div className="x-head">
-      <Thumb doc={doc} id={id} more={more} />
+      <Thumb doc={doc} id={id} more={more} film={film} />
       <span className="x-name">
         <b>{name}</b>
         {size && <span className="x-dim">{size}</span>}
@@ -242,7 +242,7 @@ function VideoPart({ sceneId, setNote, close, busy }: { sceneId: string; setNote
   const whole = last.whole || !scene.workArea;
   return (
     <>
-      <Head doc={doc} id={scene.id} name={scene.name} size={sizeText(scene)} busy={busy} close={close} />
+      <Head doc={doc} id={scene.id} film name={scene.name} size={sizeText(scene)} busy={busy} close={close} />
       <Line label="Resolution">
         <Seg
           name="export-size"

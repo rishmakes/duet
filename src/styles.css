@@ -15706,6 +15706,11 @@ button.ctx-item.store-make-option:hover {
 .export-picture canvas {
   display: block;
 }
+/* a video has no see-through: what is clear in a scene, as around the footage of a nested one, comes out black in the file, so its pictures show that (#399) */
+.export-picture canvas,
+.zmenu.export .x-thumb.film img {
+  background: #000;
+}
 .export-caption {
   display: flex;
   justify-content: space-between;
