@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Gets a GitHub Mac ready to sign Duet and have Apple check it, or proves afterwards that both happened.
+#   scripts/apple-signing setup          before the build
+#   scripts/apple-signing check <app>    after the build
+# setup reads the repository's secrets from the environment and stops when one is missing, so a Mac
+# release can never go out unsigned without anyone noticing:
+#   APPLE_CERTIFICATE           the Developer ID certificate with its key, a .p12 file as base64
+#   APPLE_CERTIFICATE_PASSWORD  that file's password
+#   APPLE_API_KEY               the App Store Connect key's id
+#   APPLE_API_ISSUER            the issuer id shown above the keys
+#   APPLE_API_KEY_P8            the text of the key file, AuthKey_....p8
+set -euo pipefail
+
+setup() {
+  for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8; do
+    [ -n "${!name:-}" ] || { echo "The secret $name is missing, so the Mac app cannot be signed." >&2; exit 1; }
+  done
+  umask 077
+  local work="$RUNNER_TEMP/apple" keychain password identity
+  mkdir -p "$work"
+  keychain="$work/signing.keychain-db"
+  password="$(openssl rand -hex 24)"
+
+  # the certificate goes into a keychain of its own, which is gone with the machine
+  printf %s "$APPLE_CERTIFICATE" | openssl base64 -d -A -out "$work/certificate.p12"
+  security create-keychain -p "$password" "$keychain"
+  security set-keychain-settings -t 21600 "$keychain"
+  security unlock-keychain -p "$password" "$keychain"
+  security import "$work/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null
+  rm "$work/certificate.p12"
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+  # searched beside the machine's own keychains, which hold Apple's certificates
+  security list-keychains -d user | sed 's/^ *"//; s/"$//' | { kept=(); while IFS= read -r k; do kept+=("$k"); done; security list-keychains -d user -s "$keychain" "${kept[@]}"; }
+
+  identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+  [ -n "$identity" ] || { echo "No valid Developer ID Application certificate was found in APPLE_CERTIFICATE." >&2; exit 1; }
+  printf '%s\n' "$APPLE_API_KEY_P8" > "$work/AuthKey.p8"
+
+  # Tauri signs with these, sends the app to Apple, waits for the answer and attaches it
+  {
+    echo "APPLE_SIGNING_IDENTITY=$identity"
+    echo "APPLE_API_KEY=$APPLE_API_KEY"
+    echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+    echo "APPLE_API_KEY_PATH=$work/AuthKey.p8"
+  } >> "$GITHUB_ENV"
+  echo "Ready to sign as: $identity"
+}
+
+check() {
+  codesign --verify --deep --strict "$1"
+  xcrun stapler validate "$1"
+  spctl --assess --type execute --verbose=2 "$1"
+}
+
+case "${1:-}" in
+  setup) setup ;;
+  check) check "${2:?which app?}" ;;
+  *) echo "Use: scripts/apple-signing setup | check <app>" >&2; exit 2 ;;
+esac

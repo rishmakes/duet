@@ -72,12 +72,19 @@ jobs:
             echo "GGML_AVX512=OFF"
           } >> "$GITHUB_ENV"
           cargo clean -p whisper-rs-sys --manifest-path src-tauri/Cargo.toml
+      # signed in the maker's name and checked by Apple, so a Mac opens Duet without a warning
+      - name: Apple signing
+        if: matrix.platform == 'macos-latest'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: scripts/apple-signing setup
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # "-" signs the Mac app ad hoc, which Apple Silicon needs in order to run it at all.
-          # It is not a paid certificate, so people still see the first-launch warning.
-          APPLE_SIGNING_IDENTITY: "-"
           # Duet's own update key (free, not Apple's or Microsoft's): installed copies only accept updates signed with it
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
@@ -87,7 +94,7 @@ jobs:
           releaseBody: |
             Early release. Read the install guide first: https://github.com/rishmakes/duet/blob/main/docs/install.md
 
-            This app is not signed with a paid certificate, so Mac and Windows will ask you to confirm the first time you open it. The guide shows exactly how.
+            The Mac app is signed and checked by Apple. On Windows, the installer here is not signed, so Windows will ask you to confirm the first time. The guide shows exactly how.
 
             This is early access: some things are unfinished and you may meet bugs. Save versions of work that matters.
 
@@ -96,6 +103,9 @@ jobs:
           # not a pre-release, so installed copies find it as the latest version and offer it
           prerelease: false
           args: ${{ matrix.args }}
+      - name: The Mac app is signed and Apple's approval is attached
+        if: matrix.platform == 'macos-latest'
+        run: scripts/apple-signing check src-tauri/target/${{ matrix.rust-targets }}/release/bundle/macos/Duet.app
       # the same Windows build, packed for the Microsoft Store; uploaded by hand in Partner Center
       - name: Microsoft Store package
         if: matrix.platform == 'windows-latest'

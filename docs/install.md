@@ -1,6 +1,6 @@
 # Install Duet
 
-Duet is free. It is not signed with a paid developer certificate yet, so your computer will ask you to confirm the first time. That is normal for a young free app, and it takes ten seconds.
+Duet is free. On a Mac it is signed and checked by Apple, so it opens like any other app. The Windows installer is not signed yet, so Windows will ask you to confirm the first time. That is normal for a young free app, and it takes ten seconds.
 
 Download from the [Releases page](https://github.com/rishmakes/duet/releases).
 
@@ -11,15 +11,9 @@ Download from the [Releases page](https://github.com/rishmakes/duet/releases).
    - Older Intel Macs: the file with `x64` in its name.
    - Not sure? Apple menu, then About This Mac. If it says "Chip", pick Apple Silicon.
 2. Open the `.dmg` and drag **Duet** into **Applications**.
-3. Open Duet from Applications. macOS will say it cannot check the app for malware. Click **Done**.
-4. Open **System Settings**, then **Privacy & Security**. Scroll down to the message about Duet and click **Open Anyway**. Confirm with your password.
-5. Duet opens. You will not be asked again.
+3. Open Duet from Applications. The first time, macOS says it was downloaded from the internet. Click **Open**.
 
-If macOS says Duet is "damaged and can't be opened", that is the same warning in different words. Open the Terminal app and run this once, then open Duet again:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Duet.app
-```
+Duet 0.29 and older were not signed yet. If macOS says it cannot check Duet, or that it is damaged, download the newest version.
 
 Duet needs macOS 13 or newer.
 
