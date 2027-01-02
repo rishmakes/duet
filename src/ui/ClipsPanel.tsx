@@ -18,6 +18,7 @@ import { choiceMenu, dropFrom, mediaMenu, rightClick } from "./popMenus";
 import { useOpenMenu } from "./PopMenu";
 import { noPicks, pick, type PickAct } from "./mediaPick";
 import { factsOf, useKnown } from "./mediaFacts";
+import { shotsIn } from "../video/shots";
 import { getSource, openSource } from "../video/sourceView";
 
 /** One thing in Media: a scene of this video, a clip, a sound, a picture, or a folder. */
@@ -295,14 +296,13 @@ function PreviewStrip({ doc, m, uses, folder, grid }: { doc: Doc; m: Entry; uses
 }
 
 /**
- * A scene in the grid shows a picture of itself (#529): its first shot, the same picture that footage's own tile shows,
+ * A scene in the grid shows a picture of itself (#529): its first shot, also one in a nested scene, the same picture that footage's own tile shows,
  * or, for a scene with no footage, the scene drawn whole. Drawing a video scene itself gives black until its clips load.
  */
 function ScenePicture({ doc, id }: { doc: Doc; id: string }) {
   const frame = doc.elements[id.slice(SCENE.length)];
   if (!frame) return <Icon name="scene" size={22} />;
-  const shots = frame.childIds.map((c) => doc.elements[c]).filter((e) => e?.type === "video" && e.src);
-  const first = shots.sort((a, b) => a.start - b.start)[0];
+  const first = shotsIn(doc, frame)[0]?.el;
   if (first) return <Scrub item={{ id: first.id, name: first.name, kind: "video", src: first.src }} />;
   return <FramePicture doc={doc} frame={frame} width={160} height={100} pad={6} className="media-tile-preview ready" />;
 }

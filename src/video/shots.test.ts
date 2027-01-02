@@ -43,6 +43,12 @@ describe("the clips seen in a scene, for the pictures on its bar", () => {
     expect(key(runCommand(d, "set_props", { ids: ["a"], props: { volume: 0.5, muted: true } }))).toBe(key(d));
   });
 
+  // the tile in Media of a scene that holds only a nested scene was black: it looked for clips straight in the scene only
+  it("has the nested scene's clip first when there is no other, for the scene's tile in Media", () => {
+    const d = runCommand(scene(["b", 3, 5], ["a", 1, 3]), "nest_into_scene", { ids: ["a", "b"], sceneId: "n", rowId: "row" });
+    expect(shotsIn(d, d.elements.f)[0].el.src).toBe("/m/a.mp4");
+  });
+
   it("leaves out a scene that is only heard", () => {
     let d = runCommand(scene(["a", 2, 8]), "nest_into_scene", { ids: ["a"], sceneId: "n", rowId: "row" });
     d = runCommand(d, "extract_audio", { ids: ["row"] });
