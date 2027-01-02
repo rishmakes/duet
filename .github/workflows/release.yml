@@ -94,7 +94,7 @@ jobs:
           releaseBody: |
             Early release. Read the install guide first: https://github.com/rishmakes/duet/blob/main/docs/install.md
 
-            The Mac app is signed and checked by Apple. On Windows, the installer here is not signed, so Windows will ask you to confirm the first time. The guide shows exactly how.
+            The Mac app is signed and checked by Apple. On Windows, get Duet from the Microsoft Store: https://apps.microsoft.com/detail/9mvkc9dr0lm0. It opens without a warning and updates by itself. The Windows installer here is only for computers without the Store, and the guide shows how to open it.
 
             This is early access: some things are unfinished and you may meet bugs. Save versions of work that matters.
 

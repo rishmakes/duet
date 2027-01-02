@@ -43,7 +43,7 @@ Be honest with yourself before you try it for real work.
 - The AI chat works with **Claude Code** and the **Antigravity CLI** today (the command line tools, not the desktop apps). Codex and OpenCode are detected but not connected yet.
 - Windows builds are new and less tested than Mac. The AI chat on Windows is untested.
 - Linux builds (.deb, .rpm, AppImage) are new and less tested than Mac. On Linux the system's ffmpeg is used.
-- The Windows installer is not signed, so Windows will warn you the first time. See the install guide. The Mac app is signed and checked by Apple.
+- On Windows, get Duet from the [Microsoft Store](https://apps.microsoft.com/detail/9mvkc9dr0lm0). The installer on the Releases page is not signed, so Windows warns about it. The Mac app is signed and checked by Apple.
 
 ## Bring your own AI
 

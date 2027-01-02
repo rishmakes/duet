@@ -1,8 +1,9 @@
 # Install Duet
 
-Duet is free. On a Mac it is signed and checked by Apple, so it opens like any other app. The Windows installer is not signed yet, so Windows will ask you to confirm the first time. That is normal for a young free app, and it takes ten seconds.
+Duet is free.
 
-Download from the [Releases page](https://github.com/rishmakes/duet/releases).
+- **Windows:** get it from the [Microsoft Store](https://apps.microsoft.com/detail/9mvkc9dr0lm0).
+- **Mac and Linux:** download it from the [Releases page](https://github.com/rishmakes/duet/releases). On a Mac it is signed and checked by Apple.
 
 ## Mac
 
@@ -19,8 +20,12 @@ Duet needs macOS 13 or newer.
 
 ## Windows
 
-1. Download the `.exe` setup file (or the `.msi`).
-2. Open it. Windows may show **Windows protected your PC**. Click **More info**, then **Run anyway**.
+Get Duet from the [Microsoft Store](https://apps.microsoft.com/detail/9mvkc9dr0lm0). It opens without a warning, and the Store keeps it up to date.
+
+**No Store on your computer?** Use the installer:
+
+1. Download the `.exe` setup file from the [Releases page](https://github.com/rishmakes/duet/releases).
+2. Open it. It is not signed, so Windows may show **Windows protected your PC**. Click **More info**, then **Run anyway**.
 3. Follow the installer. Duet appears in your Start menu.
 
 Windows builds are new. If something is broken, please open an issue and say what Windows version you use.
