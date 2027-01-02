@@ -143,6 +143,12 @@ export function maskedClip(doc: Doc, el: El | undefined): El | null {
   return shown.length === 1 && playsFile(shown[0]) ? shown[0] : null;
 }
 
+/** The moment of the scene around it that a moment in a nested scene is seen at, by its bar. One its trims cut off is at the nearest end of the bar, on the last picture at its end. */
+export function momentOutside(row: El, outer: El, inside: number): number {
+  const { start, end } = spanOf(row, outer);
+  return Math.max(start, Math.min(frameTimeAt(row, start, inside), end - 1 / fpsOf(outer)));
+}
+
 /** Whether these can be nested into a scene (#52): things side by side, straight inside one frame that plays, none inside a copy. */
 export function canNest(doc: Doc, ids: string[]): boolean {
   const els = ids.map((id) => doc.elements[id]);

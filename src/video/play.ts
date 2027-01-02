@@ -4,6 +4,7 @@ import { clockNow, onSoundReady, soundAwake, syncSound } from "./audioClock";
 import { notePlay } from "./playLog";
 import { logError } from "../errorLog";
 import { getLayout } from "../ui/layout";
+import { momentOutside } from "../document/time";
 import type { El } from "../document/types";
 
 /** Playing a frame that has a length: the clock runs, the canvas follows, and clips keep in step. */
@@ -167,31 +168,48 @@ export function seek(t: number) {
 export function openScene(id: string | null) {
   const s = getState();
   if (s.clock.scene === id) return;
-  setClock({ scene: id, t: 0, playing: false });
+  setClock({ scene: id, t: id ? (momentIn(id) ?? 0) : 0, playing: false });
 }
 
-/** The scene a nested scene was opened from, and the moment there, for the way back out (#52). */
-let outside: { scene: string; t: number } | null = null;
+/** How each nested scene was last gone into: from which scene and bar, and the moments there and in it then (#52). */
+const wayIn = new Map<string, { from: string; row: string; t: number; at: number }>();
 /** Go into a nested scene from its row, at the moment of it under the playhead. */
 export function openNested(row: El) {
   const s = getState();
   const from = s.clock.scene;
-  if (!from || !row.componentId) return;
-  outside = { scene: from, t: s.clock.t };
-  const at = row.clipFrom + Math.max(0, s.clock.t - row.start);
+  const inner = currentDoc(s).elements[row.componentId];
+  if (!from || !inner) return;
+  const at = Math.max(0, Math.min(row.clipFrom + Math.max(0, s.clock.t - row.start), inner.duration));
+  wayIn.set(row.componentId, { from, row: row.id, t: s.clock.t, at });
   // the timeline shows the scene of what is picked, so the nested scene is picked, as Media opens a scene
   select([row.componentId]);
-  setClock({ scene: row.componentId, t: Math.max(0, at), playing: false });
+  setClock({ scene: row.componentId, t: at, playing: false });
 }
-/** The scene to go back out to from the scene open now, if it was opened from a nested row. */
-export const outsideOf = (scene: string | null) => (outside && scene && outside.scene !== scene ? outside.scene : null);
-/** Back out to the scene the nested one was opened from, at the moment it was left. */
+/** The scene and the bar a nested scene was gone into from, while that scene is there. */
+export const outsideOf = (scene: string | null) => {
+  const way = scene ? wayIn.get(scene) : undefined;
+  return way && currentDoc().elements[way.from] ? way : null;
+};
+/** The moment of a scene around the one open now that is the moment the playhead is at: where it stays when you come out. Null when `id` is not around it. */
+function momentIn(id: string): number | null {
+  const doc = currentDoc();
+  let { scene, t } = getState().clock;
+  for (let way = outsideOf(scene); way; way = outsideOf(scene)) {
+    // not moved in there: back where it was, also when that is beside the bar
+    const row = doc.elements[way.row];
+    t = Math.abs(t - way.at) < 0.001 || !row ? way.t : momentOutside(row, doc.elements[way.from], t);
+    scene = way.from;
+    if (scene === id) return t;
+  }
+  return null;
+}
+/** Back out to the scene the nested one was opened from, at the same moment. */
 export function backOut() {
-  if (!outside) return;
-  const { scene, t } = outside;
-  outside = null;
-  select([scene]);
-  setClock({ scene, t, playing: false });
+  const way = outsideOf(getState().clock.scene);
+  if (!way) return;
+  const t = momentIn(way.from)!;
+  select([way.from]);
+  setClock({ scene: way.from, t, playing: false });
 }
 
 let wired = false;

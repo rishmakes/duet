@@ -688,6 +688,7 @@ export default function TimeStrip() {
   const length = frame?.duration ?? 0;
   const laneWidth = wide * zoom;
   const pps = length > 0 ? laneWidth / length : 1;
+  const middleOf = (box: HTMLElement) => NAMES + (box.clientWidth - NAMES) / 2;
   // a second keeps its width when the video grows or shrinks, so nothing on the timeline seems to jump
   const lastLength = useRef<{ id: string; length: number } | null>(null);
   useLayoutEffect(() => {
@@ -716,6 +717,19 @@ export default function TimeStrip() {
       lanes.current.scrollLeft = 0;
     }
   }, [zoom]);
+
+  // going into a nested scene and out again, the playhead and the bar you came out of are in sight (#399)
+  const sceneWas = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const [was, box] = [sceneWas.current, lanes.current];
+    sceneWas.current = sceneId;
+    if (!was || !sceneId || was === sceneId || !box) return;
+    const head = NAMES + getState().clock.t * pps - box.scrollLeft;
+    if (zoom > 1 && (head < NAMES || head > box.clientWidth - 20)) box.scrollLeft = scrollFor({ x: middleOf(box), t: getState().clock.t, seen: null }, pps, NAMES);
+    const out = outsideOf(was);
+    const row = out?.from === sceneId && box.querySelector(`[data-clip-id="${CSS.escape(out.row)}"]`)?.closest<HTMLElement>(".time-row");
+    if (row) showRow(row);
+  }, [sceneId]);
 
   // Pinch (or Cmd and scroll) zooms the time under the fingers; two fingers scroll along it.
   // The time under the pointer is kept in place while the length of the lanes changes.
@@ -853,7 +867,6 @@ export default function TimeStrip() {
       const shown = shownBox(n);
       return shown ? [{ id: n.dataset.clipId!, ...shown }] : [];
     });
-  const middleOf = (box: HTMLElement) => NAMES + (box.clientWidth - NAMES) / 2;
   const goTo = (to: typeof look) => {
     const box = lanes.current;
     if (to !== look && box && frame) {
@@ -2047,7 +2060,7 @@ export default function TimeStrip() {
         {/* the scene this timeline shows, so it is always clear where dropped clips land */}
         {outsideOf(frame.id) && (
           <button className="time-back" data-name="nest-back" title="Back to the scene this one is nested in" onClick={backOut}>
-            {doc.elements[outsideOf(frame.id)!]?.name ?? "Back"}
+            {doc.elements[outsideOf(frame.id)!.from].name}
             <span className="time-back-sep">›</span>
           </button>
         )}
