@@ -3,13 +3,10 @@ import { CAPTIONS_TRACK } from "./captions";
 import { clipBefore } from "./moves";
 import { fall, listFollows, pastNext, together, tracksFollow, type Lane, type Layer, type Stack } from "./oneList";
 import { nestedScene, spanOf } from "./time";
-import { playsFile, type Doc, type El, type Track } from "./types";
-
-/** Whether a thing is only heard. Edit has two parts: what is seen on top, sound under it, and a track holds one or the other (#399). */
-export const isSound = (el: Pick<El, "type">) => el.type === "sound";
+import { isSound, playsFile, type Doc, type El, type Track } from "./types";
 
 /** Whether a thing may be on a track: a sound on a sound track, anything seen on one of the others. */
-export const goesOn = (el: Pick<El, "type">, track: Track | undefined) => !!track && !!track.sound === isSound(el);
+export const goesOn = (el: Pick<El, "type" | "onlyHeard">, track: Track | undefined) => !!track && !!track.sound === isSound(el);
 
 /** The saved track a thing sits on, if its frame has one for it. */
 export function trackOf(doc: Doc, el: El): Track | null {
@@ -26,28 +23,30 @@ export const soundOff = (el: El) => !!el.muted || (el.volume <= 0 && !el.keys.vo
 /** Whether a thing has sound to turn off, make louder or fade: a clip, a sound, or a nested scene with any of them inside (#52). */
 export function hasSound(doc: Doc, el: El): boolean {
   const inside = (e: El): boolean => e.childIds.some((id) => !!doc.elements[id] && (playsFile(doc.elements[id]) || inside(doc.elements[id])));
-  return playsFile(el) || (!!nestedScene(doc, el) && inside(el));
+  // a nested scene taken off its original is a plain scene in a scene, and keeps its sound as it was
+  const nest = nestedScene(doc, el) ?? (el.type === "frame" && el.parentId && el.duration > 0);
+  return playsFile(el) || (!!nest && inside(el));
 }
 
-/** A clip or sound and all it sits in, up to the page: groups, nested scenes and the scene that plays. */
-function pathOf(doc: Doc, el: El): El[] {
+/** Whether its sound can be taken off onto its own piece: a clip or a nested scene that is seen, with sound that is on (#430). */
+export const canExtract = (doc: Doc, el: El) => !isSound(el) && (el.type === "video" ? !!el.src : !!nestedScene(doc, el) && hasSound(doc, el)) && !soundOff(el);
+
+/** A clip or sound and all it sits in, up to the scene that plays: groups and nested scenes. What the volume, fades and switch of each do adds up: a half inside a half is a quarter. */
+export function pathOf(doc: Doc, el: El): El[] {
   const out = [el];
-  for (let p = doc.elements[el.parentId ?? ""]; p; p = doc.elements[p.parentId ?? ""]) out.push(p);
+  for (let p = doc.elements[el.parentId ?? ""]; p?.parentId; p = doc.elements[p.parentId]) out.push(p);
   return out;
 }
-
-/** Those with a volume, fades and a switch of their own: the clip or sound, and every nested scene around it. What each does adds up: a half inside a half is a quarter. */
-export const soundsThrough = (doc: Doc, el: El) => pathOf(doc, el).filter((p) => p === el || p.type === "instance");
 
 /** How loud the tracks make it: its own, and that of everything around it. Nothing when one of them is off. */
 export const trackLoudness = (doc: Doc, el: El) => pathOf(doc, el).reduce((v, p) => v * (trackOf(doc, p)?.silent ? 0 : (trackOf(doc, p)?.volume ?? 1)), 1);
 
 /** Whether a clip or sound can be heard: nothing on the way out is off, not its own sound or track, nor those of a nested scene around it. Playing, export and everything that listens go by this. */
-export const canHear = (doc: Doc, el: El) => soundsThrough(doc, el).every((p) => !soundOff(p)) && pathOf(doc, el).every((p) => !trackOf(doc, p)?.silent);
+export const canHear = (doc: Doc, el: El) => pathOf(doc, el).every((p) => !soundOff(p) && !trackOf(doc, p)?.silent);
 
 /** How loud a clip or sound is at rest, or at its loudest point, from 0 to 1, with its tracks and the nested scenes around it: nothing when it cannot be heard. Over time, see gainAt. */
 export const loudness = (doc: Doc, el: El) =>
-  canHear(doc, el) ? soundsThrough(doc, el).reduce((v, p) => v * (p.keys.volume?.length ? Math.max(...p.keys.volume.map((k) => k.v)) : p.volume), trackLoudness(doc, el)) : 0;
+  canHear(doc, el) ? pathOf(doc, el).reduce((v, p) => v * (p.keys.volume?.length ? Math.max(...p.keys.volume.map((k) => k.v)) : p.volume), trackLoudness(doc, el)) : 0;
 
 /** One row on a frame's timeline in Edit. A row with no track is one Duet made by itself and has not saved. */
 export interface TrackRow {

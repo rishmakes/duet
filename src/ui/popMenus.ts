@@ -1,8 +1,8 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { playsFile } from "../document/types";
+import { isSound, playsFile } from "../document/types";
 import type { El, Moving } from "../document/types";
 import { soundChanged } from "../document/sound";
-import { hasSound, soundOff } from "../document/tracks";
+import { canExtract, hasSound } from "../document/tracks";
 import { cutNow } from "../video/edit";
 import { getPickedTrack, pickTrack } from "./pickedTrack";
 import { logError } from "../errorLog";
@@ -81,7 +81,7 @@ export function selectionMenu(): MenuEntry[] {
   }
   if (canNest(doc, ids)) out.push({ label: "Nest into a scene", run: () => nestPicked(ids) });
   if (one && nestedScene(doc, one)) out.push({ label: "Open the nested scene", run: () => openNested(one) });
-  if (one?.type === "instance") out.push({ label: "Detach from the original", hint: "Cmd Option B", run: () => dispatch("detach_instance", { id: one.id }) });
+  if (one?.type === "instance" && !isSound(one)) out.push({ label: "Detach from the original", hint: "Cmd Option B", run: () => dispatch("detach_instance", { id: one.id }) });
   if (one?.type === "instance") out.push({ label: "Go to the original", run: () => select([one.componentId]) });
 
   out.push({ label: "Bring forward", hint: "Cmd ]", run: () => dispatch("arrange_elements", { ids, to: "up" }) });
@@ -215,9 +215,9 @@ export function clipMenu(el: El, opt: { mark?: KeyMark; unpick: () => void; tran
     out.push({ label: "Volume…", name: "menu-volume", run: props });
     if (soundChanged(el)) out.push({ label: "Reset sound", name: "menu-reset-volume", run: () => dispatch("reset_sound", { ids: [el.id] }) });
   }
+  // the sound comes off onto its own piece, to cut and move on its own (#430)
+  if (canExtract(doc, el)) out.push({ label: "Extract audio", name: "menu-extract-audio", run: () => dispatch("extract_audio", { ids: withPicked(el) }) });
   if (playsFile(el)) {
-    // the sound comes off onto its own clip, to cut and move on its own (#430)
-    if (el.type === "video" && !soundOff(el)) out.push({ label: "Extract audio", name: "menu-extract-audio", run: () => dispatch("extract_audio", { ids: withPicked(el) }) });
     out.push({
       label: "Transcribe…",
       name: "menu-transcribe",

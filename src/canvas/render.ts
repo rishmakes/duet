@@ -3,7 +3,7 @@ import { anchorOf, ancestors, hasAnchor, isPlaced, maskOf, outlineIn, pivotOf, p
 import type { Placement } from "../document/geometry";
 import { toAbs, trace } from "../document/path";
 import type { Blend, Doc, El, Rect } from "../document/types";
-import { gradientPlace, gradientStops } from "../document/types";
+import { gradientPlace, gradientStops, isSound } from "../document/types";
 import { outlineLength, trimDash } from "../document/trim";
 import { copyCount, copyPlaces } from "../document/repeat";
 import { seenDoc } from "../state/store";
@@ -1089,7 +1089,7 @@ function markReference(ctx: CanvasRenderingContext2D, el: El, x: number, y: numb
 /** Draw an element and everything inside it. ox and oy are where its parent sits. */
 export function drawElement(ctx: CanvasRenderingContext2D, doc: Doc, el: El, ox: number, oy: number) {
   // a sound is only heard, and a hidden thing is not drawn anywhere; a reference picture only on the canvas
-  if (el.type === "sound" || hiddenHere(doc, el) || (el.reference && !onCanvas)) return;
+  if (isSound(el) || hiddenHere(doc, el) || (el.reference && !onCanvas)) return;
   const x = ox + el.x;
   const y = oy + el.y;
   // Copies (#528): the thing again and again, each a step further than the one before

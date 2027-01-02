@@ -205,6 +205,8 @@ export interface ShapeKey {
 
 /** A thing that plays a file: a video clip, or a sound with nothing to see. */
 export const playsFile = (el: { type: ElementType }) => el.type === "video" || el.type === "sound";
+/** Whether a thing is only heard: a sound, or the sound of a nested scene on its own (#430). Edit has two parts: what is seen on top, sound under it, and a track holds one or the other (#399). */
+export const isSound = (el: { type: ElementType; onlyHeard?: boolean }) => el.type === "sound" || !!el.onlyHeard;
 /** What shows its inside from a moment of its own that trimming its start moves on: a clip's file, or a nested scene (#52). */
 export const slipsInside = (el: { type: ElementType }) => playsFile(el) || el.type === "instance";
 
@@ -407,9 +409,11 @@ export interface El {
   /** A video clip or a sound only: the second in its file where playing starts, and how loud it is from 0 to 1. For these, src is where the file is on the computer. A sound has no place on the canvas: it is only heard. */
   clipFrom: number;
   volume: number;
-  /** A video clip or a sound only: its sound is turned off, and its volume, points and fades wait for it to be on again. Left out when it is heard. Ask `soundOff`, which also knows older files. */
+  /** A copy of a scene only: it is heard and never seen, as Extract audio makes it. It follows the scene like any other copy. Ask `isSound`. */
+  onlyHeard?: true;
+  /** A clip, a sound or a nested scene: its sound is turned off, and its volume, points and fades wait for it to be on again. Left out when it is heard. Ask `soundOff`, which also knows older files. */
   muted?: boolean;
-  /** A video clip or a sound only: seconds its sound takes to rise at its start, and to die away at its end. They stay with the ends when it is trimmed. */
+  /** A clip, a sound or a nested scene: seconds its sound takes to rise at its start, and to die away at its end. They stay with the ends when it is trimmed. */
   fadeIn: number;
   fadeOut: number;
   /** A video clip or a sound only: how fast its file plays. 1 is normal, 2 is twice as fast, 0.5 is half. The clip's bar is as long as it takes. */

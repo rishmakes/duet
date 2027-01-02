@@ -2,7 +2,7 @@ import { onOpenBoard } from "../document/boards";
 import ChatPanel from "./ChatPanel";
 import { useEffect, useRef, useState } from "react";
 import { dragCancel, dragPreview, getState, workDoc, dispatch, select, useStore, currentDoc } from "../state/store";
-import { gradientColourAt, playsFile } from "../document/types";
+import { gradientColourAt, isSound, playsFile } from "../document/types";
 import { BLEND_GROUPS } from "../document/types";
 import type { Blend, El, Layout, Moving } from "../document/types";
 import SoundSection from "./SoundSection";
@@ -243,9 +243,11 @@ function ComponentSection({ el, copies }: { el: El; copies: number }) {
           Undo my changes to this copy
         </div>
       )}
-      <div className="linkbtn" style={{ marginTop: 6 }} onClick={() => dispatch("detach_instance", { id: el.id })}>
-        Detach from the original
-      </div>
+      {!isSound(el) && (
+        <div className="linkbtn" style={{ marginTop: 6 }} onClick={() => dispatch("detach_instance", { id: el.id })}>
+          Detach from the original
+        </div>
+      )}
     </div>
   );
 }
@@ -1483,7 +1485,7 @@ export default function PropertiesPanel() {
 
       {hasMedia && <EffectsSection els={els} />}
 
-      {one && one.type !== "sound" && <LayerMaskSection el={one} />}
+      {one && !isSound(one) && <LayerMaskSection el={one} />}
 
       {one?.mask && (
         <div className="sec">

@@ -8,6 +8,7 @@ import { FoldButton } from "./PanelStrip";
 import Icon, { type IconName } from "./Icons";
 import { useEffect, useRef, useState } from "react";
 import { ancestors, descendants, topLevelOnly } from "../document/geometry";
+import { isSound } from "../document/types";
 import type { Doc, El } from "../document/types";
 import { currentDoc, dispatch, getState, select, useStore } from "../state/store";
 import { boardsOf, openBoard } from "../document/boards";
@@ -226,7 +227,7 @@ interface Drop {
 
 function LayerIcon({ el }: { el: El }) {
   const type = el.type;
-  const name = el.component ? "component" : type === "instance" ? "instance" : type === "text" ? "text" : type === "group" ? (el.mask ? "mask" : "group") : type === "image" ? "image" : type === "path" ? "pen" : type === "video" ? "film" : type === "sound" ? "sound" : type === "frame" ? (el.duration > 0 ? "scene" : "frame") : type === "ellipse" ? "ellipse" : "rect";
+  const name = el.component ? "component" : isSound(el) ? "sound" : type === "instance" ? "instance" : type === "text" ? "text" : type === "group" ? (el.mask ? "mask" : "group") : type === "image" ? "image" : type === "path" ? "pen" : type === "video" ? "film" : type === "frame" ? (el.duration > 0 ? "scene" : "frame") : type === "ellipse" ? "ellipse" : "rect";
   return <Icon name={name} size={14} className="ico" />;
 }
 

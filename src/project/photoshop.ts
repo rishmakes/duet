@@ -3,6 +3,7 @@ import { message, open } from "../ui/dialog";
 import { newId } from "../commands";
 import type { PlacedLayer } from "../commands";
 import { boundsOf, unionRect, worldPos, worldRect } from "../document/geometry";
+import { isSound } from "../document/types";
 import type { Blend, Doc, El } from "../document/types";
 import { currentDoc, dispatch, select } from "../state/store";
 import { addPicture, assetB64 } from "./assets";
@@ -127,7 +128,7 @@ function layerOf(doc: Doc, el: El, frameAt: { x: number; y: number }): PsdLayer 
   const look = { name: el.name, opacity: el.opacity, blend: el.blend, hidden: el.hidden };
   // a group that cuts what is inside it to a shape goes out as one picture, as it looks
   if (el.type === "group" && !el.mask) {
-    const children = el.childIds.map((c) => doc.elements[c]).filter((c): c is El => !!c && c.type !== "sound");
+    const children = el.childIds.map((c) => doc.elements[c]).filter((c): c is El => !!c && !isSound(c));
     return { ...look, group: true, left: 0, top: 0, width: 0, height: 0, png: "", children: children.map((c) => layerOf(doc, c, frameAt)) };
   }
   const bare: Doc = { ...doc, elements: { ...doc.elements, [el.id]: { ...el, opacity: 1, blend: "normal", hidden: false, layerMask: null } } };
@@ -156,7 +157,7 @@ export async function writePhotoshop(doc: Doc, id: string, path: string) {
   const height = Math.max(1, Math.round(frame.height));
   const layers = frame.childIds
     .map((c) => doc.elements[c])
-    .filter((c): c is El => !!c && c.type !== "sound")
+    .filter((c): c is El => !!c && !isSound(c))
     .map((c) => layerOf(doc, c, frameAt));
   const empty: Doc = { ...doc, elements: { ...doc.elements, [id]: { ...frame, childIds: [], opacity: 1, rotation: 0 } } };
   const background = renderPng(empty, id, 1);

@@ -2,6 +2,7 @@ import { onOpenBoard } from "../document/boards";
 import { gradeChanges } from "../document/grade";
 import { isDerived } from "../document/components";
 import { hasSound, soundOff } from "../document/tracks";
+import { isSound } from "../document/types";
 import type { Doc, El } from "../document/types";
 import { canCut, clipBefore, controlsLine } from "../document/moves";
 import { fpsOf, nestedScene, sceneOf } from "../document/time";
@@ -36,7 +37,7 @@ function describe(doc: Doc, el: El): string {
   }
   if (el.type === "sound") bits.push(`sound ${el.src}${el.clipFrom ? ` from ${el.clipFrom}s of the file` : ""}${el.volume !== 1 ? ` volume ${el.volume}` : ""}${el.fadeIn ? ` fades in ${el.fadeIn}s` : ""}${el.fadeOut ? ` fades out ${el.fadeOut}s` : ""} (only heard, its position and size mean nothing)`);
   if (el.type === "video") bits.push(`clip ${el.src}${el.clipFrom ? ` from ${el.clipFrom}s of the file` : ""}${el.volume !== 1 ? ` volume ${el.volume}` : ""}${el.fadeIn ? ` fades in ${el.fadeIn}s` : ""}${el.fadeOut ? ` fades out ${el.fadeOut}s` : ""}${el.speed !== 1 ? ` speed ${el.speed}` : ""}`);
-  if (el.type === "instance" && hasSound(doc, el)) bits.push(`has sound inside${el.volume !== 1 ? ` volume ${el.volume}` : ""}${el.fadeIn ? ` fades in ${el.fadeIn}s` : ""}${el.fadeOut ? ` fades out ${el.fadeOut}s` : ""}`);
+  if (el.type === "instance" && hasSound(doc, el)) bits.push(`${isSound(el) ? "the sound of that scene on its own, only heard, its position and size mean nothing," : "has sound inside"}${el.volume !== 1 ? ` volume ${el.volume}` : ""}${el.fadeIn ? ` fades in ${el.fadeIn}s` : ""}${el.fadeOut ? ` fades out ${el.fadeOut}s` : ""}`);
   if (hasSound(doc, el) && soundOff(el)) bits.push("its sound is turned off");
   if (canCut(el)) {
     const scene = sceneOf(doc, el.id);

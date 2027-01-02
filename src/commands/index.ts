@@ -3,7 +3,7 @@ import type { ClipPayload } from "../document/clipboard";
 import { anchorOf, ancestors, canMask, canTurn, descendants, hasAnchor, keepInPlace, linearOf, pivotOf, tidyAngle, topLevelOnly, turnCentre, turnPoint, worldBounds, worldPos, worldRect } from "../document/geometry";
 import { canBeComponent, captureOverrides, detachInstance, isDerived, syncInstances } from "../document/components";
 import { orderByPosition, relayout } from "../document/layout";
-import { CUT_MOVES, MOVING, playsFile, restOf, slipsInside } from "../document/types";
+import { isSound, CUT_MOVES, MOVING, playsFile, restOf, slipsInside } from "../document/types";
 import { soundChanged } from "../document/sound";
 import { CONTROL_KEYS, CUT_MOVE_MAX, CUT_MOVE_MIN, CUT_MOVE_NAMES, canCut, cleanControls, clipBefore, usualSeconds } from "../document/moves";
 import type { ControlsAsked } from "../document/moves";
@@ -19,7 +19,7 @@ import type { GradeChange } from "../document/grade";
 import { EFFECT_DEFS, canHaveEffects, defaultEffectValues, newEffectId } from "../document/effects";
 import type { Effect, EffectKind } from "../document/effects";
 import { TOUCH } from "../document/oneList";
-import { freeSoundTrack, goesOn, hasRoom, hasSound, isSound, keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, soundOff, stepped } from "../document/tracks";
+import { canExtract, freeSoundTrack, goesOn, hasRoom, hasSound, keepTracks, nameTrack, newTrackId, ownTracks, settleTracks, soundOff, stepped } from "../document/tracks";
 import type { CreatePresetFrameArgs } from "./presets";
 import { setPages, setView, addPage, reorderPages } from "./pages";
 import { boardsOf, openBoard } from "../document/boards";
@@ -1638,7 +1638,8 @@ export interface DetachArgs {
 
 const detachCommand: CommandDef<DetachArgs> = {
   label: () => "Detach from component",
-  run: (doc, a) => detachInstance(doc, a.id),
+  // the sound of a scene on its own is nothing without that scene
+  run: (doc, a) => (doc.elements[a.id] && isSound(doc.elements[a.id]) ? doc : detachInstance(doc, a.id)),
 };
 
 export interface ResetArgs {
@@ -2816,32 +2817,39 @@ export interface ResetSoundArgs {
 }
 
 /**
- * A video clip's sound taken off to work on alone (#430): a sound clip from the same file, at the same moment and with
- * the same trims, speed, volume and fades, on a sound track below; the video clip keeps its picture and its own sound is turned off.
+ * The sound of a video clip or a nested scene taken off to work on alone (#430): on a sound track below, at the same moment and
+ * with the same trims, speed, volume and fades; the clip keeps its picture and its own sound is turned off. A clip's sound is a
+ * sound clip from the same file. A nested scene's is another copy of that scene, only heard, so it follows every change in it.
  * The sound goes on the lowest sound track that is free at that time, or on a new one at the bottom.
  */
 const extractAudio: CommandDef<{ ids: string[] }> = {
   label: (a) => (a.ids.length > 1 ? "Extract audio from clips" : "Extract audio"),
   run: (doc, a) => {
-    const clips = (a.ids ?? []).map((id) => doc.elements[id]).filter((el) => el?.type === "video" && el.src && !soundOff(el) && el.parentId && scene(doc, el.parentId));
+    const clips = (a.ids ?? []).map((id) => doc.elements[id]).filter((el) => el && canExtract(doc, el) && el.parentId && scene(doc, el.parentId));
     if (!clips.length) return doc;
     let next = clone(doc);
     for (const c of clips) {
       const sceneId = c.parentId!;
       const { start, end } = spanOf(c, next.elements[sceneId]);
       const track = soundTrackFor(next, sceneId, start, end);
-      const volumeKeys = c.keys.volume;
-      next = createElement.run(next, {
-        type: "sound",
-        id: newId("sound"),
-        parentId: sceneId,
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        keepOrder: true,
-        props: { src: c.src, name: `${c.name} sound`, start: c.start, end: c.end, clipFrom: c.clipFrom, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed, track, ...(volumeKeys ? { keys: { volume: volumeKeys } } : {}) },
-      });
+      const keys: El["keys"] = c.keys.volume ? { volume: c.keys.volume } : {};
+      const name = `${c.name} sound`;
+      if (nestedScene(doc, c)) {
+        const id = newId("instance");
+        next.elements[id] = { ...structuredClone(c), id, name, onlyHeard: true, x: 0, y: 0, opacity: 1, rotation: 0, hidden: false, locked: false, childIds: [], keys: structuredClone(keys), shapeKeys: [], track };
+        next.elements[sceneId].childIds.unshift(id);
+      } else
+        next = createElement.run(next, {
+          type: "sound",
+          id: newId("sound"),
+          parentId: sceneId,
+          x: 0,
+          y: 0,
+          width: 1,
+          height: 1,
+          keepOrder: true,
+          props: { src: c.src, name, start: c.start, end: c.end, clipFrom: c.clipFrom, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed, track, keys },
+        });
       next.elements[c.id].muted = true;
     }
     return next;

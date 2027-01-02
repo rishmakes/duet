@@ -4219,7 +4219,11 @@ option {
 .clip-face.wave {
   color: var(--time-sound);
 }
-.time-span.sound.on .clip-face.wave {
+.time-span.instance .clip-face.wave {
+  color: var(--time-instance);
+}
+.time-span.sound.on .clip-face.wave,
+.time-span.instance.on .clip-face.wave {
   color: rgba(255, 255, 255, 0.85);
 }
 /* a clip with its sound turned off: its volume line is faint, and a small crossed speaker is by its name (#399) */
@@ -14052,6 +14056,12 @@ button.ctx-item.store-make-option:hover {
 }
 .time-nest-mark {
   margin: 0 6px 0 0;
+}
+/* on the amber of a sound it is white on dark, as the clip's name there */
+.time-span.sound .time-nest-mark {
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  text-shadow: none;
 }
 
 /* Auto captions (#71): the box under the timeline */

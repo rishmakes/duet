@@ -40,12 +40,20 @@ export function drawLoudness(g: CanvasRenderingContext2D, loud: Uint8Array, colu
   }
 }
 
+/** How loud each file is, once it has been read, kept for as long as Duet is open. */
+const readyPeaks = new Map<string, Uint8Array>();
+/** How loud a file is when that is known already. */
+export const peaksNow = (src: string) => readyPeaks.get(src) ?? null;
+
 export function peaksOf(src: string): Promise<Uint8Array | null> {
   if (!src || !inApp()) return Promise.resolve(null);
   let p = peaks.get(src);
   if (!p) {
     p = invoke<number[]>("clip_peaks", { path: src })
-      .then((a) => new Uint8Array(a))
+      .then((a) => {
+        readyPeaks.set(src, new Uint8Array(a));
+        return peaksNow(src);
+      })
       .catch((e) => {
         logError("clip loudness", e);
         return null;

@@ -1,6 +1,7 @@
 import { CAPTIONS_TRACK } from "./captions";
 import { agrees, listFollows, together } from "./oneList";
-import { isSound, layerOf, newTrackId, partsOf, takeTracks, withParts, type TrackRow } from "./tracks";
+import { isSound } from "./types";
+import { layerOf, newTrackId, partsOf, takeTracks, withParts, type TrackRow } from "./tracks";
 import type { Doc, El, Track } from "./types";
 
 /**

@@ -1,5 +1,6 @@
 import { layoutText, lineWidth } from "../canvas/text";
 import { descendants, pointInRect, worldRect } from "../document/geometry";
+import { isSound } from "../document/types";
 import type { Doc, El, Rect } from "../document/types";
 
 export interface LayoutProblem {
@@ -85,7 +86,7 @@ function findBackgroundFill(doc: Doc, frame: El, textEl: El, stackOrder: string[
   const textIndex = stackOrder.indexOf(textEl.id);
   for (let i = textIndex - 1; i >= 0; i--) {
     const el = doc.elements[stackOrder[i]];
-    if (!el || el.type === "sound") continue;
+    if (!el || isSound(el)) continue;
     if (!isVisible(doc, el, frame.id)) continue;
 
     const r = worldRect(doc, el.id);

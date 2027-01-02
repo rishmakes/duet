@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternal
 import { runCommand, runTogether } from "../commands";
 import { KEY_GROUPS, usesGroup, fileTimeAt, fpsOf, frameTimeAt, markerJump, maskedClip, nestedScene, sceneOf, spanOf, stepFrames, timecode } from "../document/time";
 import { trimPoints } from "../document/words";
-import { MOVING, playsFile, slipsInside } from "../document/types";
+import { MOVING, isSound, playsFile, slipsInside } from "../document/types";
 import type { Doc, El, Marker, Moving, Track } from "../document/types";
 import { currentDoc, workDoc, dispatch, dragBase, dragCancel, dragCommit, dragPreview, dragPreviewDoc, getState, select, setFollowsFootage, useStore } from "../state/store";
 import { clipLength } from "../video/clips";
@@ -19,7 +19,7 @@ import { NumField, ScaleChain, fieldValue, setField } from "./NumField";
 import type { FieldProp } from "./NumField";
 import { canTurn, hasAnchor } from "../document/geometry";
 import { leftOut, toggleSolo, useSolo } from "../canvas/solo";
-import ClipFace from "./ClipFace";
+import ClipFace, { NestFace } from "./ClipFace";
 import SceneSettings, { SceneName } from "./SceneSettings";
 import VolumeLine from "./VolumeLine";
 import { fromLevel, levelText, toLevel } from "../document/sound";
@@ -40,7 +40,7 @@ import type { DragRowSnap, RowSpan } from "./timelineRoom";
 import { MAC, keyWords } from "./shortcuts";
 import { openBoard, pinnedOn } from "../document/boards";
 import { showComment } from "./commentFocus";
-import { freeSoundTrack, hasSound, isSound, soundOff, trackName, trackRows } from "../document/tracks";
+import { freeSoundTrack, hasSound, soundOff, trackName, trackRows } from "../document/tracks";
 import { TimePart, backToPlace, clipRoom, keepPlace, partOf, partTop, scrollPart, showRow, shownBox } from "./TimePart";
 import TrackSize from "./TrackSize";
 import type { TrackRow } from "../document/tracks";
@@ -1869,14 +1869,14 @@ export default function TimeStrip() {
     const sounds = hasSound(doc, el);
     const off = sounds && soundOff(el);
     const rH = look === "cut" ? rowH : undefined;
-    const spanH = rH !== undefined ? Math.max(8, rH - (playsFile(el) ? 8 : 4)) : undefined;
+    const spanH = rH !== undefined ? Math.max(8, rH - (playsFile(el) || isSound(el) ? 8 : 4)) : undefined;
     const faceH = rH !== undefined ? Math.max(12, rH - 10) : el.type === "video" ? VIDEO_BAR : FOOTAGE_BAR;
     // a thin track has no room for pictures and waves: its clips are strips of colour, with their name as long as it fits
     const face = look === "cut" && !(rH !== undefined && rH < TRACK_THIN);
     return (
       <div
         key={el.id}
-        className={`time-span ${el.type} ${nestedScene(doc, el) ? "nest" : ""} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""} ${off ? "sound-off" : ""} ${look === "layers" && sounds && layerSound(doc, el) === "track" ? "track-off" : ""}`}
+        className={`time-span ${isSound(el) ? "sound" : el.type} ${nestedScene(doc, el) ? "nest" : ""} ${isSelected ? "on" : ""} ${playsFile(el) && isMissing(el.src) ? "missing" : ""} ${off ? "sound-off" : ""} ${look === "layers" && sounds && layerSound(doc, el) === "track" ? "track-off" : ""}`}
         data-clip-id={el.id}
         data-name={`span-${el.name}`}
         style={{
@@ -1906,6 +1906,7 @@ export default function TimeStrip() {
         }}
       >
         {face && playsFile(el) && <ClipFace el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} off={off} />}
+        {face && sounds && nestedScene(doc, el) && <NestFace doc={doc} el={el} from={span.start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} off={off} />}
         {/* a masked clip still shows its pictures and sound on its bar (#381) */}
         {face && maskedClip(doc, el) && <ClipFace el={maskedClip(doc, el)!} from={spanOf(maskedClip(doc, el)!, frame).start} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected} />}
         {face && sounds && <VolumeLine el={el} scene={frame} pps={pps} width={Math.max(4, (span.end - span.start) * pps) - 2} height={faceH} on={isSelected && selection.length === 1} />}

@@ -1,5 +1,5 @@
 import type { Doc, El } from "./types";
-import { MOVING } from "./types";
+import { MOVING, playsFile } from "./types";
 
 /**
  * Components. Anything marked as a component is the main one: a frame, a group, or a single thing
@@ -174,15 +174,19 @@ export function syncInstances(doc: Doc): Doc {
       };
       // what is on a track of the scene that is off or quieter there is so in every copy of it (#52)
       if (shift !== null) inst.tracks = copy(main.tracks);
+      // the sound of a scene on its own: nothing of it is seen, so it has no size, and only what is heard is made (#430)
+      if (inst.onlyHeard) Object.assign(inst, { width: 1, height: 1, layout: null, mask: false });
+      const heard = (id: string): boolean => playsFile(next.elements[id]) || next.elements[id].childIds.some(heard);
       const build = (srcId: string, parentId: string) => {
         const s = next.elements[srcId];
-        if (!s) return;
+        if (!s || (inst.onlyHeard && !heard(srcId))) return;
         const e: El = copy(s);
         e.id = `${inst.id}${SEP}${srcId}`;
         e.parentId = parentId;
         e.component = false;
         e.childIds = [];
         Object.assign(e, copy(inst.overrides[srcId] ?? {}));
+        if (inst.onlyHeard && e.type === "video") e.type = "sound";
         retime(e);
         next.elements[e.id] = e;
         next.elements[parentId].childIds.push(e.id);

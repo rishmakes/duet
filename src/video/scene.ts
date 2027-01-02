@@ -3,6 +3,7 @@ import { open } from "../ui/dialog";
 import { drawElement } from "../canvas/render";
 import { shownSpanOf } from "../document/moves";
 import { docAt, fileTimeAt, heardSpanOf, spanOf, speedFromFootage } from "../document/time";
+import { isSound } from "../document/types";
 import type { Doc } from "../document/types";
 import { currentDoc, dispatch, getState, select } from "../state/store";
 import { clipsIn, drawingMade, fileLength, holdClips, setMadePicture } from "./clips";
@@ -165,9 +166,9 @@ export async function pickMedia(title = "Add to this scene"): Promise<string[]> 
 
 /** Put chosen video and sound files in the frame. Each goes where its kind belongs. Returns what could not be read. */
 export async function placeMedia(sceneId: string, paths: string[]): Promise<string[]> {
-  const isSound = (p: string) => SOUNDS.includes(p.split(".").pop()?.toLowerCase() ?? "");
-  const clips = await placeClips(sceneId, paths.filter((p) => !isSound(p)));
-  return clips.concat(await placeSounds(sceneId, paths.filter(isSound)));
+  const heard = (p: string) => SOUNDS.includes(p.split(".").pop()?.toLowerCase() ?? "");
+  const clips = await placeClips(sceneId, paths.filter((p) => !heard(p)));
+  return clips.concat(await placeSounds(sceneId, paths.filter(heard)));
 }
 
 /** Put sound files in a scene, from the moment the clock is on. Returns what could not be read. */
@@ -305,7 +306,7 @@ const heldAt = (at: number, length: number) => Math.max(0, length > 0 ? Math.min
  */
 async function baseClip(doc: Doc, now: Doc, sceneId: string, t: number, sizes: Map<string, Info>) {
   const scene = now.elements[sceneId];
-  const shown = scene.childIds.map((id) => now.elements[id]).filter((e) => e && !hiddenHere(now, e) && e.type !== "sound");
+  const shown = scene.childIds.map((id) => now.elements[id]).filter((e) => e && !hiddenHere(now, e) && !isSound(e));
   const el = shown[0];
   // clips mixed in a transition are added up together on the canvas, so neither can come from the export engine alone
   if (shown.some((e) => e.mix)) return null;

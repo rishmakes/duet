@@ -1,4 +1,5 @@
 import { distanceToLine, flatten, toAbs } from "./path";
+import { isSound } from "./types";
 import type { Doc, El, Rect } from "./types";
 
 export function worldPos(doc: Doc, id: string): { x: number; y: number } {
@@ -286,7 +287,7 @@ export function hitTest(doc: Doc, wx: number, wy: number, ignore: Set<string> = 
     for (let i = ids.length - 1; i >= 0; i--) {
       const el = doc.elements[ids[i]];
       // a sound is only heard and a hidden thing is not there, so there is nothing to point at
-      if (!el || ignore.has(el.id) || el.type === "sound" || el.hidden) continue;
+      if (!el || ignore.has(el.id) || isSound(el) || el.hidden) continue;
       const r = { x: ox + el.x, y: oy + el.y, width: el.width, height: el.height };
       // for a turned thing, turn the pointer back the other way and test it as if it were upright
       const at = isPlaced(el) ? unplaced(placementOf(el, r.x, r.y), px, py) : null;
