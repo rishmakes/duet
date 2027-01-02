@@ -16,3 +16,5 @@ src-tauri/target/
 src-tauri/gen/
 # ffmpeg that ships inside Duet, fetched by scripts/fetch-ffmpeg
 src-tauri/binaries/
+# What the tidy scripts write each time they run
+scripts/*/log.txt
